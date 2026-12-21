@@ -1,4 +1,5 @@
 # LaTeX
+/derivations/
 *.aux
 *.fdb_latexmk
 *.fls
