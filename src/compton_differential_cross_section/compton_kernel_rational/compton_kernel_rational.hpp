@@ -10,7 +10,7 @@ namespace compton {
  *
  * Evaluate the order-15 rational approximation directly for photon energies
  * below m_e c². Inputs are in erg and K. The derivative is per kelvin.
- * Use ComptonKernelRationalSolver for regime selection and recovery.
+ * Use ComptonKernelRationalSolver for automatic regime selection.
  */
 class ComptonKernelRational {
   public:

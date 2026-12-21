@@ -10,6 +10,7 @@
 #include <iostream>
 #include <memory>
 #include <optional>
+#include <random>
 #include <stdexcept>
 #include <string_view>
 #include <vector>
@@ -70,7 +71,7 @@ void compare(
     std::ranges::sort(new_times);
     double const before = percentile(old_times, 0.5);
     double const after = percentile(new_times, 0.5);
-    std::cout << " base " << before * scale << " rational " << after * scale
+    std::cout << " base " << before * scale << " candidate " << after * scale
               << " speedup " << before / after << " trials " << trials
               << std::endl;
 }
@@ -83,7 +84,7 @@ evaluate(Kernel const& k, Point const& p, bool derivative)
                       : k.sigma_E(p.E, p.E_prime, p.xi, p.T);
 }
 
-bool eligible(Point const& point)
+bool asymptotic(Point const& point)
 {
     double const tau = point.T * units::k_boltz / units::me_c2;
     auto const p = compton::compute_params<double>(
@@ -91,9 +92,20 @@ bool eligible(Point const& point)
         point.E_prime / units::me_c2,
         point.xi,
         tau);
-    return std::max(point.E, point.E_prime) < units::me_c2 &&
-           tau * std::max(p.alpha_plus, p.alpha_minus) >=
-               compton::constants::ASYMP_TAU_ALPHA_THRESHOLD;
+    return tau * std::max(p.alpha_plus, p.alpha_minus) <
+           compton::constants::ASYMP_TAU_ALPHA_THRESHOLD;
+}
+
+double relative_error(
+    compton::ComptonResult const& result,
+    compton::ComptonResult const& reference)
+{
+    if (!std::isfinite(result.value) || !std::isfinite(reference.value) ||
+        (result.value == 0.0 && result.estimated_abs_error == 1.0)) {
+        throw std::runtime_error("invalid kernel result");
+    }
+    return std::abs(result.value - reference.value) /
+           (std::abs(reference.value) + 1e-300);
 }
 
 void errors(std::string_view name, Values differences)
@@ -109,43 +121,53 @@ void point_benchmark(bool const derivative)
     compton::ComptonKernelSolver const standard;
     compton::ComptonKernelRationalSolver const solver;
     compton::ComptonKernelRational const raw;
-    compton::ComptonPowerSeries const power, dd(true), reference(true, 1e-13);
+    compton::ComptonPowerSeries const power(false, 1e-10), dd(true),
+        reference(true, 1e-13);
     auto const grid = make_grid();
-    std::vector<Point> hot;
-    Values raw_errors, solver_errors, standard_errors, double_errors;
-    int accepted = 0;
+    std::vector<Point> hot, selected_power;
+    Values raw_errors, solver_errors, standard_errors, double_errors,
+        high_energy_errors;
     for (auto const& p : grid) {
-        if (!eligible(p)) {
+        if (asymptotic(p)) {
+            continue;
+        }
+        auto const ref = evaluate(reference, p, derivative);
+        auto const dispatched = evaluate(solver, p, derivative);
+        auto const series = evaluate(power, p, derivative);
+        auto matches = [&](compton::ComptonResult const& r) {
+            return r.value == dispatched.value &&
+                   r.terms_used == dispatched.terms_used &&
+                   r.estimated_rel_error == dispatched.estimated_rel_error;
+        };
+        if (std::max(p.E, p.E_prime) >= units::me_c2) {
+            if (!matches(series)) {
+                throw std::runtime_error("unexpected high-energy method");
+            }
+            high_energy_errors.push_back(relative_error(dispatched, ref));
             continue;
         }
         hot.push_back(p);
-        auto const ref = evaluate(reference, p, derivative);
         auto const direct = evaluate(raw, p, derivative);
-        auto const dispatched = evaluate(solver, p, derivative);
-        if (direct.value == dispatched.value &&
-            direct.terms_used == dispatched.terms_used) {
-            ++accepted;
+        if (matches(series)) {
+            selected_power.push_back(p);
+        } else if (!matches(direct)) {
+            throw std::runtime_error("unexpected hot kernel method");
         }
-        auto relative = [&](compton::ComptonResult const& r) {
-            if (!std::isfinite(r.value) || !std::isfinite(ref.value) ||
-                (r.value == 0.0 && r.estimated_abs_error == 1.0)) {
-                throw std::runtime_error("invalid kernel result");
-            }
-            return std::abs(r.value - ref.value) /
-                   (std::abs(ref.value) + 1e-300);
-        };
-        raw_errors.push_back(relative(direct));
-        solver_errors.push_back(relative(dispatched));
-        standard_errors.push_back(relative(evaluate(standard, p, derivative)));
-        double_errors.push_back(relative(evaluate(power, p, derivative)));
+        raw_errors.push_back(relative_error(direct, ref));
+        solver_errors.push_back(relative_error(dispatched, ref));
+        standard_errors.push_back(
+            relative_error(evaluate(standard, p, derivative), ref));
+        double_errors.push_back(relative_error(series, ref));
     }
     std::cout << (derivative ? "derivative" : "sigma") << " eligible "
-              << hot.size() << " accepted " << accepted << " fallback "
-              << hot.size() - accepted << '\n';
+              << hot.size() << " power " << selected_power.size()
+              << " rational " << hot.size() - selected_power.size()
+              << " high_energy_power " << high_energy_errors.size() << '\n';
     errors("raw_vs_reference", raw_errors);
     errors("solver_vs_reference", solver_errors);
     errors("standard_vs_reference", standard_errors);
     errors("double_vs_reference", double_errors);
+    errors("high_energy_vs_reference", high_energy_errors);
 
     auto time_points = [&](std::string_view label,
                            auto const& points,
@@ -166,8 +188,52 @@ void point_benchmark(bool const derivative)
     };
     time_points("double", hot, power, raw);
     time_points("double_double", hot, dd, raw);
+    time_points("selected_rational_vs_power", selected_power, raw, power);
+    time_points("rational_vs_dispatch", hot, raw, solver);
     time_points("hot_dispatch", hot, standard, solver);
     time_points("full_dispatch", grid, standard, solver);
+}
+
+// Sample a wider range of energies and tails, including small derivatives
+// that are easy to miss on the structured timing grid.
+void check_hot_points(bool const derivative)
+{
+    compton::ComptonKernelRationalSolver const solver;
+    compton::ComptonPowerSeries const reference(true, 1e-13);
+    std::mt19937 generator(23034);
+    std::uniform_real_distribution<double> uniform(0.0, 1.0);
+    Values differences;
+    int above_target = 0;
+    for (int i = 0; i < 100000; ++i) {
+        double const gamma = std::pow(10.0, 0.3 - 2.7 * uniform(generator));
+        double const xi = 2.0 * uniform(generator) - 1.0;
+        double const tau = std::pow(10.0, -1.8 * uniform(generator));
+        double const offset = (uniform(generator) - 0.5) * 12.0;
+        double const line = gamma / (1.0 + gamma * (1.0 - xi));
+        double const gamma_p =
+            line * std::exp(offset * std::sqrt(2.0 * tau * (1.0 - xi)));
+        Point const p{
+            gamma * units::me_c2,
+            gamma_p * units::me_c2,
+            xi,
+            tau * units::me_c2 / units::k_boltz};
+        if (asymptotic(p)) {
+            continue;
+        }
+        auto const ref = evaluate(reference, p, derivative);
+        if (std::abs(ref.value) < 1e-280) {
+            continue;
+        }
+        auto const result = evaluate(solver, p, derivative);
+        double const error = relative_error(result, ref);
+        differences.push_back(error);
+        if (error > 1e-7) {
+            ++above_target;
+        }
+    }
+    std::cout << (derivative ? "derivative" : "sigma") << " sampled "
+              << differences.size() << " above_target " << above_target << ' ';
+    errors("solver_vs_reference", differences);
 }
 
 void matrix_errors(Values const& candidate, Values const& ref)
@@ -270,6 +336,8 @@ int main()
     try {
         point_benchmark(false);
         point_benchmark(true);
+        check_hot_points(false);
+        check_hot_points(true);
         std::cout << "matrix threads 1\n";
         for (double const kT : {1.0, 25.0, 50.0, 100.0, 200.0}) {
             matrix_benchmark(kT, false, false, false);

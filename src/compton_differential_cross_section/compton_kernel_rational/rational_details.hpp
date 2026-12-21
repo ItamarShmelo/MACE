@@ -13,6 +13,7 @@ struct KernelPoint {
     KernelPoint(double E, double E_prime, double xi, double T);
 
     double E, T, tau, product, epsilon;
+    bool in_domain;
     KershawParams<double> params;
 
     template <bool Derivative> [[nodiscard]] ComptonResult evaluate() const;

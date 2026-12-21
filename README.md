@@ -95,10 +95,12 @@ sigma = multigroup.compute_sigma_matrix(kernel, num_angle_bins=4, T=T)
 derivative = multigroup.compute_dsigma_dT_matrix(kernel, num_angle_bins=4, T=T)
 ```
 
-The solver keeps the standard cold branch. In the power-series regime it
-tries Kershaw's Eq. (38) when both photon energies are below the electron
-rest energy (about 511 keV). It can save time where the power series needs
-double-double precision. `ComptonKernelSolver` remains the default choice
+The solver keeps the standard cold asymptotic series. At hotter points it
+uses the double-precision power series when the sum is short and passes
+the error check. Kershaw's Eq. (38) handles long sums and cancellation.
+If either photon energy reaches the electron rest energy (about 511 keV),
+the hot branch uses the double power series alone. There is no
+double-double power-series retry. `ComptonKernelSolver` remains the default
 in the examples.
 
 For pointwise comparisons, `ComptonKernelRational` evaluates Eq. (38)

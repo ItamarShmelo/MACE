@@ -5,9 +5,9 @@
 
 namespace compton {
 
-/// Try Eq. (38) in the power-series regime below the electron rest energy.
-/// Retry rejected results in double-double precision. Use the standard
-/// solver for cold points, higher energies and final failure handling.
+/// Keep the standard asymptotic branch. For hotter points use the double
+/// power series where it is short and well conditioned, and Kershaw's
+/// Eq. (38) elsewhere within its sub-rest-energy domain.
 class ComptonKernelRationalSolver : public ComptonKernelSolver {
   public:
     explicit ComptonKernelRationalSolver(bool verbose = false);
@@ -19,6 +19,9 @@ class ComptonKernelRationalSolver : public ComptonKernelSolver {
     dsigma_E_dT(double E, double E_prime, double xi, double T) const override;
 
   private:
+    bool verbose_;
+    ComptonPowerSeries power_;
+
     template <KernelOp Op>
     [[nodiscard]] ComptonResult
     dispatch(double E, double E_prime, double xi, double T) const;

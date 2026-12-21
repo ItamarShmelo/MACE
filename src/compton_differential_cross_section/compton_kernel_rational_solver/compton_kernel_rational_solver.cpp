@@ -4,9 +4,33 @@
 
 #include <algorithm>
 #include <cmath>
-#include <exception>
+#include <print>
+#include <stdexcept>
 
 namespace compton {
+
+namespace {
+
+constexpr double POWER_SERIES_SELF_TOL = 3e-10;
+
+bool prefer_power_series(rational::KernelPoint const& point)
+{
+    auto const& p = point.params;
+
+    // At small gamma * gamma' * a, the large terms in P+ and P-
+    // cancel. Go directly to the pole sum in that regime.
+    constexpr double min_product_a = 0.005;
+    if (point.product * p.a < min_product_a) {
+        return false;
+    }
+
+    // The larger Poisson mean controls the length of the power series.
+    // Compare y- = (1/alpha- - rho-) / (2 tau) without subtracting.
+    constexpr double max_mean = 2.0;
+    return 1.0 / p.alpha_minus <= p.rho_minus + 2.0 * point.tau * max_mean;
+}
+
+} // namespace
 
 ComptonKernelRationalSolver::ComptonKernelRationalSolver(bool const verbose)
     : ComptonKernelSolver(
@@ -15,7 +39,9 @@ ComptonKernelRationalSolver::ComptonKernelRationalSolver(bool const verbose)
           1e-7,
           0.5,
           0.5,
-          verbose)
+          verbose),
+      verbose_(verbose),
+      power_(false, 1e-10)
 {}
 
 template <ComptonKernelSolver::KernelOp Op>
@@ -26,41 +52,74 @@ ComptonResult ComptonKernelRationalSolver::dispatch(
     double const T) const
 {
     constexpr bool derivative = Op == KernelOp::dsigma_dT;
-    auto const standard = [&] {
+    auto const asymptotic = [&] {
         return derivative ? ComptonKernelSolver::dsigma_E_dT(E, E_prime, xi, T)
                           : ComptonKernelSolver::sigma_E(E, E_prime, xi, T);
     };
-    if (std::max(E, E_prime) >= units::me_c2) {
-        return standard();
+
+    // lambda+ >= 1 implies 1/alpha± >= 1 - gamma'. Avoid computing the
+    // kinematics twice when this bound already guarantees the cold branch.
+    constexpr double threshold = constants::ASYMP_TAU_ALPHA_THRESHOLD;
+    double const tau = T * units::k_boltz / units::me_c2;
+    if (tau < threshold * (1.0 - E_prime / units::me_c2)) {
+        return asymptotic();
     }
-    auto const acceptable = [](ComptonResult const& r) {
-        return std::isfinite(r.value) && (derivative || r.value >= 0.0) &&
-               r.estimated_rel_error < 1e-7;
-    };
+
     try {
         rational::KernelPoint const point(E, E_prime, xi, T);
         auto const& p = point.params;
-        if (point.tau * std::max(p.alpha_plus, p.alpha_minus) <
-            constants::ASYMP_TAU_ALPHA_THRESHOLD) {
-            return standard();
+        if (tau * std::max(p.alpha_plus, p.alpha_minus) < threshold) {
+            return asymptotic();
         }
-        auto const result = point.evaluate<derivative>();
-        if (acceptable(result)) {
+
+        auto const valid = [](ComptonResult const& result) {
+            return std::isfinite(result.value) &&
+                   (derivative || result.value >= 0.0);
+        };
+        auto const power = [&] {
+            return derivative ? power_.dsigma_E_dT(E, E_prime, xi, T)
+                              : power_.sigma_E(E, E_prime, xi, T);
+        };
+        if (!point.in_domain) {
+            auto const result = power();
+            if (!valid(result)) {
+                throw std::runtime_error("invalid power-series result");
+            }
             return result;
         }
 
-        // Near a derivative zero the double power series can also lose
-        // digits. Retry directly in DD with a tighter tail test.
-        ComptonPowerSeries const retry(true, 1e-13);
-        auto const precise = derivative ? retry.dsigma_E_dT(E, E_prime, xi, T)
-                                        : retry.sigma_E(E, E_prime, xi, T);
-        if (acceptable(precise)) {
-            return precise;
+        if (prefer_power_series(point)) {
+            try {
+                auto const result = power();
+                if (valid(result) &&
+                    result.estimated_rel_error < POWER_SERIES_SELF_TOL) {
+                    return result;
+                }
+            } catch (std::runtime_error const&) {
+                // The pole sum does not depend on power-series convergence.
+            }
         }
-    } catch (std::exception const&) {
-        // Preserve the base solver's validation and failure reporting.
+
+        auto const result = point.evaluate<derivative>();
+        if (!valid(result)) {
+            throw std::runtime_error("invalid rational result");
+        }
+        return result;
+    } catch (std::exception const& error) {
+        if (verbose_) {
+            std::println(
+                stderr,
+                "WARNING rational solver {} failed: {} "
+                "(gamma={:.6e}, gamma'={:.6e}, T={:.6e} keV, xi={:.6e})",
+                derivative ? "dsigma_E_dT" : "sigma_E",
+                error.what(),
+                E / units::me_c2,
+                E_prime / units::me_c2,
+                T / units::kev_kelvin,
+                xi);
+        }
+        return {0.0, 1.0, 1.0, 0};
     }
-    return standard();
 }
 
 ComptonResult ComptonKernelRationalSolver::sigma_E(

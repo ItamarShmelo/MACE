@@ -7,7 +7,10 @@
 The main opportunity for speedup is at small photon energies in a hot
 plasma, where cancellation often forces the standard solver to rerun the
 power series in double-double precision. A single ordinary double-precision
-power series can be faster when it is accurate enough.
+power series can be faster when it is accurate enough. In the four-group
+benchmark the three-way solver took 452 ms for a full-order matrix at
+100 keV, compared with 1,342 ms for the standard solver. Cold workloads
+still favor the standard solver.
 
 ## Numerical method
 
@@ -74,7 +77,7 @@ shifted evaluations.
 Truncate when the first omitted power relative to the leading power of
 $U_j$ is at most $2\times10^{-14}$. For $|r|\le0.1$ this needs at most
 eight terms. A request for a larger Taylor argument raises a numerical
-failure so the adaptive solver can use the standard path. For
+failure. For
 $|\zeta_j/\tau|<6$ seed the recurrence at order 2. Otherwise seed it at
 the highest required order and recur backward to avoid growing roundoff
 by factors of $|\zeta_j/\tau|/m$.
@@ -95,11 +98,41 @@ the full derivative.
 
 ### Dispatch and error estimates
 
-The adaptive solver retains the standard branch below
-$\tau\max(\alpha_+,\alpha_-)=0.035$ and whenever either photon energy
-reaches $m_ec^2$. In the remaining region it accepts a finite rational
-result with estimated relative error below $10^{-7}$ and requires a
-nonnegative cross section. Derivatives may have either sign.
+The original Section 5 solver at `5165f76` tried Eq. (38) at every hot
+point within the fitted energy range. A relative error estimate of
+$10^{-7}$ or more triggered a double-double power-series retry. The
+three-way solver removes this retry and uses a short double power series
+where it can save work. Cross sections must be nonnegative. Derivatives
+may have either sign.
+
+1. **Asymptotic series.** Below $\tau\max(\alpha_+,\alpha_-)=0.035$,
+   keep the standard solver's double and double-double asymptotic series.
+   Since $\lambda_+\ge1$, $1/\alpha_\pm\ge1-\gamma'$ for both signs. The
+   test $\tau<0.035(1-\gamma')$ avoids computing the kinematics twice
+   at very cold points. The usual threshold handles the remaining cases.
+2. **Double power series.** Inside the fit's domain, try this series when
+   $pa\ge0.005$ and the larger Poisson mean
+   $y_-=(1/\alpha_{-}-\rho_-)/(2\tau)\le2$. Require a finite value with
+   estimated relative error below $3\times10^{-10}$. If either photon
+   energy reaches $m_ec^2$, the fit is unavailable. Such hot points use
+   the double power series alone and return its error estimate.
+3. **Kershaw rational approximation.** Use Eq. (38) for the remaining
+   points, including failed power-series checks within the fitted domain.
+   Return its error estimate even near a derivative zero.
+
+The power-series coefficients include $2/(pa^2)$. Small $pa$ magnifies
+cancellation in the difference of the two sums. Large $y_-$ increases
+the number of terms. In a timing sweep with the default power-series
+truncation tolerance, double precision usually won for $y_-\le2$.
+Around $y_-=6$ its median advantage disappeared. The cutoff of two
+leaves room for dispatch and the tighter `eps_rel=1e-10` used here.
+This replaces the default `1e-8` to reduce rejections from the tail
+estimate. The separate $3\times10^{-10}$ check allows for roundoff
+that the estimator can understate. With that check and $y_-\le2$,
+raising the $pa$ floor from 0.001 to 0.005 raised the derivative
+acceptance rate from 78% to 96% in the seeded sweep. Skipping likely
+rejections saves the cost of computing both methods. These empirical
+thresholds apply only to `ComptonKernelRationalSolver`.
 
 The error estimate allows $2\times10^{-10}$ relative error for the fit
 and $2\times10^{-12}$ times the sum of absolute pole contributions and
@@ -110,11 +143,10 @@ cancellation with the differentiated pole sum. These are heuristic
 estimates. The direct evaluator reports the number of conjugate pairs
 plus Taylor terms in `terms_used`. Underflow of the prefactor returns zero.
 
-A rejected rational value is retried with the double-double power
-series at `eps_rel=1e-13`. This matters near derivative zeros where the
-ordinary double power series can also lose digits. The standard solver
-handles failed retries and numerical exceptions. `ComptonKernelRational`
-itself has no fallback and rejects energies outside its domain.
+If the final evaluation fails, the solver follows the standard failure
+convention and returns zero with both error fields set to one.
+`verbose=True` enables warnings. Direct `ComptonKernelRational` calls
+raise exceptions on invalid inputs, including out-of-domain energies.
 
 ## Verification
 
@@ -138,49 +170,74 @@ python3 benchmarks/generate_rational_references.py --rule
 
 ## Benchmark results
 
-The Release benchmark took 31.7 seconds after compilation on an Intel
+The Release benchmark took 41.9 seconds after compilation on an Intel
 Core Ultra 7 255U with GCC 14.2, C++23, `-O3 -DNDEBUG` and OpenMP.
+The main thread ran on CPU 0 with CPUs 2, 4 and 6 for the parallel case.
 Each comparison warms up both methods and alternates their order. Times
 are medians of seven samples, reduced to three for the two longest matrix
 cases. Short point batches are repeated to target 40 ms per pair. Speedup
-is the baseline median divided by the rational median. Timings depend on
+is the baseline median divided by the candidate median. Timings depend on
 CPU frequency, load and compiler settings.
 
 ### Point evaluations
 
 The shared 3,024-point grid covers nine temperatures from 0.01 to
 100 keV, six incident energy ratios, eight scattering angles and seven
-outgoing energies around the recoil line. Of these, 665 points qualify
-for Eq. (38). The adaptive solver accepted all 665 cross sections and
-663 derivatives. Two derivatives (0.30%) triggered a double-double retry.
+outgoing energies around the recoil line. The solver kept 2,241 points
+on the asymptotic branch. At 118 hot points outside the fit it used
+the double power series. Their maximum relative errors were 1.95e-11
+for the cross section and 4.21e-11 for the derivative.
 
-| Operation | Comparison | Baseline ns | Rational ns | Speedup |
-|---|---|---:|---:|---:|
-| Cross section | Raw double, eligible | 730 | 1,030 | 0.71× |
-| Cross section | Raw double-double, eligible | 11,694 | 1,314 | 8.90× |
-| Cross section | Standard solver, eligible | 7,927 | 1,676 | 4.73× |
-| Cross section | Standard solver, full grid | 3,151 | 1,861 | 1.69× |
-| Derivative | Raw double, eligible | 1,218 | 1,453 | 0.84× |
-| Derivative | Raw double-double, eligible | 12,303 | 1,258 | 9.78× |
-| Derivative | Standard solver, eligible | 7,401 | 1,334 | 5.55× |
-| Derivative | Standard solver, full grid | 3,574 | 2,126 | 1.68× |
+Of the 665 hot points inside the fit, 179 cross sections and 167
+derivatives used the double power series. The other 486 cross sections
+and 498 derivatives used Eq. (38). The two derivative points that
+triggered retries in the original solver stayed below the 1e-7 target
+with Eq. (38) alone.
 
-Raw comparisons time `ComptonPowerSeries` against `ComptonKernelRational`.
-Solver comparisons include all dispatch and fallback costs. The following
-relative errors use the double-double power series with `eps_rel=1e-13`
-as the reference on the 665 eligible points. The raw double path alone
-exceeds the accuracy target, so its timing is useful for cost analysis
-only.
+| Operation | Baseline | Candidate | Points | Baseline ns | Candidate ns | Speedup |
+|---|---|---|---:|---:|---:|---:|
+| Cross section | Direct rational | Double power series | 179 selected | 1,232 | 972 | 1.27× |
+| Cross section | Direct rational | Three-way solver | 665 eligible | 1,476 | 1,491 | 0.99× |
+| Cross section | Standard solver | Three-way solver | 665 eligible | 7,156 | 1,404 | 5.10× |
+| Cross section | Standard solver | Three-way solver | 3,024 total | 3,884 | 2,470 | 1.57× |
+| Derivative | Direct rational | Double power series | 167 selected | 1,472 | 1,214 | 1.21× |
+| Derivative | Direct rational | Three-way solver | 665 eligible | 1,658 | 1,624 | 1.02× |
+| Derivative | Standard solver | Three-way solver | 665 eligible | 7,948 | 1,330 | 5.98× |
+| Derivative | Standard solver | Three-way solver | 3,024 total | 3,278 | 2,026 | 1.62× |
+
+The direct comparisons isolate the cost of each method. Dispatch,
+including any rejected power series, absorbs much of the savings on
+the complete 665-point set. The table below gives relative errors on
+those points against the double-double power series at `eps_rel=1e-13`.
+Raw double uses `eps_rel=1e-10` without any selection criteria.
 
 | Operation | Method | Median | 95th percentile | Maximum |
 |---|---|---:|---:|---:|
-| Cross section | Raw double | 4.92e-10 | 7.02e-3 | 4.11e-1 |
+| Cross section | Raw double | 3.58e-10 | 7.02e-3 | 4.11e-1 |
 | Cross section | Standard solver | 7.88e-12 | 1.75e-9 | 2.30e-7 |
-| Cross section | Rational, direct and adaptive | 3.03e-12 | 5.14e-11 | 6.36e-11 |
+| Cross section | Direct rational | 3.03e-12 | 5.14e-11 | 6.36e-11 |
+| Cross section | Three-way solver | 1.85e-12 | 5.14e-11 | 1.16e-10 |
 | Derivative | Raw double | 5.91e-9 | 6.74e-2 | 7.92 |
 | Derivative | Standard solver | 1.37e-11 | 7.07e-9 | 4.72e-7 |
 | Derivative | Direct rational | 1.90e-12 | 1.27e-10 | 9.46e-9 |
-| Derivative | Rational solver | 1.70e-12 | 1.22e-10 | 5.67e-10 |
+| Derivative | Three-way solver | 3.52e-12 | 1.59e-10 | 9.46e-9 |
+
+### Wider accuracy check
+
+The benchmark also draws 100,000 points using MT19937 with seed 23034.
+It samples $\log_{10}\gamma$ uniformly from $-2.4$ to $0.3$,
+$\log_{10}\tau$ from $-1.8$ to $0$, $\xi$ from $-1$ to $1$, and a
+recoil-line offset $u$ from $-6$ to $6$. The outgoing energy is
+$\gamma'=\gamma\exp(u\sqrt{2\tau a})/(1+\gamma a)$. The check excludes
+asymptotic points and reference magnitudes below $10^{-280}$.
+
+The maximum relative error was $1.58\times10^{-9}$ for 64,529 cross
+sections. One of 64,522 derivatives exceeded $10^{-7}$. Its relative
+error of $1.91\times10^{-7}$ was below its reported estimate of
+$1.00\times10^{-5}$. At this near-zero derivative, the absolute error
+scaled by $T/\Sigma_E$ was $9.15\times10^{-12}$. This point is covered
+by `test_error_estimate_at_small_derivative`. The relative accuracy goal
+is empirical and can fail near a zero.
 
 ### Multigroup matrices
 
@@ -190,17 +247,17 @@ cases set all five quadrature orders to 8. The full-order case uses the
 existing benchmark's angular orders 24 and 16, both outgoing-energy
 orders 24 and incident panel order 8. The Planck weight has a cap of 25.
 
-| Matrix | kT (keV) | Threads | Standard ms | Rational ms | Speedup | Relative L1 | Max significant cell |
+| Matrix | kT (keV) | Threads | Standard ms | Three-way ms | Speedup | Relative L1 | Max significant cell |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Uniform | 1 | 1 | 71.24 | 73.32 | 0.97× | 0 | 0 |
-| Uniform | 25 | 1 | 73.81 | 60.54 | 1.22× | 1.25e-11 | 7.38e-11 |
-| Uniform | 50 | 1 | 116.46 | 55.15 | 2.11× | 6.43e-11 | 1.80e-10 |
-| Uniform | 100 | 1 | 156.34 | 59.73 | 2.62× | 3.25e-11 | 1.37e-10 |
-| Uniform | 200 | 1 | 156.55 | 50.14 | 3.12× | 2.10e-11 | 1.24e-10 |
-| Planck | 100 | 1 | 128.09 | 52.86 | 2.42× | 3.76e-11 | 1.45e-10 |
-| Full Planck derivative | 100 | 1 | 536.58 | 207.91 | 2.58× | 7.02e-11 | 2.70e-9 |
-| Uniform, full order | 100 | 1 | 1,189.12 | 455.31 | 2.61× | 4.17e-11 | 1.66e-10 |
-| Uniform | 100 | 4 | 63.39 | 24.19 | 2.62× | 3.25e-11 | 1.37e-10 |
+| Uniform | 1 | 1 | 73.77 | 79.04 | 0.93× | 0 | 0 |
+| Uniform | 25 | 1 | 103.13 | 84.94 | 1.21× | 1.74e-11 | 2.14e-10 |
+| Uniform | 50 | 1 | 172.17 | 80.88 | 2.13× | 7.85e-11 | 2.91e-10 |
+| Uniform | 100 | 1 | 226.59 | 89.85 | 2.52× | 4.16e-11 | 2.23e-10 |
+| Uniform | 200 | 1 | 250.62 | 63.59 | 3.94× | 2.68e-11 | 2.02e-10 |
+| Planck | 100 | 1 | 205.19 | 80.68 | 2.54× | 4.30e-11 | 2.02e-10 |
+| Full Planck derivative | 100 | 1 | 542.52 | 215.39 | 2.52× | 5.59e-11 | 2.83e-9 |
+| Uniform, full order | 100 | 1 | 1,341.71 | 452.37 | 2.97× | 5.32e-11 | 3.00e-10 |
+| Uniform | 100 | 4 | 64.40 | 22.21 | 2.90× | 4.16e-11 | 2.23e-10 |
 
 The error columns compare the rational solver with
 `ComptonKernelSolver(power_series_self_tol=0.0)`, forcing double-double
@@ -214,15 +271,47 @@ These comparisons isolate differences in kernel evaluation. Shared cold
 branch and integration errors, including those described in
 [known limitations](../known_limitations.md), are outside this comparison.
 
-At 1 keV the solvers give identical results and the extra dispatch costs
-about 3% in this run. Use the standard solver for cold-only workloads.
-For the tested hot matrices the Section 5 solver met the $10^{-7}$
-accuracy target and reduced runtime by a factor of 2.1 to 3.1 at 50–200 keV.
+At 1 keV the solvers give identical results. Across three timing runs
+the three-way solver took 2–7% longer there. At 50, 100 and 200 keV the
+single-threaded order-eight uniform speedups ranged from 2.03–2.13×,
+2.52–3.02× and 3.28–3.94× respectively. The table gives the final run.
+The first run used the operating system's default thread placement.
+The other two used the CPU assignments above.
+
+### Comparison with the previous Section 5 solver
+
+To isolate the benefit of adding the double power series, two additional
+runs compared the three-way solver with the dispatcher from `5165f76`.
+The previous dispatcher used the same pole evaluator, the standard
+solver outside the fit, and a double-double retry for rejected rational
+results. Both dispatchers ran in one executable with the CPU assignments
+above. Each speedup is the previous median divided by the new median,
+using 11 alternating trials per case and five at full order.
+
+| Matrix | kT (keV) | Threads | Run 1 | Run 2 |
+|---|---:|---:|---:|---:|
+| Uniform | 1 | 1 | 1.055× | 1.084× |
+| Uniform | 25 | 1 | 0.945× | 0.997× |
+| Uniform | 50 | 1 | 0.957× | 0.989× |
+| Uniform | 100 | 1 | 0.997× | 0.991× |
+| Uniform | 200 | 1 | 0.986× | 0.997× |
+| Planck | 100 | 1 | 0.972× | 0.984× |
+| Full Planck derivative | 100 | 1 | 1.018× | 1.010× |
+| Uniform, full order | 100 | 1 | 1.086× | 1.039× |
+| Uniform | 100 | 4 | 0.827× | 1.020× |
+
+At full order and 100 keV the three-way solver reduced the median
+from 528 to 486 ms and from 468 to 451 ms. The short single-threaded
+hot cross-section cases ran slightly slower. The parallel result
+varied substantially. Most of the gain over the standard solver comes
+from using Eq. (38) where that solver needs double-double arithmetic.
 
 ## Reproduction
 
 Configure with the usual project dependencies and run the optional target.
 The process timeout below enforces a five-minute limit after compilation.
+The reported CPU placement used `OMP_PROC_BIND=TRUE` and
+`OMP_PLACES='{0},{2},{4},{6}'`. Adjust these to the available processors.
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOMPTON_BUILD_BENCHMARKS=ON

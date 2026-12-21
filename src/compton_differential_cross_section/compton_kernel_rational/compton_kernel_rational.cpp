@@ -175,10 +175,7 @@ KernelPoint::KernelPoint(
     assert_parameters(E, E_prime, xi, T);
     double const gamma = E / units::me_c2;
     double const gamma_p = E_prime / units::me_c2;
-    if (std::max(gamma, gamma_p) >= 1.0) {
-        throw std::invalid_argument(
-            "rational kernel requires both energies below m_e c^2");
-    }
+    in_domain = std::max(gamma, gamma_p) < 1.0;
     product = gamma * gamma_p;
     epsilon = 0.5 * (gamma + gamma_p);
     params = compute_params<double>(gamma, gamma_p, xi, tau);
@@ -186,6 +183,10 @@ KernelPoint::KernelPoint(
 
 template <bool Derivative> ComptonResult KernelPoint::evaluate() const
 {
+    if (!in_domain) {
+        throw std::invalid_argument(
+            "rational kernel requires both energies below m_e c^2");
+    }
     auto const& p = params;
     double const sigma0 = sigma0_E(E, tau, p.lambda_plus);
     if (sigma0 == 0.0) {

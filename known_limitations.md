@@ -153,12 +153,17 @@ Taylor series convergent. Its error estimate is heuristic. A small
 derivative can have a large relative error even when the cross section
 is well resolved.
 
-For matrix calculations use `ComptonKernelRationalSolver`. It retains the
-standard solver below the $\tau\max(\alpha_+,\alpha_-)=0.035$ threshold
-and outside the fitted energy range. An estimated relative error of
-`1e-7` or more triggers a double-double power-series retry. The standard
-solver handles any remaining failures. The cold derivative and matrix
-quadrature limitations above still apply. See the
+For matrix calculations, `ComptonKernelRationalSolver` retains the standard
+asymptotic series below $\tau\max(\alpha_+,\alpha_-)=0.035$. At hotter
+points it selects between the double power series and Eq. (38). Outside
+the fit's energy range only the double power series is available there.
+The solver returns the final error estimate without a double-double
+power-series retry. Check `estimated_rel_error` near derivative zeros.
+In a seeded sample one of 64,522 hot derivatives had a relative error
+above $10^{-7}$. Its error was $1.91\times10^{-7}$ relative to the
+derivative and $9.15\times10^{-12}$ relative to $\Sigma_E/T$.
+The cold derivative and matrix quadrature limitations above still apply.
+See the
 [Section 5 validation report](benchmarks/COMPTON_KERNEL_RATIONAL_REPORT.md).
 
 ## Monte Carlo derivatives
