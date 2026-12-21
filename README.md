@@ -24,7 +24,8 @@ angular bins.
 ## Capabilities
 
 - Pointwise thermal Compton kernels and temperature derivatives.
-- Adaptive evaluation using convergent and asymptotic series.
+- Adaptive evaluation using convergent and asymptotic series, with an
+  optional Section 5 rational solver.
 - Deterministic multigroup and multiangle integration.
 - Independent Monte Carlo matrix estimation.
 - Full multigroup temperature derivatives, including the spectral weight and
@@ -80,6 +81,31 @@ sigma = multigroup.compute_sigma_matrix(
 
 print(sigma.shape)  # (3 incident groups, 3 scattered groups, 4 angle bins)
 ```
+
+### Kershaw Section 5 solver
+
+Use `ComptonKernelRationalSolver` with the same multigroup object to try the
+order-15 rational approximation for both the kernel and its analytic
+temperature derivative.
+
+```python
+kernel = MACE.ComptonKernelRationalSolver()
+T = 100.0 * MACE.kev_kelvin
+sigma = multigroup.compute_sigma_matrix(kernel, num_angle_bins=4, T=T)
+derivative = multigroup.compute_dsigma_dT_matrix(kernel, num_angle_bins=4, T=T)
+```
+
+The solver keeps the standard cold branch. In the power-series regime it
+tries Kershaw's Eq. (38) when both photon energies are below the electron
+rest energy (about 511 keV). It can save time where the power series needs
+double-double precision. `ComptonKernelSolver` remains the default choice
+in the examples.
+
+For pointwise comparisons, `ComptonKernelRational` evaluates Eq. (38)
+directly within that energy domain. Both classes support `sigma_E`,
+`dsigma_E_dT` and their `_vec` variants. See the
+[accuracy and timing report](benchmarks/COMPTON_KERNEL_RATIONAL_REPORT.md)
+for the switching criteria and measured speedups.
 
 ## Examples
 

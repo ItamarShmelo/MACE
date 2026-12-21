@@ -145,6 +145,22 @@ As documented in `compton_kernel_solver.hpp`: for tau·alpha_max between about
 errors up to ~5e-3, reported in `estimated_rel_error`. The effect on group
 matrices is at most ~1e-7 of the row maximum.
 
+## Section 5 rational kernel
+
+`ComptonKernelRational` requires both photon energies below $m_ec^2$.
+This keeps the arguments of the fitted square roots nonnegative and the
+Taylor series convergent. Its error estimate is heuristic. A small
+derivative can have a large relative error even when the cross section
+is well resolved.
+
+For matrix calculations use `ComptonKernelRationalSolver`. It retains the
+standard solver below the $\tau\max(\alpha_+,\alpha_-)=0.035$ threshold
+and outside the fitted energy range. An estimated relative error of
+`1e-7` or more triggers a double-double power-series retry. The standard
+solver handles any remaining failures. The cold derivative and matrix
+quadrature limitations above still apply. See the
+[Section 5 validation report](benchmarks/COMPTON_KERNEL_RATIONAL_REPORT.md).
+
 ## Monte Carlo derivatives
 
 The Monte Carlo dsigma/dT has no passing comparison against the deterministic

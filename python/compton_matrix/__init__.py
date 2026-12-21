@@ -12,6 +12,8 @@ from compton_matrix._compton_differential_cross_section import (
     ComptonKernelApproximateSolver,
     ComptonKernelAsymptoticSeries,
     ComptonKernelQuadrature,
+    ComptonKernelRational,
+    ComptonKernelRationalSolver,
     ComptonKernelSolver,
     ComptonPowerSeries,
     QuadratureForm,
@@ -43,6 +45,8 @@ __all__ = [
     "ComptonKernelApproximateSolver",
     "ComptonKernelAsymptoticSeries",
     "ComptonKernelQuadrature",
+    "ComptonKernelRational",
+    "ComptonKernelRationalSolver",
     "ComptonKernelSolver",
     "ComptonMonteCarloKernel",
     "ComptonMultigroupKernel",
@@ -61,4 +65,3 @@ __all__ = [
     "me_c2",
     "sigma_thomson",
 ]
-

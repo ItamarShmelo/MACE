@@ -1,3 +1,4 @@
+#include <pybind11/complex.h>
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
 
@@ -7,6 +8,9 @@
 #include "compton_differential_cross_section/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.hpp"
 #include "compton_differential_cross_section/compton_kernel_power_series/compton_kernel_power_series.hpp"
 #include "compton_differential_cross_section/compton_kernel_quadrature/compton_kernel_quadrature.hpp"
+#include "compton_differential_cross_section/compton_kernel_rational/compton_kernel_rational.hpp"
+#include "compton_differential_cross_section/compton_kernel_rational/rational_details.hpp"
+#include "compton_differential_cross_section/compton_kernel_rational_solver/compton_kernel_rational_solver.hpp"
 #include "compton_differential_cross_section/compton_kernel_solver/compton_kernel_solver.hpp"
 #include "utilities/bind_helpers.hpp"
 #include "utilities/gauss_laguerre.hpp"
@@ -20,7 +24,8 @@ PYBIND11_MODULE(
     m) // NOLINT(misc-include-cleaner)
 {
     m.doc() = "Compton differential cross-section kernels: approximation, "
-              "power and asymptotic series, quadrature, and adaptive solvers";
+              "rational, power and asymptotic series, quadrature, and "
+              "adaptive solvers";
 
     py::module_::import("compton_matrix._compton_common");
 
@@ -441,6 +446,96 @@ PYBIND11_MODULE(
             "E_prime_arr"_a,
             "xi"_a,
             "T"_a);
+
+    // The solver inherits the scalar and vectorized virtual calls.
+    py::class_<ComptonKernelRationalSolver, ComptonKernelSolver>(
+        m,
+        "ComptonKernelRationalSolver")
+        .def(py::init<bool>(), "verbose"_a = false);
+
+    using EnergyArray =
+        py::array_t<double, py::array::c_style | py::array::forcecast>;
+    py::class_<ComptonKernelRational>(m, "ComptonKernelRational")
+        .def(py::init<>())
+        .def(
+            "sigma_E",
+            &ComptonKernelRational::sigma_E,
+            "E"_a,
+            "E_prime"_a,
+            "xi"_a,
+            "T"_a)
+        .def(
+            "dsigma_E_dT",
+            &ComptonKernelRational::dsigma_E_dT,
+            "E"_a,
+            "E_prime"_a,
+            "xi"_a,
+            "T"_a)
+        .def(
+            "sigma_E_vec",
+            [](ComptonKernelRational const& self,
+               double E,
+               EnergyArray const& energies,
+               double xi,
+               double T) {
+                return compton::bind::vectorize_sigma(
+                    self,
+                    E,
+                    energies,
+                    xi,
+                    T,
+                    &ComptonKernelRational::sigma_E);
+            },
+            "E"_a,
+            "E_prime_arr"_a,
+            "xi"_a,
+            "T"_a)
+        .def(
+            "dsigma_E_dT_vec",
+            [](ComptonKernelRational const& self,
+               double E,
+               EnergyArray const& energies,
+               double xi,
+               double T) {
+                return compton::bind::vectorize_sigma(
+                    self,
+                    E,
+                    energies,
+                    xi,
+                    T,
+                    &ComptonKernelRational::dsigma_E_dT);
+            },
+            "E"_a,
+            "E_prime_arr"_a,
+            "xi"_a,
+            "T"_a);
+
+    // Private access to the individual terms for independent accuracy tests.
+    m.def("_scaled_expint", &rational::scaled_expint);
+    m.def("_rational_poles", [] {
+        py::list result;
+        for (auto const& pole : rational::poles()) {
+            result.append(py::make_tuple(pole.z, pole.residue));
+        }
+        return result;
+    });
+    auto bind_terms = [&m](char const* name, auto evaluate) {
+        m.def(
+            name,
+            [evaluate](rational::Complex zeta, double epsilon, double tau) {
+                auto const r = evaluate(zeta, epsilon, tau);
+                auto const& d = r.log_derivative;
+                return py::make_tuple(
+                    py::make_tuple(r.value.S, r.value.T, r.value.U),
+                    py::make_tuple(d.S, d.T, d.U),
+                    r.terms,
+                    r.cancellation);
+            });
+    };
+    bind_terms("_rational_closed", rational::closed_form<true>);
+    bind_terms("_rational_taylor", rational::taylor_series<true>);
+    bind_terms("_rational_pole", rational::evaluate_pole<true>);
+
     // --- Fast three-case solver ---
     py::class_<ComptonKernelApproximateSolver, ComptonKernelSolver>(
         m,
