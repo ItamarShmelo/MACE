@@ -1,8 +1,8 @@
 # Kershaw Section 5 kernel
 
-## When to use the rational solver
+## When to use the hybrid solver
 
-`ComptonKernelRationalSolver` is an opt-in alternative to
+`ComptonKernelHybridSolver` is an opt-in alternative to
 `ComptonKernelSolver` for deterministic matrices and point evaluations.
 The main opportunity for speedup is at small photon energies in a hot
 plasma, where cancellation often forces the standard solver to rerun the
@@ -132,7 +132,7 @@ that the estimator can understate. With that check and $y_-\le2$,
 raising the $pa$ floor from 0.001 to 0.005 raised the derivative
 acceptance rate from 78% to 96% in the seeded sweep. Skipping likely
 rejections saves the cost of computing both methods. These empirical
-thresholds apply only to `ComptonKernelRationalSolver`.
+thresholds apply only to `ComptonKernelHybridSolver`.
 
 The error estimate allows $2\times10^{-10}$ relative error for the fit
 and $2\times10^{-12}$ times the sum of absolute pole contributions and
@@ -259,7 +259,7 @@ orders 24 and incident panel order 8. The Planck weight has a cap of 25.
 | Uniform, full order | 100 | 1 | 1,341.71 | 452.37 | 2.97× | 5.32e-11 | 3.00e-10 |
 | Uniform | 100 | 4 | 64.40 | 22.21 | 2.90× | 4.16e-11 | 2.23e-10 |
 
-The error columns compare the rational solver with
+The error columns compare the hybrid solver with
 `ComptonKernelSolver(power_series_self_tol=0.0)`, forcing double-double
 evaluation in the power-series branch with the same integration nodes.
 Relative L1 divides the sum of absolute differences by the sum of absolute

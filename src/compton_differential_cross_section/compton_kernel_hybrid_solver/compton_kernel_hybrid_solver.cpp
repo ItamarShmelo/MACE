@@ -1,4 +1,4 @@
-#include "compton_differential_cross_section/compton_kernel_rational_solver/compton_kernel_rational_solver.hpp"
+#include "compton_differential_cross_section/compton_kernel_hybrid_solver/compton_kernel_hybrid_solver.hpp"
 #include "compton_differential_cross_section/compton_kernel_rational/rational_details.hpp"
 #include "utilities/units.hpp"
 
@@ -32,7 +32,7 @@ bool prefer_power_series(rational::KernelPoint const& point)
 
 } // namespace
 
-ComptonKernelRationalSolver::ComptonKernelRationalSolver(bool const verbose)
+ComptonKernelHybridSolver::ComptonKernelHybridSolver(bool const verbose)
     : ComptonKernelSolver(
           constants::ASYMP_TAU_ALPHA_THRESHOLD,
           1e-7,
@@ -45,7 +45,7 @@ ComptonKernelRationalSolver::ComptonKernelRationalSolver(bool const verbose)
 {}
 
 template <ComptonKernelSolver::KernelOp Op>
-ComptonResult ComptonKernelRationalSolver::dispatch(
+ComptonResult ComptonKernelHybridSolver::dispatch(
     double const E,
     double const E_prime,
     double const xi,
@@ -109,7 +109,7 @@ ComptonResult ComptonKernelRationalSolver::dispatch(
         if (verbose_) {
             std::println(
                 stderr,
-                "WARNING rational solver {} failed: {} "
+                "WARNING hybrid solver {} failed: {} "
                 "(gamma={:.6e}, gamma'={:.6e}, T={:.6e} keV, xi={:.6e})",
                 derivative ? "dsigma_E_dT" : "sigma_E",
                 error.what(),
@@ -122,7 +122,7 @@ ComptonResult ComptonKernelRationalSolver::dispatch(
     }
 }
 
-ComptonResult ComptonKernelRationalSolver::sigma_E(
+ComptonResult ComptonKernelHybridSolver::sigma_E(
     double const E,
     double const E_prime,
     double const xi,
@@ -131,7 +131,7 @@ ComptonResult ComptonKernelRationalSolver::sigma_E(
     return dispatch<KernelOp::sigma>(E, E_prime, xi, T);
 }
 
-ComptonResult ComptonKernelRationalSolver::dsigma_E_dT(
+ComptonResult ComptonKernelHybridSolver::dsigma_E_dT(
     double const E,
     double const E_prime,
     double const xi,

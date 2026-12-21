@@ -25,7 +25,7 @@ angular bins.
 
 - Pointwise thermal Compton kernels and temperature derivatives.
 - Adaptive evaluation using convergent and asymptotic series, with an
-  optional Section 5 rational solver.
+  optional hybrid solver that also uses Kershaw's rational approximation.
 - Deterministic multigroup and multiangle integration.
 - Independent Monte Carlo matrix estimation.
 - Full multigroup temperature derivatives, including the spectral weight and
@@ -82,14 +82,15 @@ sigma = multigroup.compute_sigma_matrix(
 print(sigma.shape)  # (3 incident groups, 3 scattered groups, 4 angle bins)
 ```
 
-### Kershaw Section 5 solver
+### Hybrid kernel solver
 
-Use `ComptonKernelRationalSolver` with the same multigroup object to try the
-order-15 rational approximation for both the kernel and its analytic
-temperature derivative.
+`ComptonKernelHybridSolver` selects among the asymptotic series, the
+double-precision power series and Kershaw's order-15 rational approximation
+from Section 5. It makes this choice separately for the kernel and its
+analytic temperature derivative.
 
 ```python
-kernel = MACE.ComptonKernelRationalSolver()
+kernel = MACE.ComptonKernelHybridSolver()
 T = 100.0 * MACE.kev_kelvin
 sigma = multigroup.compute_sigma_matrix(kernel, num_angle_bins=4, T=T)
 derivative = multigroup.compute_dsigma_dT_matrix(kernel, num_angle_bins=4, T=T)

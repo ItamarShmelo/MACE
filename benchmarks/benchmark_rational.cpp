@@ -1,5 +1,5 @@
+#include "compton_differential_cross_section/compton_kernel_hybrid_solver/compton_kernel_hybrid_solver.hpp"
 #include "compton_differential_cross_section/compton_kernel_rational/compton_kernel_rational.hpp"
-#include "compton_differential_cross_section/compton_kernel_rational_solver/compton_kernel_rational_solver.hpp"
 #include "compton_multigroup/compton_multigroup_deterministic/compton_multigroup_deterministic.hpp"
 #include "point_grid.hpp"
 
@@ -119,7 +119,7 @@ void errors(std::string_view name, Values differences)
 void point_benchmark(bool const derivative)
 {
     compton::ComptonKernelSolver const standard;
-    compton::ComptonKernelRationalSolver const solver;
+    compton::ComptonKernelHybridSolver const solver;
     compton::ComptonKernelRational const raw;
     compton::ComptonPowerSeries const power(false, 1e-10), dd(true),
         reference(true, 1e-13);
@@ -198,7 +198,7 @@ void point_benchmark(bool const derivative)
 // that are easy to miss on the structured timing grid.
 void check_hot_points(bool const derivative)
 {
-    compton::ComptonKernelRationalSolver const solver;
+    compton::ComptonKernelHybridSolver const solver;
     compton::ComptonPowerSeries const reference(true, 1e-13);
     std::mt19937 generator(23034);
     std::uniform_real_distribution<double> uniform(0.0, 1.0);
@@ -286,7 +286,7 @@ void matrix_benchmark(
         8);
     compton::ComptonMultigroupKernel const mg(bounds, weight, config);
     compton::ComptonKernelSolver const standard;
-    compton::ComptonKernelRationalSolver const solver;
+    compton::ComptonKernelHybridSolver const solver;
     double const T = kT * units::kev_kelvin;
     auto compute = [&](compton::ComptonKernelSolver const& kernel) {
         return derivative ? mg.compute_dsigma_dT_matrix(
@@ -312,9 +312,9 @@ void matrix_benchmark(
               << (derivative ? " derivative " : " sigma ") << kT
               << " keV order " << order << " standard_vs_DD";
     matrix_errors(baseline, reference);
-    std::cout << " rational_vs_DD";
+    std::cout << " hybrid_vs_DD";
     matrix_errors(candidate, reference);
-    std::cout << " rational_vs_standard";
+    std::cout << " hybrid_vs_standard";
     matrix_errors(candidate, baseline);
     std::cout << " ms";
     compare(

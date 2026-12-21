@@ -13,7 +13,7 @@ from scipy.special import expn, kve
 # Generated at 90 decimal digits by benchmarks/generate_rational_references.py.
 REFERENCE = json.loads(Path(__file__).with_name("rational_references.json").read_text())
 RAW = cm.ComptonKernelRational()
-SOLVER = cm.ComptonKernelRationalSolver()
+SOLVER = cm.ComptonKernelHybridSolver()
 STANDARD = cm.ComptonKernelSolver()
 POWER = cm.ComptonPowerSeries(eps_rel=1e-10)
 DD = cm.ComptonPowerSeries(high_precision=True, eps_rel=1e-13)

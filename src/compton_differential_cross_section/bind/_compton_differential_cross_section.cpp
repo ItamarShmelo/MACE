@@ -6,11 +6,11 @@
 #include "compton_differential_cross_section/compton_kernel_approximate/compton_kernel_approximate.hpp"
 #include "compton_differential_cross_section/compton_kernel_approximate_solver/compton_kernel_approximate_solver.hpp"
 #include "compton_differential_cross_section/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.hpp"
+#include "compton_differential_cross_section/compton_kernel_hybrid_solver/compton_kernel_hybrid_solver.hpp"
 #include "compton_differential_cross_section/compton_kernel_power_series/compton_kernel_power_series.hpp"
 #include "compton_differential_cross_section/compton_kernel_quadrature/compton_kernel_quadrature.hpp"
 #include "compton_differential_cross_section/compton_kernel_rational/compton_kernel_rational.hpp"
 #include "compton_differential_cross_section/compton_kernel_rational/rational_details.hpp"
-#include "compton_differential_cross_section/compton_kernel_rational_solver/compton_kernel_rational_solver.hpp"
 #include "compton_differential_cross_section/compton_kernel_solver/compton_kernel_solver.hpp"
 #include "utilities/bind_helpers.hpp"
 #include "utilities/gauss_laguerre.hpp"
@@ -448,9 +448,9 @@ PYBIND11_MODULE(
             "T"_a);
 
     // The solver inherits the scalar and vectorized virtual calls.
-    py::class_<ComptonKernelRationalSolver, ComptonKernelSolver>(
+    py::class_<ComptonKernelHybridSolver, ComptonKernelSolver>(
         m,
-        "ComptonKernelRationalSolver")
+        "ComptonKernelHybridSolver")
         .def(py::init<bool>(), "verbose"_a = false);
 
     using EnergyArray =

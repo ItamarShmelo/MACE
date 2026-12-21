@@ -153,7 +153,7 @@ Taylor series convergent. Its error estimate is heuristic. A small
 derivative can have a large relative error even when the cross section
 is well resolved.
 
-For matrix calculations, `ComptonKernelRationalSolver` retains the standard
+For matrix calculations, `ComptonKernelHybridSolver` retains the standard
 asymptotic series below $\tau\max(\alpha_+,\alpha_-)=0.035$. At hotter
 points it selects between the double power series and Eq. (38). Outside
 the fit's energy range only the double power series is available there.

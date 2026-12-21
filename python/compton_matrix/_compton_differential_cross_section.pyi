@@ -6,7 +6,7 @@ import compton_matrix._compton_common
 import numpy
 import numpy.typing
 import typing
-__all__: list[str] = ['ComptonKernelAsymptoticSeries', 'ComptonKernelQuadrature', 'ComptonKernelRational', 'ComptonKernelRationalSolver', 'ComptonKernelSolver', 'ComptonPowerSeries', 'QuadratureForm', 'ehat_cf', 'gauss_laguerre_rule', 'kappa_ratio', 'scaled_K1', 'scaled_K2']
+__all__: list[str] = ['ComptonKernelAsymptoticSeries', 'ComptonKernelHybridSolver', 'ComptonKernelQuadrature', 'ComptonKernelRational', 'ComptonKernelSolver', 'ComptonPowerSeries', 'QuadratureForm', 'ehat_cf', 'gauss_laguerre_rule', 'kappa_ratio', 'scaled_K1', 'scaled_K2']
 class ComptonKernelAsymptoticSeries:
     def __init__(self, high_precision: bool = False, eps_rel: typing.SupportsFloat | typing.SupportsIndex = 1e-08, n_min: typing.SupportsInt | typing.SupportsIndex = 4, n_max: typing.SupportsInt | typing.SupportsIndex = 200) -> None:
         ...
@@ -55,7 +55,7 @@ class ComptonKernelRational:
         ...
     def sigma_E_vec(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime_arr: typing.Annotated[numpy.typing.ArrayLike, numpy.float64], xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> tuple:
         ...
-class ComptonKernelRationalSolver(ComptonKernelSolver):
+class ComptonKernelHybridSolver(ComptonKernelSolver):
     def __init__(self, verbose: bool = False) -> None:
         ...
 class ComptonPowerSeries:
