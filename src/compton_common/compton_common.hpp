@@ -9,8 +9,10 @@
  * evaluation modules.
  */
 
+#include <array>
 #include <boost/math/special_functions/bessel.hpp>
 #include <cmath>
+#include <complex>
 #include <limits>
 #include <numbers>
 #include <ostream>
@@ -254,6 +256,131 @@ inline double hankel_scaled_K_sum(double const mu, double const x)
     return sum;
 }
 
+/**
+ * @brief Nodes t_i of the 24-point Gaussian rule for exp(−t) / (t+4)²⁴ on
+ *        [0, ∞), used by complex_ehat_pade.
+ *
+ * The rule matches moments at z = 4 and z = ∞.  Reproduce the nodes and
+ * weights with `benchmarks/generate_rational_references.py --rule`.
+ */
+inline constexpr std::array<double, 24> COMPLEX_EHAT_NODES = {
+    0.015242734716085997, 0.08086102652713055, 0.20116494267925691,
+    0.38010197873432994,  0.62347452054839425, 0.93909427343201013,
+    1.3369392583473698,   1.8293144342000978,  2.4310005102857448,
+    3.1593782230868679,   4.0345262091668914,  5.0793104661487138,
+    6.3195122075982981,   7.7840774429333743,  9.5056159012377357,
+    11.521335660416396,   13.874695358547058,  16.618243310122903,
+    19.818524159118276,   23.564914237850665,  27.9868447980258,
+    33.291941258969679,   39.869755381143719,  48.706573860958443};
+
+/// Weights of the rule above with the factor (t_i+4)²⁴ absorbed.
+inline constexpr std::array<double, 24> COMPLEX_EHAT_NODE_WEIGHTS = {
+    0.038587468133564999,   0.085267409471258035,   0.12169626813858732,
+    0.14361356765976066,    0.14904006771550707,    0.13875190347354527,
+    0.11631580185533712,    0.087381679144009447,   0.058214466868082813,
+    0.033884749852771852,   0.016914067168315707,   0.0070827889407937853,
+    0.0024262041520462809,  0.00066080012236695935, 0.0001385919096996922,
+    2.1584304148142471e-05, 2.3928449633351399e-06, 1.7946464131409733e-07,
+    8.540508156229401e-09,  2.3669538179457849e-10, 3.3762780391629936e-12,
+    2.0358585785818723e-14, 3.6019076972042474e-17, 7.5729686815929442e-21};
+
+/// Highest order supported by complex_ehat (Kershaw's Eq. 38 needs m ≤ 17).
+inline constexpr int COMPLEX_EHAT_MAX_ORDER = 17;
+
+/// Below this |z|², and for Re z < 1, complex_ehat sums the E₁ series.
+inline constexpr double COMPLEX_EHAT_SERIES_MAX_NORM = 9.0;
+
+/// From this |z|² on, complex_ehat uses the continued fraction.
+inline constexpr double COMPLEX_EHAT_CF_MIN_NORM = 128.0 * 128.0;
+
+/// Continued-fraction depth sufficient at |z| ≥ 128 for m ≤ 17.
+inline constexpr int COMPLEX_EHAT_CF_LEVELS = 6;
+
+/// Row m−1 holds the order-m weights w_i t_i^(m−1) / (m−1)!.
+inline constexpr auto COMPLEX_EHAT_WEIGHTS = [] {
+    std::array<
+        std::array<double, COMPLEX_EHAT_NODES.size()>,
+        COMPLEX_EHAT_MAX_ORDER>
+        table{};
+    for (std::size_t i = 0; i < COMPLEX_EHAT_NODES.size(); ++i) {
+        table[0][i] = COMPLEX_EHAT_NODE_WEIGHTS[i];
+        for (int m = 1; m < COMPLEX_EHAT_MAX_ORDER; ++m) {
+            table[m][i] = table[m - 1][i] * COMPLEX_EHAT_NODES[i] / m;
+        }
+    }
+    return table;
+}();
+
+/**
+ * @brief Ehat_m(z) near the logarithmic singularity (|z| < 3, Re z < 1).
+ *
+ * Sums the Taylor series of E₁(z), as ehat_series does on the real axis, then
+ * recurs upward with Ehat_{k+1}(z) = (1 − z Ehat_k(z)) / k.  For |z| < 3 the
+ * recurrence amplifies errors only modestly.
+ */
+inline std::complex<double>
+complex_ehat_series(int const m, std::complex<double> const z)
+{
+    std::complex<double> term = z;
+    std::complex<double> sum = term;
+    for (int k = 1; k <= 40; ++k) {
+        double const next = k + 1;
+        term *= -z * (k / (next * next));
+        sum += term;
+        if (std::norm(term) < 1e-32 * std::norm(sum)) {
+            break;
+        }
+    }
+    std::complex<double> value =
+        std::exp(z) * (sum - std::numbers::egamma - std::log(z));
+    for (int k = 1; k < m; ++k) {
+        value = (1.0 - z * value) / static_cast<double>(k);
+    }
+    return value;
+}
+
+/**
+ * @brief Ehat_m(z) for |z| ≥ 128 by the continued fraction of ehat.
+ *
+ * Evaluated backwards from a fixed depth, which avoids the squared
+ * denominators of the equivalent partial fractions.
+ */
+inline std::complex<double>
+complex_ehat_cf(int const m, std::complex<double> const z)
+{
+    std::complex<double> tail{};
+    for (int j = COMPLEX_EHAT_CF_LEVELS; j >= 1; --j) {
+        tail = static_cast<double>((m + j - 1) * j) /
+               (z + static_cast<double>(m + 2 * j) - tail);
+    }
+    return 1.0 / (z + static_cast<double>(m) - tail);
+}
+
+/**
+ * @brief Ehat_m(z) by multipoint Padé approximation of its Stieltjes integral.
+ *
+ *   Ehat_m(z) = ∫₀^∞ exp(−t) t^(m−1) / ((m−1)! (t + z)) dt
+ *             ≈ Σᵢ wᵢ t_i^(m−1) / ((m−1)! (t_i + z))
+ *
+ * All orders share the poles −t_i.  Real and imaginary parts are summed
+ * separately with one real division per node.
+ */
+inline std::complex<double>
+complex_ehat_pade(int const m, std::complex<double> const z)
+{
+    auto const& weights = COMPLEX_EHAT_WEIGHTS[m - 1];
+    double real = 0.0;
+    double imag = 0.0;
+    double const y2 = z.imag() * z.imag();
+    for (std::size_t i = 0; i < COMPLEX_EHAT_NODES.size(); ++i) {
+        double const x = z.real() + COMPLEX_EHAT_NODES[i];
+        double const factor = weights[i] / (x * x + y2);
+        real += x * factor;
+        imag += factor;
+    }
+    return {real, -z.imag() * imag};
+}
+
 } // namespace details
 
 /**
@@ -330,6 +457,35 @@ inline T ehat(
     }
 
     return one / f;
+}
+
+/**
+ * @brief Scaled exponential integral of complex argument:
+ *        Ehat_m(z) = exp(z) · E_m(z) for Re z > 0 and 1 ≤ m ≤ 17.
+ *
+ * Used by the pole terms of Kershaw's rational kernel (Eq. 38).  Three
+ * branches:
+ *   - |z| < 3, Re z < 1: series for E₁ plus upward recurrence
+ *     (details::complex_ehat_series)
+ *   - |z| ≥ 128:         continued fraction (details::complex_ehat_cf)
+ *   - otherwise:         24-point multipoint Padé (details::complex_ehat_pade)
+ */
+inline std::complex<double>
+complex_ehat(int const m, std::complex<double> const z)
+{
+    if (m < 1 || m > details::COMPLEX_EHAT_MAX_ORDER || !(z.real() > 0.0) ||
+        !std::isfinite(z.real()) || !std::isfinite(z.imag())) {
+        throw std::invalid_argument(
+            "scaled expint requires 1 <= m <= 17 and finite Re(z) > 0");
+    }
+    double const magnitude2 = std::norm(z);
+    if (z.real() < 1.0 && magnitude2 < details::COMPLEX_EHAT_SERIES_MAX_NORM) {
+        return details::complex_ehat_series(m, z);
+    }
+    if (magnitude2 >= details::COMPLEX_EHAT_CF_MIN_NORM) {
+        return details::complex_ehat_cf(m, z);
+    }
+    return details::complex_ehat_pade(m, z);
 }
 
 /**

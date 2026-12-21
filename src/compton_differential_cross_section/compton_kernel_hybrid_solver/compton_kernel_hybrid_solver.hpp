@@ -1,13 +1,32 @@
 #ifndef COMPTON_KERNEL_HYBRID_SOLVER_HPP
 #define COMPTON_KERNEL_HYBRID_SOLVER_HPP
+/**
+ * @file compton_kernel_hybrid_solver.hpp
+ * @brief Compton kernel dispatcher combining the asymptotic series, the
+ *        double power series and Kershaw's Section 5 rational kernel.
+ *
+ * The dispatch keeps the standard asymptotic branch and uses Eq. (38) where
+ * the double power series is long or ill conditioned:
+ *
+ *   1. asymptotic: τ·max(α₊, α₋) < constants::ASYMP_TAU_ALPHA_THRESHOLD,
+ *      evaluated by the inherited ComptonKernelSolver
+ *   2. power series: max(γ, γ') ≥ 1, outside the rational kernel's domain
+ *   3. power series: the double power series is short and well conditioned
+ *      (γγ'a ≥ 0.005 and Poisson mean y₋ ≤ 2) and reports a relative error
+ *      below 3e-10
+ *   4. rational kernel otherwise
+ *
+ * sigma_E and dsigma_E_dT choose their method independently.  In cases 2-4 a
+ * non-finite result, or a negative sigma_E, is a failure.  A failure returns
+ * ComptonResult{0, 1, 1, 0} and prints a warning when verbose.
+ */
 
+#include "compton_differential_cross_section/compton_kernel_power_series/compton_kernel_power_series.hpp"
+#include "compton_differential_cross_section/compton_kernel_rational/compton_kernel_rational.hpp"
 #include "compton_differential_cross_section/compton_kernel_solver/compton_kernel_solver.hpp"
 
 namespace compton {
 
-/// Keep the standard asymptotic branch. For hotter points use the double
-/// power series where it is short and well conditioned, and Kershaw's
-/// Eq. (38) elsewhere within its sub-rest-energy domain.
 class ComptonKernelHybridSolver : public ComptonKernelSolver {
   public:
     explicit ComptonKernelHybridSolver(bool verbose = false);
@@ -20,8 +39,15 @@ class ComptonKernelHybridSolver : public ComptonKernelSolver {
 
   private:
     bool verbose_;
+    ComptonKernelRational rational_;
     ComptonPowerSeries power_;
 
+    /// Inherited asymptotic dispatch (case 1).
+    template <KernelOp Op>
+    [[nodiscard]] ComptonResult
+    asymptotic(double E, double E_prime, double xi, double T) const;
+
+    /// Cases 1-4; throws on failure.
     template <KernelOp Op>
     [[nodiscard]] ComptonResult
     dispatch(double E, double E_prime, double xi, double T) const;

@@ -161,7 +161,8 @@ where even the double-double power series can lose digits.
 
 The tests read precomputed values. Regenerate them with Python and
 `mpmath` when changing the math. The second command prints the quadrature
-table for comparison with `complex_expint.cpp`.
+table for comparison with `complex_ehat` in
+`src/compton_common/compton_common.hpp`.
 
 ```bash
 python3 benchmarks/generate_rational_references.py

@@ -7,8 +7,7 @@
 #include <cmath>
 #include <vector>
 
-namespace {
-
+/// One phase-space point of the benchmark grids.
 struct Point {
     double E;
     double E_prime;
@@ -16,6 +15,11 @@ struct Point {
     double T;
 };
 
+/**
+ * @brief Structured benchmark grid: temperatures from 0.01 to 100 keV, photon
+ *        energies from 1e-3 to 10 kT, eight angles, and scattered energies
+ *        at seven thermal widths around the cold Compton line.
+ */
 inline std::vector<Point> make_grid()
 {
     std::array<double, 9> const temperatures =
@@ -51,7 +55,5 @@ inline std::vector<Point> make_grid()
     }
     return points;
 }
-
-} // namespace
 
 #endif
