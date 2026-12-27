@@ -23,9 +23,9 @@ The baseline is commit `e66b4f5`.
 | 1 | Measurement tools, accuracy check, baseline profile | 2, 3 | done |
 | 2 | Cache the Bessel values that depend only on temperature | S1 | done |
 | 3 | Inlined double-double arithmetic without repeated normalization | S2 | done |
-| 4 | Form each product once in the asymptotic loop | S3 | next |
+| 4 | Form each product once in the asymptotic loop | S3 | done |
 | 5 | Cheaper normalizing double-double constructor | S4 | dropped, step 3 does more |
-| 6 | Compute the kinematics once per call | S5 | |
+| 6 | Compute the kinematics once per call | S5 | next |
 | 7 | Stop zeroing the Ê table of every pole | S6 | |
 | 8 | Eq. (38) where the double asymptotic series fails | S7, S8 | changes values |
 | 9 | Set up all poles together | S9 | |
@@ -40,16 +40,16 @@ The baseline is commit `e66b4f5`.
 
 Serial, in milliseconds. A column is added when a step changes the times.
 
-| Matrix | Hybrid: baseline | step 2 | step 3 | Standard: baseline | step 2 | step 3 |
-|---|---:|---:|---:|---:|---:|---:|
-| `m1_uniform_0.01` | 53.7 | 52.4 | 30.2 | 52.9 | 52.2 | 29.7 |
-| `m1_uniform_1` | 68.3 | 66.3 | 32.6 | 67.5 | 65.7 | 31.9 |
-| `m1_uniform_25` | 59.3 | 41.5 | 25.8 | 71.2 | 53.3 | 28.8 |
-| `m1_uniform_100` | 55.5 | 39.3 | 32.8 | 137.6 | 119.3 | 61.7 |
-| `m1_uniform_200` | 42.8 | 32.2 | 28.4 | 139.6 | 126.5 | 61.4 |
-| `m1_planck_100` | 53.9 | 37.6 | 32.0 | 123.5 | 105.5 | 55.8 |
-| `m1_planck_dT_100` | 190.6 | 121.2 | 102.3 | 437.6 | 359.0 | 185.6 |
-| `m1_full_100` | 449.9 | 311.5 | 268.3 | 1182.3 | 1023.7 | 521.9 |
+| Matrix | Hybrid: baseline | step 2 | step 3 | step 4 | Standard: baseline | step 2 | step 3 | step 4 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `m1_uniform_0.01` | 53.7 | 52.4 | 30.2 | 29.3 | 52.9 | 52.2 | 29.7 | 28.6 |
+| `m1_uniform_1` | 68.3 | 66.3 | 32.6 | 31.2 | 67.5 | 65.7 | 31.9 | 30.6 |
+| `m1_uniform_25` | 59.3 | 41.5 | 25.8 | 24.9 | 71.2 | 53.3 | 28.8 | 28.1 |
+| `m1_uniform_100` | 55.5 | 39.3 | 32.8 | 32.5 | 137.6 | 119.3 | 61.7 | 61.5 |
+| `m1_uniform_200` | 42.8 | 32.2 | 28.4 | 28.2 | 139.6 | 126.5 | 61.4 | 61.2 |
+| `m1_planck_100` | 53.9 | 37.6 | 32.0 | 31.8 | 123.5 | 105.5 | 55.8 | 55.7 |
+| `m1_planck_dT_100` | 190.6 | 121.2 | 102.3 | 102.3 | 437.6 | 359.0 | 185.6 | 184.6 |
+| `m1_full_100` | 449.9 | 311.5 | 268.3 | 266.2 | 1182.3 | 1023.7 | 521.9 | 519.3 |
 
 ## Step 1. Measurement tools and baseline
 
@@ -487,3 +487,54 @@ At 1 keV the double-double fallback still takes 57% of the time. At
   rounding errors that it computes. This was already true of the library, but
   nothing enforced it. Now an `#error` stops the build under `-ffast-math`,
   `-Ofast` and an active `-fassociative-math`.
+
+## Step 4. Form each product once in the asymptotic loop
+
+*Original report: S3, extended. Values: bit-identical.*
+
+### 4.1 Problem
+
+At 1 keV the double-double asymptotic series is still the largest cost
+(Section 3.4). Each term of its loop uses products such as
+$(-\tau\alpha_\pm)^{n+1}P_n(\zeta_\pm)$ twice: once in the sum, and once
+more to estimate the rounding error of the sum. The code computed them both
+times. The compiler merges such repeats in double, but not all of them in
+double-double.
+
+The loop also converted small integers such as n + 1 and 2n + 3 to
+double-double. Their lower half is zero, but it still went through every
+multiplication and division.
+
+### 4.2 Change
+
+In `compton_kernel_asymptotic_series.cpp`, for the value and the derivative:
+
+* each product is computed once, stored, and used in both places;
+* the small integers stay `double`, where they are exact;
+* in the derivative, (λ₊ − κ)/τ² is computed once before the loop.
+
+### 4.3 Result
+
+Double-double asymptotic calls (ns per call). "Products once" is the change
+of the original report; the last column adds the other two points.
+
+| | Step 3 | Products once | Step 4 |
+|---|---:|---:|---:|
+| σ, 1 keV | 653 | 609 | 603 |
+| σ, 100 keV | 931 | 861 | 850 |
+| dσ/dT, 1 keV | 731 | 678 | 667 |
+| dσ/dT, 100 keV | 1,059 | 987 | 970 |
+
+The gain is 8–9%. The original report measured 25% for this step, because its
+double-double operations were still expensive; step 3 has already removed
+most of that cost. The double series does not change (within 1%), as
+expected.
+
+Matrices at 25 keV and below are 1.02–1.05× faster. At 100 and 200 keV the
+change is below 1%, because the double-double asymptotic series is a small
+part of the time there.
+
+### 4.4 Checks
+
+Accuracy check: all 643,024 points and all 16 matrices bit-identical. The
+snapshot tests and all other tests pass.

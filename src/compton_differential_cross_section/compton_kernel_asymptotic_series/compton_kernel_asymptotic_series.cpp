@@ -77,12 +77,13 @@ ComptonResult ComptonKernelAsymptoticSeries::asymptotic_series(
 
     for (int n = 0; n <= n_max_; ++n) {
         if (n > 0) {
-            factorial_n *= static_cast<T>(n);
+            factorial_n = factorial_n * static_cast<double>(n);
             power_plus *= neg_tau_alpha_plus;
             power_minus *= neg_tau_alpha_minus;
         }
 
-        T const factorial_n1 = factorial_n * static_cast<T>(n + 1);
+        double const n_plus_1 = n + 1.0;
+        T const factorial_n1 = factorial_n * n_plus_1;
 
         T const Pp_n = Pp_prev;
         T const Pp_n1 = Pp_curr;
@@ -92,23 +93,21 @@ ComptonResult ComptonKernelAsymptoticSeries::asymptotic_series(
         // Rearranged accumulation: groups the G contribution so that
         // the massive G*n! terms cancel analytically rather than
         // numerically.  See docs/asymptotic_rearrangement_derivation.md.
-        double const d_plus_mag = std::abs(to_double(power_plus * Pp_n));
-        double const d_minus_mag = std::abs(to_double(power_minus * Pm_n));
+        T const d_plus = power_plus * Pp_n;
+        T const d_minus = power_minus * Pm_n;
+        T const f_plus = eta_plus * power_plus * Pp_n1;
+        T const f_minus = eta_minus * power_minus * Pm_n1;
+        double const d_plus_mag = std::abs(to_double(d_plus));
+        double const d_minus_mag = std::abs(to_double(d_minus));
+        double const f_plus_mag = std::abs(to_double(f_plus));
+        double const f_minus_mag = std::abs(to_double(f_minus));
 
-        double const f_plus_mag =
-            std::abs(to_double(eta_plus * power_plus * Pp_n1));
-        double const f_minus_mag =
-            std::abs(to_double(eta_minus * power_minus * Pm_n1));
+        T const D_n = d_minus - d_plus;
+        T const F_n1 = f_minus - f_plus;
+        T const coeff_D = (p.G - n_plus_1 / a) * factorial_n;
+        T const combined = coeff_D * D_n + factorial_n1 * F_n1;
 
-        T const D_n = power_minus * Pm_n - power_plus * Pp_n;
-        T const F_n1 =
-            eta_minus * power_minus * Pm_n1 - eta_plus * power_plus * Pp_n1;
-        T const combined =
-            (p.G - static_cast<T>(n + 1) / a) * factorial_n * D_n +
-            factorial_n1 * F_n1;
-
-        double const coeff_D_mag = std::abs(
-            to_double((p.G - static_cast<T>(n + 1) / a) * factorial_n));
+        double const coeff_D_mag = std::abs(to_double(coeff_D));
         double const D_roundoff = EPS_T * (d_plus_mag + d_minus_mag);
         double const F_roundoff = EPS_T * (f_plus_mag + f_minus_mag);
         double const term_roundoff =
@@ -167,18 +166,17 @@ ComptonResult ComptonKernelAsymptoticSeries::asymptotic_series(
             break;
         }
 
-        T const n_dbl = static_cast<T>(n);
-        T const Pp_next = ((static_cast<T>(2.0) * n_dbl + static_cast<T>(3.0)) *
-                               zeta_plus * Pp_curr -
-                           (n_dbl + one) * Pp_prev) /
-                          (n_dbl + static_cast<T>(2.0));
+        double const two_n_plus_3 = 2.0 * n + 3.0;
+        double const n_plus_2 = n + 2.0;
+        T const Pp_next =
+            (two_n_plus_3 * zeta_plus * Pp_curr - n_plus_1 * Pp_prev) /
+            n_plus_2;
         Pp_prev = Pp_curr;
         Pp_curr = Pp_next;
 
-        T const Pm_next = ((static_cast<T>(2.0) * n_dbl + static_cast<T>(3.0)) *
-                               zeta_minus * Pm_curr -
-                           (n_dbl + one) * Pm_prev) /
-                          (n_dbl + static_cast<T>(2.0));
+        T const Pm_next =
+            (two_n_plus_3 * zeta_minus * Pm_curr - n_plus_1 * Pm_prev) /
+            n_plus_2;
         Pm_prev = Pm_curr;
         Pm_curr = Pm_next;
     }
@@ -230,6 +228,7 @@ ComptonResult ComptonKernelAsymptoticSeries::asymptotic_series_derivative(
     T const tau_t = static_cast<T>(tau);
 
     T const lk = p.lambda_plus - static_cast<T>(kappa_val);
+    T const lk_over_tau2 = lk / (tau_t * tau_t);
     T const base_deriv = static_cast<T>(2.0) * gamma_t * gamma_p_t / p.q *
                          (lk / tau_t - static_cast<T>(2.0));
 
@@ -259,38 +258,36 @@ ComptonResult ComptonKernelAsymptoticSeries::asymptotic_series_derivative(
 
     for (int n = 0; n <= n_max_; ++n) {
         if (n > 0) {
-            factorial_n *= static_cast<T>(n);
+            factorial_n = factorial_n * static_cast<double>(n);
             power_plus *= neg_tau_alpha_plus;
             power_minus *= neg_tau_alpha_minus;
         }
 
-        T const factorial_n1 = factorial_n * static_cast<T>(n + 1);
+        double const n_plus_1 = n + 1.0;
+        T const factorial_n1 = factorial_n * n_plus_1;
 
         T const Pp_n = Pp_prev;
         T const Pp_n1 = Pp_curr;
         T const Pm_n = Pm_prev;
         T const Pm_n1 = Pm_curr;
 
-        T const weight = lk / (tau_t * tau_t) +
-                         (static_cast<T>(n) - static_cast<T>(2.0)) / tau_t;
+        T const weight = lk_over_tau2 + (n - 2.0) / tau_t;
 
-        double const d_plus_mag = std::abs(to_double(power_plus * Pp_n));
-        double const d_minus_mag = std::abs(to_double(power_minus * Pm_n));
+        T const d_plus = power_plus * Pp_n;
+        T const d_minus = power_minus * Pm_n;
+        T const f_plus = eta_plus * power_plus * Pp_n1;
+        T const f_minus = eta_minus * power_minus * Pm_n1;
+        double const d_plus_mag = std::abs(to_double(d_plus));
+        double const d_minus_mag = std::abs(to_double(d_minus));
+        double const f_plus_mag = std::abs(to_double(f_plus));
+        double const f_minus_mag = std::abs(to_double(f_minus));
 
-        double const f_plus_mag =
-            std::abs(to_double(eta_plus * power_plus * Pp_n1));
-        double const f_minus_mag =
-            std::abs(to_double(eta_minus * power_minus * Pm_n1));
+        T const D_n = d_minus - d_plus;
+        T const F_n1 = f_minus - f_plus;
+        T const coeff_D = (p.G - n_plus_1 / a) * factorial_n;
+        T const combined = weight * (coeff_D * D_n + factorial_n1 * F_n1);
 
-        T const D_n = power_minus * Pm_n - power_plus * Pp_n;
-        T const F_n1 =
-            eta_minus * power_minus * Pm_n1 - eta_plus * power_plus * Pp_n1;
-        T const combined =
-            weight * ((p.G - static_cast<T>(n + 1) / a) * factorial_n * D_n +
-                      factorial_n1 * F_n1);
-
-        double const coeff_D_mag = std::abs(
-            to_double((p.G - static_cast<T>(n + 1) / a) * factorial_n));
+        double const coeff_D_mag = std::abs(to_double(coeff_D));
         double const D_roundoff = EPS_T * (d_plus_mag + d_minus_mag);
         double const F_roundoff = EPS_T * (f_plus_mag + f_minus_mag);
         double const weight_mag = std::abs(to_double(weight));
@@ -351,18 +348,17 @@ ComptonResult ComptonKernelAsymptoticSeries::asymptotic_series_derivative(
             break;
         }
 
-        T const n_dbl = static_cast<T>(n);
-        T const Pp_next = ((static_cast<T>(2.0) * n_dbl + static_cast<T>(3.0)) *
-                               zeta_plus * Pp_curr -
-                           (n_dbl + one) * Pp_prev) /
-                          (n_dbl + static_cast<T>(2.0));
+        double const two_n_plus_3 = 2.0 * n + 3.0;
+        double const n_plus_2 = n + 2.0;
+        T const Pp_next =
+            (two_n_plus_3 * zeta_plus * Pp_curr - n_plus_1 * Pp_prev) /
+            n_plus_2;
         Pp_prev = Pp_curr;
         Pp_curr = Pp_next;
 
-        T const Pm_next = ((static_cast<T>(2.0) * n_dbl + static_cast<T>(3.0)) *
-                               zeta_minus * Pm_curr -
-                           (n_dbl + one) * Pm_prev) /
-                          (n_dbl + static_cast<T>(2.0));
+        T const Pm_next =
+            (two_n_plus_3 * zeta_minus * Pm_curr - n_plus_1 * Pm_prev) /
+            n_plus_2;
         Pm_prev = Pm_curr;
         Pm_curr = Pm_next;
     }
