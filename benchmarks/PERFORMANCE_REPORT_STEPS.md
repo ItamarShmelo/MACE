@@ -21,8 +21,8 @@ The baseline is commit `e66b4f5`.
 | Step | Change | Original | Status |
 |---:|---|---|---|
 | 1 | Measurement tools, accuracy check, baseline profile | 2, 3 | done |
-| 2 | Cache the Bessel values that depend only on temperature | S1 | next |
-| 3 | Inlined double-double arithmetic | S2 | |
+| 2 | Cache the Bessel values that depend only on temperature | S1 | done |
+| 3 | Inlined double-double arithmetic | S2 | next |
 | 4 | Form each product once in the asymptotic loop | S3 | |
 | 5 | Cheaper normalizing double-double constructor | S4 | |
 | 6 | Compute the kinematics once per call | S5 | |
@@ -40,16 +40,16 @@ The baseline is commit `e66b4f5`.
 
 Serial, in milliseconds. A column is added when a step changes the times.
 
-| Matrix | Hybrid, baseline | Standard, baseline |
-|---|---:|---:|
-| `m1_uniform_0.01` | 53.7 | 52.9 |
-| `m1_uniform_1` | 68.3 | 67.5 |
-| `m1_uniform_25` | 59.3 | 71.2 |
-| `m1_uniform_100` | 55.5 | 137.6 |
-| `m1_uniform_200` | 42.8 | 139.6 |
-| `m1_planck_100` | 53.9 | 123.5 |
-| `m1_planck_dT_100` | 190.6 | 437.6 |
-| `m1_full_100` | 449.9 | 1182.3 |
+| Matrix | Hybrid: baseline | step 2 | Standard: baseline | step 2 |
+|---|---:|---:|---:|---:|
+| `m1_uniform_0.01` | 53.7 | 52.4 | 52.9 | 52.2 |
+| `m1_uniform_1` | 68.3 | 66.3 | 67.5 | 65.7 |
+| `m1_uniform_25` | 59.3 | 41.5 | 71.2 | 53.3 |
+| `m1_uniform_100` | 55.5 | 39.3 | 137.6 | 119.3 |
+| `m1_uniform_200` | 42.8 | 32.2 | 139.6 | 126.5 |
+| `m1_planck_100` | 53.9 | 37.6 | 123.5 | 105.5 |
+| `m1_planck_dT_100` | 190.6 | 121.2 | 437.6 | 359.0 |
+| `m1_full_100` | 449.9 | 311.5 | 1182.3 | 1023.7 |
 
 ## Step 1. Measurement tools and baseline
 
@@ -274,3 +274,92 @@ perf report -i out.data --no-children --sort symbol --stdio
 No source file changes, so times and values are those of the baseline. The
 check passes on the unchanged code: all points and all 16 matrices are
 bit-identical.
+
+## Step 2. Cache the temperature-only Bessel values
+
+*Original report: S1. Values: bit-identical.*
+
+### 2.1 Problem
+
+Every kernel value has the prefactor
+
+$$
+\Sigma_0=\frac{r_e^2\,m_ec^2}{4E^2\tau}\;
+\frac{e^{-(\lambda_+-1)/\tau}}{\tilde K_2(1/\tau)},
+\qquad \tilde K_2(x)=e^{x}K_2(x),
+$$
+
+and every derivative also needs κ(τ) = K₁(1/τ) / K₂(1/τ). Both Bessel terms
+depend only on τ, and a matrix has a single temperature. The baseline still
+computes them on every call: `callgrind` counts 1.04 calls of `bessel_kn` per
+hybrid evaluation, and `perf` puts 28% of the hybrid's time at 100 keV in the
+Bessel functions and their exponential (Section 1.3).
+
+They are expensive because Boost evaluates them in `long double`. This
+happens only for 1/τ < 50, that is kT above about 10 keV. Colder than that,
+`scaled_K2` uses a short Hankel series, so little gain is expected there.
+
+### 2.2 Change
+
+In `src/compton_common/compton_common.hpp`, each thread keeps two small
+caches inside the functions that use them: `K2Cache` for K̃₂ and `KappaCache`
+for κ. Each holds the last τ
+and its value. A call with the same τ returns the stored number; any other τ
+computes it as before, with the same expression.
+
+* **One entry per cache is enough,** because a matrix uses one temperature.
+* **They are per thread** (`thread_local`), so OpenMP threads need no lock.
+* **Validity is a flag.** The first pass marked an empty entry with
+  τ = NaN. With `-ffast-math` the compiler may assume that `NaN != tau` is
+  false, and the cache then returned its initial zero.
+
+### 2.3 Result
+
+Calls of `bessel_kn` for 40,000 evaluations: 41,598 before with the hybrid
+and 47,418 with the standard solver, **1** after with either.
+
+| Matrix, solver | Branch | Before (ns) | After (ns) |
+|---|---|---:|---:|
+| `m1_uniform_1`, hybrid | asymptotic, double | 106 | 96 |
+| | asymptotic, double-double | 2,009 | 1,990 |
+| `m1_full_100`, hybrid | asymptotic, double | 378 | 154 |
+| | asymptotic, double-double | 3,263 | 2,801 |
+| | power series, double | 599 | 367 |
+| | rational, Eq. (38) | 1,016 | 783 |
+| `m1_full_100`, standard | power series, double-double | 10,159 | 9,697 |
+
+At 100 keV each evaluation of the prefactor saves about 230 ns. The
+double-double branches save twice that, because the double-precision series is
+tried first and computes the prefactor too.
+
+Speedup of the whole matrix, with the baseline timed again the same day:
+
+| Matrix | Hybrid | Standard |
+|---|---:|---:|
+| `m1_uniform_0.01` | 1.02× | 1.01× |
+| `m1_uniform_1` | 1.03× | 1.03× |
+| `m1_uniform_25` | 1.42× | 1.34× |
+| `m1_uniform_100` | 1.41× | 1.15× |
+| `m1_uniform_200` | 1.33× | 1.10× |
+| `m1_planck_100` | 1.43× | 1.17× |
+| `m1_planck_dT_100` | 1.57× | 1.22× |
+| `m1_full_100` | 1.44× | 1.15× |
+
+The derivative matrix gains most, because it also needed K₁. The standard
+solver gains less at 100 keV, because its time is mostly in the
+double-double power series.
+
+**When the temperature changes on every call** the cache never helps. On
+100,000 random hot points, each with its own temperature, the hybrid takes
+722 → 720 ns per σ and 1,089 → 1,083 ns per dσ/dT. The cache
+costs nothing measurable.
+
+### 2.4 Checks
+
+* Accuracy check: all 643,024 points and all 16 matrices bit-identical.
+* The snapshot tests `test_rational_bit_exact.py` and
+  `test_refactor_bit_exact.py` pass (24 tests) against snapshots made from
+  the baseline build. The snapshots stored in `tests/refactor_snapshots/`
+  (not tracked by git) come from another version of the code: the untouched
+  baseline fails 16 of these tests against them.
+* All other tests pass.

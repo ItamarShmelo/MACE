@@ -532,6 +532,37 @@ inline double scaled_K1(double const x)
 }
 
 /**
+ * @brief Last temperature-only Bessel values evaluated by this thread.
+ *
+ * A multigroup matrix evaluates the kernel millions of times at one
+ * temperature, and K₁(1/τ), K₂(1/τ) are expensive for 1/τ < 50, where they
+ * use Boost's long-double Bessel functions.
+ */
+struct K2Cache {
+    bool valid = false;
+    double tau = 0.0;
+    double value = 0.0;
+};
+
+struct KappaCache {
+    bool valid = false;
+    double tau = 0.0;
+    double value = 0.0;
+};
+
+/// K̃₂(1/τ), cached per thread for the last τ.
+inline double scaled_K2_of_inverse_tau(double const tau)
+{
+    static thread_local K2Cache cache;
+    if (!cache.valid || cache.tau != tau) {
+        cache.value = scaled_K2(1.0 / tau);
+        cache.tau = tau;
+        cache.valid = true;
+    }
+    return cache.value;
+}
+
+/**
  * @brief Bessel ratio κ(τ) = K₁(1/τ) / K₂(1/τ).
  *
  * Computed via scaled Bessel functions to avoid overflow for small τ.
@@ -539,8 +570,14 @@ inline double scaled_K1(double const x)
  */
 inline double kappa_ratio(double const tau)
 {
-    double const x = 1.0 / tau;
-    return scaled_K1(x) / scaled_K2(x);
+    static thread_local KappaCache cache;
+    if (!cache.valid || cache.tau != tau) {
+        double const x = 1.0 / tau;
+        cache.value = scaled_K1(x) / scaled_K2(x);
+        cache.tau = tau;
+        cache.valid = true;
+    }
+    return cache.value;
 }
 
 namespace constants {
@@ -658,7 +695,7 @@ inline double sigma0_E(
     double const lambda_plus)
 {
     return units::r_e2 * units::me_c2 / (4.0 * E * E * tau) *
-           std::exp(-(lambda_plus - 1.0) / tau) / scaled_K2(1.0 / tau);
+           std::exp(-(lambda_plus - 1.0) / tau) / scaled_K2_of_inverse_tau(tau);
 }
 
 /// Result of a kernel evaluation: value plus heuristic error estimates.
