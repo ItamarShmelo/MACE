@@ -20,12 +20,12 @@
 #include <stdexcept>
 #include <utility>
 
+#include "utilities/double_double.hpp"
 #include "utilities/units.hpp"
-#include <doubledouble.h>
 
 namespace compton {
 
-using DD = doubledouble::DoubleDouble;
+using DD = dd::DoubleDouble;
 
 inline std::ostream& operator<<(std::ostream& os, DD const& x)
 {

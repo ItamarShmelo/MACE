@@ -15,13 +15,6 @@ endif()
 
 include(FetchContent)
 FetchContent_Declare(
-  doubledouble
-  GIT_REPOSITORY https://github.com/WarrenWeckesser/doubledouble.git
-  GIT_TAG 3db2c175e9e1adf2b0b324a9f5514836c6c6bc21
-)
-FetchContent_Populate(doubledouble)
-
-FetchContent_Declare(
   planck_integral
   GIT_REPOSITORY git@github.com:menahemkrief/planck_integral.git
   GIT_TAG main
@@ -38,7 +31,6 @@ file(CREATE_LINK
 
 include_directories(src)
 include_directories(${Boost_INCLUDE_DIRS})
-include_directories(${doubledouble_SOURCE_DIR}/include)
 include_directories(${planck_integral_SOURCE_DIR})
 
 pybind11_add_module(_compton_common

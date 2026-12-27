@@ -22,9 +22,9 @@ The baseline is commit `e66b4f5`.
 |---:|---|---|---|
 | 1 | Measurement tools, accuracy check, baseline profile | 2, 3 | done |
 | 2 | Cache the Bessel values that depend only on temperature | S1 | done |
-| 3 | Inlined double-double arithmetic | S2 | next |
-| 4 | Form each product once in the asymptotic loop | S3 | |
-| 5 | Cheaper normalizing double-double constructor | S4 | |
+| 3 | Inlined double-double arithmetic without repeated normalization | S2 | done |
+| 4 | Form each product once in the asymptotic loop | S3 | next |
+| 5 | Cheaper normalizing double-double constructor | S4 | dropped, step 3 does more |
 | 6 | Compute the kinematics once per call | S5 | |
 | 7 | Stop zeroing the Ê table of every pole | S6 | |
 | 8 | Eq. (38) where the double asymptotic series fails | S7, S8 | changes values |
@@ -40,16 +40,16 @@ The baseline is commit `e66b4f5`.
 
 Serial, in milliseconds. A column is added when a step changes the times.
 
-| Matrix | Hybrid: baseline | step 2 | Standard: baseline | step 2 |
-|---|---:|---:|---:|---:|
-| `m1_uniform_0.01` | 53.7 | 52.4 | 52.9 | 52.2 |
-| `m1_uniform_1` | 68.3 | 66.3 | 67.5 | 65.7 |
-| `m1_uniform_25` | 59.3 | 41.5 | 71.2 | 53.3 |
-| `m1_uniform_100` | 55.5 | 39.3 | 137.6 | 119.3 |
-| `m1_uniform_200` | 42.8 | 32.2 | 139.6 | 126.5 |
-| `m1_planck_100` | 53.9 | 37.6 | 123.5 | 105.5 |
-| `m1_planck_dT_100` | 190.6 | 121.2 | 437.6 | 359.0 |
-| `m1_full_100` | 449.9 | 311.5 | 1182.3 | 1023.7 |
+| Matrix | Hybrid: baseline | step 2 | step 3 | Standard: baseline | step 2 | step 3 |
+|---|---:|---:|---:|---:|---:|---:|
+| `m1_uniform_0.01` | 53.7 | 52.4 | 30.2 | 52.9 | 52.2 | 29.7 |
+| `m1_uniform_1` | 68.3 | 66.3 | 32.6 | 67.5 | 65.7 | 31.9 |
+| `m1_uniform_25` | 59.3 | 41.5 | 25.8 | 71.2 | 53.3 | 28.8 |
+| `m1_uniform_100` | 55.5 | 39.3 | 32.8 | 137.6 | 119.3 | 61.7 |
+| `m1_uniform_200` | 42.8 | 32.2 | 28.4 | 139.6 | 126.5 | 61.4 |
+| `m1_planck_100` | 53.9 | 37.6 | 32.0 | 123.5 | 105.5 | 55.8 |
+| `m1_planck_dT_100` | 190.6 | 121.2 | 102.3 | 437.6 | 359.0 | 185.6 |
+| `m1_full_100` | 449.9 | 311.5 | 268.3 | 1182.3 | 1023.7 | 521.9 |
 
 ## Step 1. Measurement tools and baseline
 
@@ -262,7 +262,7 @@ perf report -i out.data --no-children --sort symbol --stdio
   matrix has one temperature. The four Bessel and exponential entries above
   are 28% of the hybrid's time at 100 keV. This is step 2.
 * **The double-double operators are real function calls,** not inlined
-  arithmetic, although each is only a few instructions long (steps 3 to 5).
+  arithmetic, although each is only a few instructions long (step 3).
 * **The kinematics are computed twice per call** (step 6).
 * **At 1 keV, 15% of the calls take 77% of the time** in the double-double
   asymptotic series, so avoiding it matters more than speeding it up (step 8).
@@ -303,9 +303,8 @@ happens only for 1/τ < 50, that is kT above about 10 keV. Colder than that,
 
 In `src/compton_common/compton_common.hpp`, each thread keeps two small
 caches inside the functions that use them: `K2Cache` for K̃₂ and `KappaCache`
-for κ. Each holds the last τ
-and its value. A call with the same τ returns the stored number; any other τ
-computes it as before, with the same expression.
+for κ. Each holds the last τ and its value. A call with the same τ returns the
+stored number; any other τ computes it as before, with the same expression.
 
 * **One entry per cache is enough,** because a matrix uses one temperature.
 * **They are per thread** (`thread_local`), so OpenMP threads need no lock.
@@ -363,3 +362,128 @@ costs nothing measurable.
   (not tracked by git) come from another version of the code: the untouched
   baseline fails 16 of these tests against them.
 * All other tests pass.
+
+## Step 3. Faster double-double arithmetic
+
+*Original report: S2, extended. Values: bit-identical.*
+
+### 3.1 Problem
+
+A double-double number stores a value as upper + lower, two doubles that
+together hold about 32 digits. The series fall back to it when cancellation
+makes a double too inaccurate. Step 1 showed that this fallback takes 77% of
+the time at 1 keV, and 73% for the standard solver at 100 keV. It also showed
+the library's operators as separate functions, with 73 calls of `operator*`
+per evaluation in the standard solver.
+
+A product of two such numbers needs very little arithmetic:
+
+```text
+r = x.upper * y.upper                          leading part
+e = fma(x.upper, y.upper, -r)                  its exact rounding error
+e = e + (x.upper * y.lower + x.lower * y.upper)
+result = (r + e, e - ((r + e) - r))            normalize
+```
+
+The library does more. It builds every intermediate pair with a constructor
+that tests both numbers for NaN and for infinity and then normalizes the pair
+again. This happens twice per operation, although the pair is already
+normalized.
+
+### 3.2 Change
+
+`src/utilities/double_double.hpp` replaces the library with a port of the
+parts that MACE uses. The formulas are the same. Two things differ:
+
+* every function is always inlined;
+* the four basic operations (`two_sum`, `two_sum_quick`, `two_difference`,
+  `two_product`) return their pair directly, without the constructor.
+
+For a normalized pair the second normalization returns the same two numbers,
+so finite results do not change. The library is no longer downloaded by CMake.
+
+### 3.3 Why both parts are needed
+
+Each variant was built on top of step 2 and timed on the recorded
+double-double calls (ns per call):
+
+| Branch | Library | Inlined only | Inlined, cheaper constructor | Inlined, no constructor |
+|---|---:|---:|---:|---:|
+| asymptotic, 1 keV | 1,987 | 2,145 | 1,547 | **638** |
+| asymptotic, 100 keV | 2,797 | 2,952 | 2,186 | **906** |
+| power series, 100 keV | 9,701 | 9,447 | 8,072 | **4,233** |
+
+Inlining alone makes the asymptotic series slower, because it copies all the
+NaN and infinity tests into the loop. The third variant is what the original
+report did in S2 and S4: it kept the constructor and made it cheaper. The
+last one was not tried there. It makes step 5 of the plan unnecessary.
+
+`perf stat` for the double-double power series, per call:
+
+| | Step 2 | Step 3 |
+|---|---:|---:|
+| Instructions | 137,000 | 52,400 |
+| Branches | 22,700 | 5,550 |
+| Cycles | 40,600 | 17,900 |
+
+`perf` for the standard solver on `m1_full_100`. The operators no longer
+appear, because they are inlined into the series and `ehat<DoubleDouble>`:
+
+```text
+step 2                                  step 3
+20.00%  DoubleDouble::operator*         36.10%  ehat<DoubleDouble>
+16.60%  ehat<DoubleDouble>              17.06%  ehat<double>
+ 9.27%  power_series<DoubleDouble>      14.87%  power_series<DoubleDouble>
+ 9.01%  DoubleDouble::operator+          6.64%  ComptonPowerSeries::sigma_E
+ 8.55%  ehat<double>                     4.29%  param_exp
+ 7.20%  DoubleDouble::operator/          3.38%  fma@plt
+46.8%   all DoubleDouble operators       0%     all DoubleDouble operators
+```
+
+`ehat<double>` does no double-double arithmetic. Its share doubles only
+because the whole run takes half as long.
+
+### 3.4 Result
+
+The committed version keeps the library's constructor where MACE calls it
+directly. It is up to 3% slower on these branches than the best variant above.
+
+| Matrix, solver | Branch | Step 2 (ns) | Step 3 (ns) |
+|---|---|---:|---:|
+| `m1_uniform_1`, hybrid | asymptotic, double-double | 1,990 | 653 |
+| `m1_full_100`, hybrid | asymptotic, double-double | 2,801 | 930 |
+| `m1_full_100`, standard | power series, double-double | 9,697 | 4,269 |
+
+Speedup of the whole matrix over step 2:
+
+| Matrix | Hybrid | Standard |
+|---|---:|---:|
+| `m1_uniform_0.01` | 1.74× | 1.76× |
+| `m1_uniform_1` | 2.03× | 2.06× |
+| `m1_uniform_25` | 1.61× | 1.85× |
+| `m1_uniform_100` | 1.20× | 1.93× |
+| `m1_uniform_200` | 1.13× | 2.06× |
+| `m1_planck_100` | 1.18× | 1.89× |
+| `m1_planck_dT_100` | 1.18× | 1.93× |
+| `m1_full_100` | 1.16× | 1.96× |
+
+The standard solver gains most at high temperature, where it relies on the
+double-double power series. The hybrid uses Eq. (38) there instead.
+
+At 1 keV the double-double fallback still takes 57% of the time. At
+100 keV the hybrid now spends 44% in `pole_taylor_series`, part of Eq. (38).
+
+### 3.5 Checks
+
+* The port was compared with the library on 80 million random pairs of
+  numbers, for every operation used. The pairs include near-total
+  cancellation and values that overflow. All finite results are
+  bit-identical, and a result is non-finite in one exactly when it is
+  non-finite in the other.
+* Accuracy check: all 643,024 points and all 16 matrices bit-identical.
+* The snapshot tests pass against baseline snapshots, and all other tests
+  pass.
+* The header must not be compiled with `-ffast-math`, which would remove the
+  rounding errors that it computes. This was already true of the library, but
+  nothing enforced it. Now an `#error` stops the build under `-ffast-math`,
+  `-Ofast` and an active `-fassociative-math`.
