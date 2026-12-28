@@ -163,8 +163,12 @@ ComptonKernelRational::PoleTerms ComptonKernelRational::pole_taylor_series(
     // Recur toward the well-conditioned orders.  At large |x| a forward
     // recurrence would amplify roundoff by successive factors |x|/k.
     std::complex<double> const x = zeta / tau;
-    std::array<std::complex<double>, details::COMPLEX_EHAT_MAX_ORDER + 1>
-        ehat_by_order{};
+    
+    using EhatTable =
+        std::array<std::complex<double>, details::COMPLEX_EHAT_MAX_ORDER + 1>;
+    // Static, because a local array would be zeroed on every call.
+    static thread_local EhatTable ehat_by_order{};
+    
     if (std::norm(x) < RATIONAL_FORWARD_RECURRENCE_MAX_X2) {
         ehat_by_order[2] = complex_ehat(2, x);
         for (int k = 2; k < max_order; ++k) {

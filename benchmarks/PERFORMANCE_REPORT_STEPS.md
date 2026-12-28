@@ -26,8 +26,8 @@ The baseline is commit `e66b4f5`.
 | 4 | Form each product once in the asymptotic loop | S3 | done |
 | 5 | Cheaper normalizing double-double constructor | S4 | dropped, step 3 does more |
 | 6 | Compute the kinematics once per call | S5 | done |
-| 7 | Stop zeroing the Ê table of every pole | S6 | next |
-| 8 | Eq. (38) where the double asymptotic series fails | S7, S8 | changes values |
+| 7 | Stop zeroing the Ê table of every pole | S6 | done |
+| 8 | Eq. (38) where the double asymptotic series fails | S7, S8 | next, changes values |
 | 9 | Set up all poles together | S9 | |
 | 10 | Ê by convergents | S10 | changes values |
 | 11 | OpenMP: task trace, then the three scheduling changes | 5 | |
@@ -40,16 +40,16 @@ The baseline is commit `e66b4f5`.
 
 Serial, in milliseconds. A column is added when a step changes the times.
 
-| Matrix | Hybrid: baseline | step 2 | step 3 | step 4 | step 6 | Standard: baseline | step 2 | step 3 | step 4 | step 6 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `m1_uniform_0.01` | 53.7 | 52.4 | 30.2 | 29.3 | 24.8 | 52.9 | 52.2 | 29.7 | 28.6 | 24.9 |
-| `m1_uniform_1` | 68.3 | 66.3 | 32.6 | 31.2 | 27.7 | 67.5 | 65.7 | 31.9 | 30.6 | 27.8 |
-| `m1_uniform_25` | 59.3 | 41.5 | 25.8 | 24.9 | 22.5 | 71.2 | 53.3 | 28.8 | 28.1 | 26.9 |
-| `m1_uniform_100` | 55.5 | 39.3 | 32.8 | 32.5 | 31.5 | 137.6 | 119.3 | 61.7 | 61.5 | 60.0 |
-| `m1_uniform_200` | 42.8 | 32.2 | 28.4 | 28.2 | 27.8 | 139.6 | 126.5 | 61.4 | 61.2 | 60.5 |
-| `m1_planck_100` | 53.9 | 37.6 | 32.0 | 31.8 | 30.7 | 123.5 | 105.5 | 55.8 | 55.7 | 54.7 |
-| `m1_planck_dT_100` | 190.6 | 121.2 | 102.3 | 102.3 | 98.3 | 437.6 | 359.0 | 185.6 | 184.6 | 181.1 |
-| `m1_full_100` | 449.9 | 311.5 | 268.3 | 266.2 | 258.2 | 1182.3 | 1023.7 | 521.9 | 519.3 | 509.8 |
+| Matrix | Hybrid: baseline | step 2 | step 3 | step 4 | step 6 | step 7 | Standard: baseline | step 2 | step 3 | step 4 | step 6 | step 7 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `m1_uniform_0.01` | 53.7 | 52.4 | 30.2 | 29.3 | 24.8 | 24.8 | 52.9 | 52.2 | 29.7 | 28.6 | 24.9 | 24.8 |
+| `m1_uniform_1` | 68.3 | 66.3 | 32.6 | 31.2 | 27.7 | 27.5 | 67.5 | 65.7 | 31.9 | 30.6 | 27.8 | 27.7 |
+| `m1_uniform_25` | 59.3 | 41.5 | 25.8 | 24.9 | 22.5 | 22.3 | 71.2 | 53.3 | 28.8 | 28.1 | 26.9 | 26.7 |
+| `m1_uniform_100` | 55.5 | 39.3 | 32.8 | 32.5 | 31.5 | 29.7 | 137.6 | 119.3 | 61.7 | 61.5 | 60.0 | 60.2 |
+| `m1_uniform_200` | 42.8 | 32.2 | 28.4 | 28.2 | 27.8 | 25.4 | 139.6 | 126.5 | 61.4 | 61.2 | 60.5 | 60.9 |
+| `m1_planck_100` | 53.9 | 37.6 | 32.0 | 31.8 | 30.7 | 29.0 | 123.5 | 105.5 | 55.8 | 55.7 | 54.7 | 54.5 |
+| `m1_planck_dT_100` | 190.6 | 121.2 | 102.3 | 102.3 | 98.3 | 93.3 | 437.6 | 359.0 | 185.6 | 184.6 | 181.1 | 180.9 |
+| `m1_full_100` | 449.9 | 311.5 | 268.3 | 266.2 | 258.2 | 242.6 | 1182.3 | 1023.7 | 521.9 | 519.3 | 509.8 | 510.0 |
 
 ## Step 1. Measurement tools and baseline
 
@@ -623,3 +623,65 @@ Accuracy check: all 643,024 points and all 16 matrices bit-identical. The
 snapshot tests and all other tests pass. 192 calls with an invalid or extreme
 argument (NaN, infinite, zero, negative, |ξ| ≥ 1, very small, very large)
 return the same results as before.
+
+## Step 7. Stop zeroing the Ê table of every pole
+
+*Original report: S6, with a simpler implementation. Values: bit-identical.*
+
+### 7.1 Problem
+
+Eq. (38) sums over eight poles. Where the closed form of S, T and U cancels,
+they come from a Taylor series that needs Ê₂(x), Ê₃(x), … up to order 17 at
+most. The code computes the needed orders by recurrence and keeps them in a
+small local table of 18 complex numbers.
+
+That table was set to zero every time it was created, up to eight times per
+kernel call, although every entry is written before it is read.
+`perf annotate` of the Taylor series, on the rational points of `m1_full_100`:
+
+```text
+    5.30 :   4499d3: rep stos %rax,%es:(%rdi)
+```
+
+`rep stos` is the processor's block-fill instruction. It runs from microcode
+and has a start-up cost each time, so it is a poor choice for 288 bytes.
+Leaving out the `{}` does not help: `std::complex` sets itself to zero in any
+case.
+
+### 7.2 Change
+
+The table is now `static thread_local`: each thread zeroes it once and then
+reuses it. The original commit avoided the zeroing with a small class around a
+`union`. Both were timed (7.3), and the simpler one was kept.
+
+### 7.3 Result
+
+The same points with `perf stat`, before and after:
+
+```text
+            cycles          instructions     microcode operations   ns per call
+step 6      6,936,530,163   17,133,130,255   982,537,904            766.6
+step 7      5,142,155,985   16,867,542,167       632,962            567.5
+```
+
+The `rep stos` is gone. The kernel is 1.35× faster in this harness, but only
+part of that reaches the matrices. The harness is an executable, and the
+matrices run through the Python module, a shared library that is compiled
+differently. With the `union` class the harness showed 671 ns, yet the
+matrices are equally fast or slightly faster (ms, median of three alternating
+rounds, hybrid solver):
+
+| Matrix | Step 6 | `union` class | `thread_local` |
+|---|---:|---:|---:|
+| `m1_uniform_100` | 31.5 | 29.5 | 29.8 |
+| `m1_uniform_200` | 27.8 | 25.1 | 25.5 |
+| `m1_planck_dT_100` | 98.6 | 92.8 | 93.3 |
+| `m1_full_100` | 258.5 | 240.3 | 242.4 |
+
+Hybrid matrices at 100 and 200 keV are 1.05–1.09× faster. The standard solver
+does not use Eq. (38), so its times do not change.
+
+### 7.4 Checks
+
+Accuracy check: all 643,024 points and all 16 matrices bit-identical. The
+snapshot tests and all other tests pass.
