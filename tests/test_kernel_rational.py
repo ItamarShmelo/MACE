@@ -218,6 +218,40 @@ class TestHybridDispatch:
         assert result.value == standard.value
         assert result.estimated_abs_error == standard.estimated_abs_error
 
+    # Integrals of the unfitted Eq. (11a) with 50 digits. The first two points
+    # cancel in double-double, the last two are close to the threshold.
+    @pytest.mark.parametrize(
+        "op,args,expected",
+        [
+            (
+                "sigma_E",
+                (1.602176634e-14, 1.6015428234143125e-14, 0.999, 116045.18121550081),
+                1.3509307779061711e-09,
+            ),
+            (
+                "sigma_E",
+                (1.602176634e-14, 1.601859697343867e-14, 0.999, 116045.18121550081),
+                6.055006694316359e-09,
+            ),
+            (
+                "dsigma_E_dT",
+                (2.924811118979097e-08, 2.026148320367499e-08, -0.36150895008534445, 215737879.57664937),
+                -3.0722531127740183e-29,
+            ),
+            (
+                "dsigma_E_dT",
+                (3.233106390327722e-08, 2.219246825304778e-08, 0.3671360451878487, 366390567.2800945),
+                4.1993983551857325e-28,
+            ),
+        ],
+    )
+    def test_inaccurate_asymptotic_series_selects_rational(self, op, args, expected):
+        assert getattr(STANDARD, op)(*args).estimated_rel_error >= 1e-7
+        result = getattr(HYBRID, op)(*args)
+        assert result.estimated_rel_error < 1e-7
+        assert result.value == getattr(RATIONAL, op)(*args).value
+        assert result.value == pytest.approx(expected, rel=1e-8, abs=0)
+
     @pytest.mark.parametrize("op", OPS)
     def test_power_series_cancellation_threshold(self, op):
         xi = -0.5

@@ -27,8 +27,8 @@ The baseline is commit `e66b4f5`.
 | 5 | Cheaper normalizing double-double constructor | S4 | dropped, step 3 does more |
 | 6 | Compute the kinematics once per call | S5 | done |
 | 7 | Stop zeroing the Ê table of every pole | S6 | done |
-| 8 | Eq. (38) where the double asymptotic series fails | S7, S8 | next, changes values |
-| 9 | Set up all poles together | S9 | |
+| 8 | Eq. (38) where the asymptotic series is inaccurate (accuracy, not speed) | S8, reduced | done, changes values |
+| 9 | Set up all poles together | S9 | next |
 | 10 | Ê by convergents | S10 | changes values |
 | 11 | OpenMP: task trace, then the three scheduling changes | 5 | |
 | 12 | Optional target architecture | 6 | |
@@ -685,3 +685,93 @@ does not use Eq. (38), so its times do not change.
 
 Accuracy check: all 643,024 points and all 16 matrices bit-identical. The
 snapshot tests and all other tests pass.
+
+## Step 8. Eq. (38) where the asymptotic series is inaccurate
+
+*Original report: S8, reduced to its accuracy part; S7 is dropped. Values:
+667 points of the hybrid solver change, all towards the exact value. The
+standard solver is bit-identical.*
+
+### 8.1 The original step no longer pays
+
+At cold points the double asymptotic series fails where its terms cancel, and
+the solvers repeat it in double-double. The original step used Eq. (38) there
+instead, because it was cheaper. Steps 3 and 4 have since halved the cost of
+the double-double series. Ported to the current code, the original step gives
+(σ, ns per call at the points where the double series fails, including the
+failed double attempt):
+
+| | Before step 3 | Now | With Eq. (38) |
+|---|---:|---:|---:|
+| 1 keV | 1,988 | 587 | 763 |
+| 100 keV | 2,796 | 812 | 685 |
+
+and for the hybrid matrices (ms, median of three alternating rounds):
+
+| Matrix | Now | With Eq. (38) |
+|---|---:|---:|
+| `m1_uniform_0.01` | 24.9 | 30.1 |
+| `m1_uniform_1` | 27.6 | 35.5 |
+| `m1_uniform_25` | 22.3 | 21.5 |
+| `m1_uniform_100` | 29.7 | 29.9 |
+| `m1_full_100` | 242.6 | 242.9 |
+
+Steps 9 and 10 make Eq. (38) faster. The finished code of the first pass,
+which contains all of them, is still only 1.02–1.05× faster than the current
+code at 1 keV and below, and its dσ/dT calls there are slower (712 against
+650 ns). So the speed part is dropped. S7, which only made Eq. (38) faster at
+cold points, goes with it.
+
+### 8.2 The accuracy problem
+
+The original step also corrected wrong values, and that is worth keeping. The
+double-double series was accepted up to a reported error of 0.5, and it
+misses 1e-7 in two places:
+
+* **Near the threshold**, τ·max(α₊, α₋) between about 0.025 and 0.035. The
+  series diverges: its terms shrink, then grow again. If they start to grow
+  before 1e-7 is reached, more digits do not help.
+* **At very small γγ′a/τ²** (below about 1e-6, very soft photons). The terms
+  cancel by more than double-double can hold.
+
+In both cases the series reports the problem in its error estimate.
+
+### 8.3 Change
+
+If the asymptotic result reports a relative error of 1e-7 or more, the hybrid
+solver evaluates Eq. (38) and uses it if that reports an error below 1e-7.
+Everything else keeps its value.
+
+### 8.4 Result
+
+All changed points of the accuracy set, compared with 50-digit integrals of
+the original kernel, Eq. (11a):
+
+| | σ | dσ/dT |
+|---|---:|---:|
+| Points changed (of 643,024) | 121 | 546 |
+| – closer to the exact value | 121 | 546 |
+| Largest error, before | 3.9e-6 | 1.7e-5 |
+| Largest error, after | 9.3e-11 | 2.8e-9 |
+| Points wrong by more than 1e-7, before | 32 | 357 |
+| Points wrong by more than 1e-7, after | 0 | 0 |
+
+Another 46 derivatives report an error of 1e-7 or more with both methods and
+keep the series value. Their largest error is 1.1e-5 either way.
+
+Matrices change by at most 3e-11 of a significant cell, because these points
+are rare in them (at most 0.2% of the recorded nodes, at 25 keV). Matrix times
+are unchanged within 0.5%.
+
+### 8.5 Checks
+
+The accuracy check flags 65 dσ/dT points, as expected: its reference is the
+old value, and all 65 are among the corrected points above. σ passes. With
+this step accepted, the new values become the reference for later steps. Five
+of the 24 snapshot tests compare hybrid values bit by bit and differ for the
+same reason. All other tests pass, including four new ones that compare the
+corrected points with exact values.
+
+`check_accuracy.sh` always returned exit code 0, even when its log said that
+a check had failed. This is fixed. The earlier steps are not affected: their
+logs report a pass, and every value was bit-identical.

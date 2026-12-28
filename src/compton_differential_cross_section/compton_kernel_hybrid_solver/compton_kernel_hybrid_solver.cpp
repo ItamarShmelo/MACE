@@ -21,6 +21,9 @@ constexpr double HYBRID_POWER_SERIES_EPS_REL = 1e-10;
 constexpr double HYBRID_MIN_GAMMA_GAMMA_PRIME_A = 0.005;
 /// Largest Poisson mean y₋ for which the double power series counts as short.
 constexpr double HYBRID_MAX_POISSON_MEAN = 2.0;
+/// Replace an asymptotic value whose self-reported relative error is not
+/// below this by the rational kernel, if that reports an error below it.
+constexpr double HYBRID_ASYMPTOTIC_SELF_TOL = 1e-7;
 } // namespace constants
 
 ComptonKernelHybridSolver::ComptonKernelHybridSolver(bool const verbose)
@@ -98,6 +101,36 @@ void print_failure(
 
 template <ComptonKernelSolver::KernelOp Op>
 ComptonResult
+ComptonKernelHybridSolver::asymptotic(KernelParams<double> const& params) const
+{
+    using namespace constants;
+
+    auto const series = ComptonKernelSolver::dispatch<Op>(params);
+
+    // Even in double-double the series can miss the tolerance: it diverges
+    // too early near the threshold, and cancels at very small γγ'a/τ².
+    if (series.estimated_rel_error >= HYBRID_ASYMPTOTIC_SELF_TOL &&
+        std::max(params.gamma, params.gamma_p) < 1.0) {
+        try {
+            auto const pole_sum = evaluate_kernel<Op>(rational_, params);
+            if (is_valid<Op>(pole_sum) &&
+                pole_sum.estimated_rel_error < HYBRID_ASYMPTOTIC_SELF_TOL) {
+                return pole_sum;
+            }
+        } catch (std::runtime_error const&) { // NOLINT(bugprone-empty-catch)
+            // Keep the series value and its error estimate.
+        }
+    }
+
+    if constexpr (Op == KernelOp::sigma) {
+        return clamp_negative(series, params);
+    } else {
+        return series;
+    }
+}
+
+template <ComptonKernelSolver::KernelOp Op>
+ComptonResult
 ComptonKernelHybridSolver::dispatch(KernelParams<double> const& params) const
 {
     using namespace constants;
@@ -106,12 +139,7 @@ ComptonKernelHybridSolver::dispatch(KernelParams<double> const& params) const
     if (params.tau *
             std::max(params.kershaw.alpha_plus, params.kershaw.alpha_minus) <
         ASYMP_TAU_ALPHA_THRESHOLD) {
-        auto const result = ComptonKernelSolver::dispatch<Op>(params);
-        if constexpr (Op == KernelOp::sigma) {
-            return clamp_negative(result, params);
-        } else {
-            return result;
-        }
+        return asymptotic<Op>(params);
     }
 
     // Case 2: outside the rational kernel's domain.

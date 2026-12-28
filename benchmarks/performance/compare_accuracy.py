@@ -7,9 +7,10 @@
     python compare_accuracy.py compare <data dir> <old eval> <new eval> [--label L]
         Apply the contract to two `compton_points eval` outputs over acc.bin.
 
-The reference is the frozen baseline itself: base_hybrid.bin and
+The reference is the solvers' own output: base_hybrid.bin and
 base_standard.bin hold the value and the self-reported relative error of both
-solvers.  At each point the value with the smaller reported error is `ref`,
+solvers at the baseline.  When a step that corrects values is accepted, its
+output replaces these files (so far: step 8, hybrid solver).  At each point the value with the smaller reported error is `ref`,
 and that error is `err_ref`.
 
 Contract, per point and operation (sigma_E, dsigma_E_dT):

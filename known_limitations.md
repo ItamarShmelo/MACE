@@ -143,7 +143,10 @@ that denominator.
 As documented in `compton_kernel_solver.hpp`: for tau·alpha_max between about
 0.025 and the series threshold, about 0.1% of `dsigma_E_dT` points carry
 errors up to ~5e-3, reported in `estimated_rel_error`. The effect on group
-matrices is at most ~1e-7 of the row maximum.
+matrices is at most ~1e-7 of the row maximum. This applies to
+`ComptonKernelSolver`. `ComptonKernelHybridSolver` replaces such values by
+Eq. (38) when both energies are below $m_ec^2$ and Eq. (38) reports an error
+below 1e-7. Above $m_ec^2$ the limitation remains.
 
 ## Section 5 rational kernel
 
@@ -154,8 +157,9 @@ derivative can have a large relative error even when the cross section
 is well resolved.
 
 For matrix calculations, `ComptonKernelHybridSolver` retains the standard
-asymptotic series below $\tau\max(\alpha_+,\alpha_-)=0.035$. At hotter
-points it selects between the double power series and Eq. (38). Outside
+asymptotic series below $\tau\max(\alpha_+,\alpha_-)=0.035$, except where
+that series reports a relative error of $10^{-7}$ or more and Eq. (38) does
+not. At hotter points it selects between the double power series and Eq. (38). Outside
 the fit's energy range only the double power series is available there.
 The solver returns the final error estimate without a double-double
 power-series retry. Check `estimated_rel_error` near derivative zeros.

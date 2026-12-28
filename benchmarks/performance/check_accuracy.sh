@@ -38,4 +38,5 @@ status=0
     fi
     echo "status $status"
 } 2>&1 | tee "$log"
-exit $status
+# The block above runs in a subshell, so read its status from the log.
+exit "$(awk '/^status /{print $2}' "$log")"

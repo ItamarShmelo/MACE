@@ -9,7 +9,9 @@
  * the double power series is long or ill conditioned:
  *
  *   1. asymptotic: τ·max(α₊, α₋) < constants::ASYMP_TAU_ALPHA_THRESHOLD,
- *      evaluated by the inherited ComptonKernelSolver
+ *      evaluated by the inherited ComptonKernelSolver.  If the result reports
+ *      a relative error of 1e-7 or more and max(γ, γ') < 1, the rational
+ *      kernel replaces it, provided that it reports an error below 1e-7
  *   2. power series: max(γ, γ') ≥ 1, outside the rational kernel's domain
  *   3. power series: the double power series is short and well conditioned
  *      (γγ'a ≥ 0.005 and Poisson mean y₋ ≤ 2) and reports a relative error
@@ -41,6 +43,11 @@ class ComptonKernelHybridSolver : public ComptonKernelSolver {
     bool verbose_;
     ComptonKernelRational rational_;
     ComptonPowerSeries power_;
+
+    /// Case 1; throws on failure.
+    template <KernelOp Op>
+    [[nodiscard]] ComptonResult
+    asymptotic(KernelParams<double> const& params) const;
 
     /// Cases 1-4; throws on failure.
     template <KernelOp Op>

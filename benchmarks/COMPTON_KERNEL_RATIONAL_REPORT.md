@@ -107,9 +107,29 @@ may have either sign.
 
 1. **Asymptotic series.** Below $\tau\max(\alpha_+,\alpha_-)=0.035$,
    keep the standard solver's double and double-double asymptotic series.
-   Since $\lambda_+\ge1$, $1/\alpha_\pm\ge1-\gamma'$ for both signs. The
-   test $\tau<0.035(1-\gamma')$ avoids computing the kinematics twice
-   at very cold points. The usual threshold handles the remaining cases.
+   If the result reports a relative error of $10^{-7}$ or more and both
+   energies are below $m_ec^2$, use Eq. (38) instead, provided that it
+   reports an error below $10^{-7}$. Otherwise keep the series.
+
+   *Why Eq. (38) replaces some series values.* Previously the solver
+   returned the double-double series whatever error it reported up to 0.5.
+   That series misses $10^{-7}$ in two places. For
+   $\tau\max(\alpha_+,\alpha_-)$ between about 0.025 and the threshold it
+   diverges before it is accurate enough, which more digits cannot repair.
+   At very small $pa/\tau^2$ (below about $10^{-6}$, very soft photons) its
+   terms cancel by more than double-double can hold. Eq. (38) has neither
+   problem. On the 643,024-point accuracy set of the
+   [performance study](PERFORMANCE_REPORT_STEPS.md) this changes 121 cross
+   sections and 546 derivatives. All of them are closer to 50-digit
+   integrals of Eq. (11a). The largest error falls from $3.9\times10^{-6}$ to
+   $9.3\times10^{-11}$ for the cross section and from $1.7\times10^{-5}$ to
+   $2.8\times10^{-9}$ for the derivative. Another 46
+   derivatives keep the series, because Eq. (38) reports an error of
+   $10^{-7}$ or more there. Their largest error is $1.1\times10^{-5}$ with
+   either method. Using Eq. (38) wherever the *double* series fails was also
+   tried. The extra points it changes were already accurate to
+   $3\times10^{-7}$ in a sample of 3,000, and cold matrices became 21–29%
+   slower. The tables below predate this rule.
 2. **Double power series.** Inside the fit's domain, try this series when
    $pa\ge0.005$ and the larger Poisson mean
    $y_-=(1/\alpha_{-}-\rho_-)/(2\tau)\le2$. Require a finite value with
