@@ -29,8 +29,8 @@ The baseline is commit `e66b4f5`.
 | 7 | Stop zeroing the Ê table of every pole | S6 | done |
 | 8 | Eq. (38) where the asymptotic series is inaccurate (accuracy, not speed) | S8, reduced | done, changes values |
 | 9 | Inline the Taylor series into the pole loop | S9, simpler | done |
-| 10 | Ê by convergents | S10 | next, changes values |
-| 11 | OpenMP: task trace, then the three scheduling changes | 5 | |
+| 10 | Ê by convergents | S10 | done, changes values |
+| 11 | OpenMP: task trace, then the three scheduling changes | 5 | next |
 | 12 | Optional target architecture | 6 | |
 | 13 | Two passes instead of three for the full dσ/dT | S13 | |
 | 14 | Release the Python GIL | – | |
@@ -40,16 +40,16 @@ The baseline is commit `e66b4f5`.
 
 Serial, in milliseconds. A column is added when a step changes the times.
 
-| Matrix | Hybrid: baseline | step 2 | step 3 | step 4 | step 6 | step 7 | step 9 | Standard: baseline | step 2 | step 3 | step 4 | step 6 | step 7 | step 9 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `m1_uniform_0.01` | 53.7 | 52.4 | 30.2 | 29.3 | 24.8 | 24.8 | 25.0 | 52.9 | 52.2 | 29.7 | 28.6 | 24.9 | 24.8 | 24.8 |
-| `m1_uniform_1` | 68.3 | 66.3 | 32.6 | 31.2 | 27.7 | 27.5 | 27.6 | 67.5 | 65.7 | 31.9 | 30.6 | 27.8 | 27.7 | 27.7 |
-| `m1_uniform_25` | 59.3 | 41.5 | 25.8 | 24.9 | 22.5 | 22.3 | 21.6 | 71.2 | 53.3 | 28.8 | 28.1 | 26.9 | 26.7 | 26.8 |
-| `m1_uniform_100` | 55.5 | 39.3 | 32.8 | 32.5 | 31.5 | 29.7 | 27.0 | 137.6 | 119.3 | 61.7 | 61.5 | 60.0 | 60.2 | 60.4 |
-| `m1_uniform_200` | 42.8 | 32.2 | 28.4 | 28.2 | 27.8 | 25.4 | 22.3 | 139.6 | 126.5 | 61.4 | 61.2 | 60.5 | 60.9 | 60.4 |
-| `m1_planck_100` | 53.9 | 37.6 | 32.0 | 31.8 | 30.7 | 29.0 | 26.7 | 123.5 | 105.5 | 55.8 | 55.7 | 54.7 | 54.5 | 54.5 |
-| `m1_planck_dT_100` | 190.6 | 121.2 | 102.3 | 102.3 | 98.3 | 93.3 | 85.9 | 437.6 | 359.0 | 185.6 | 184.6 | 181.1 | 180.9 | 181.1 |
-| `m1_full_100` | 449.9 | 311.5 | 268.3 | 266.2 | 258.2 | 242.6 | 218.6 | 1182.3 | 1023.7 | 521.9 | 519.3 | 509.8 | 510.0 | 511.2 |
+| Matrix | Hybrid: baseline | step 2 | step 3 | step 4 | step 6 | step 7 | step 9 | step 10 | Standard: baseline | step 2 | step 3 | step 4 | step 6 | step 7 | step 9 | step 10 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `m1_uniform_0.01` | 53.7 | 52.4 | 30.2 | 29.3 | 24.8 | 24.8 | 25.0 | 24.7 | 52.9 | 52.2 | 29.7 | 28.6 | 24.9 | 24.8 | 24.8 | 24.7 |
+| `m1_uniform_1` | 68.3 | 66.3 | 32.6 | 31.2 | 27.7 | 27.5 | 27.6 | 27.7 | 67.5 | 65.7 | 31.9 | 30.6 | 27.8 | 27.7 | 27.7 | 27.6 |
+| `m1_uniform_25` | 59.3 | 41.5 | 25.8 | 24.9 | 22.5 | 22.3 | 21.6 | 20.0 | 71.2 | 53.3 | 28.8 | 28.1 | 26.9 | 26.7 | 26.8 | 22.3 |
+| `m1_uniform_100` | 55.5 | 39.3 | 32.8 | 32.5 | 31.5 | 29.7 | 27.0 | 24.0 | 137.6 | 119.3 | 61.7 | 61.5 | 60.0 | 60.2 | 60.4 | 39.8 |
+| `m1_uniform_200` | 42.8 | 32.2 | 28.4 | 28.2 | 27.8 | 25.4 | 22.3 | 21.1 | 139.6 | 126.5 | 61.4 | 61.2 | 60.5 | 60.9 | 60.4 | 41.1 |
+| `m1_planck_100` | 53.9 | 37.6 | 32.0 | 31.8 | 30.7 | 29.0 | 26.7 | 23.3 | 123.5 | 105.5 | 55.8 | 55.7 | 54.7 | 54.5 | 54.5 | 36.0 |
+| `m1_planck_dT_100` | 190.6 | 121.2 | 102.3 | 102.3 | 98.3 | 93.3 | 85.9 | 75.8 | 437.6 | 359.0 | 185.6 | 184.6 | 181.1 | 180.9 | 181.1 | 124.4 |
+| `m1_full_100` | 449.9 | 311.5 | 268.3 | 266.2 | 258.2 | 242.6 | 218.6 | 193.9 | 1182.3 | 1023.7 | 521.9 | 519.3 | 509.8 | 510.0 | 511.2 | 331.7 |
 
 ## Step 1. Measurement tools and baseline
 
@@ -893,3 +893,152 @@ times change by less than 1%.
 
 Accuracy check: all 643,024 points and all 16 matrices bit-identical to
 step 8. The 24 snapshot tests and all other tests pass.
+
+## Step 10. Ê by the convergents of its continued fraction
+
+*Original report: S10. Values: change at rounding level.*
+
+### 10.1 Problem
+
+The power series needs the scaled exponential integral
+Ê_m(x) = eˣ E_m(x), which `ehat` computes from a continued fraction:
+
+$$
+\hat E_m(x)=\cfrac{1}{b_0+\cfrac{a_1}{b_1+\cfrac{a_2}{b_2+\cdots}}},\qquad
+b_j=x+m+2j,\quad a_j=-(m+j-1)\,j .
+$$
+
+It is the largest single cost of the standard solver and the second largest
+of the hybrid solver (`perf record`, `m1_full_100`, after step 9):
+
+```text
+standard   27.52%  ehat<DoubleDouble>
+           16.76%  ehat<double>
+            8.89%  dd_abs
+hybrid     34.44%  ComptonKernelRational::evaluate<false>
+           18.06%  ehat<double>
+```
+
+The code used the modified Lentz method. Each new term multiplies the result
+by C·D, and both C and D need a division that waits for the division of the
+previous term. Division is the slowest basic operation, and in double-double
+it is several operations long. In double-double the stopping test also called
+`dd_abs` for every term.
+
+### 10.2 Change
+
+The fraction cut off after term j is a ratio A_j/B_j, called a convergent.
+Numerator and denominator follow the same recurrence:
+
+$$
+A_j=b_jA_{j-1}+a_jA_{j-2},\qquad B_j=b_jB_{j-1}+a_jB_{j-2}.
+$$
+
+A term now needs multiplications and additions only, and there is one
+division at the end, Ê = B/A. Two details:
+
+* **Stopping rule.** Lentz stops when the result changes by less than a
+  tolerance, |f_j/f_{j−1} − 1| < tol with f_j = A_j/B_j. The rule and the
+  tolerances are the same as before. The change is available without a
+  division or a cancelling subtraction, because
+  |A_jB_{j−1} − A_{j−1}B_j| = |a_1a_2⋯a_j|. The test becomes
+  |a_1⋯a_j| < tol · A_{j−1}B_j.
+* **Range.** A and B grow like factorials. When A passes 2²⁵⁶, all four
+  numbers are multiplied by 2⁻²⁵⁶, which is exact.
+
+The same code serves double and double-double. Unlike Lentz's method it
+overflows for x above about 1e154. The kernels do not come near such values.
+
+### 10.3 Result
+
+`m1_full_100`, 10 repetitions. "Divider active" counts the cycles in which
+the division unit is busy:
+
+```text
+                    standard                          hybrid
+                    step 9           step 10          step 9           step 10
+cycles              23,714,089,370   15,470,187,837   10,275,957,452   9,153,205,107
+instructions        68,123,802,031   55,643,585,724   31,129,108,507   30,673,127,815
+divider active       8,585,430,939    3,725,366,017    4,915,075,502   3,878,313,801
+
+ehat<DoubleDouble>           27.5%            21.4%
+ehat<double>                 16.8%             9.3%            18.1%            7.6%
+```
+
+The percentages are of a smaller total: `ehat<double>` takes 64% fewer cycles
+in the standard solver and 62% fewer in the hybrid, and `ehat<DoubleDouble>`
+takes 49% fewer.
+
+Steed's method is another standard way to evaluate a continued fraction. It
+needs one division per term and no rescaling. Matrix times (ms, median of
+three alternating rounds):
+
+| Matrix | Standard: step 9 | Steed | convergents | Hybrid: step 9 | Steed | convergents |
+|---|---:|---:|---:|---:|---:|---:|
+| `m1_uniform_25` | 26.7 | 25.1 | 22.1 | 21.5 | 20.8 | 19.9 |
+| `m1_uniform_100` | 60.2 | 54.0 | 39.7 | 26.9 | 25.9 | 23.9 |
+| `m1_uniform_200` | 60.4 | 55.1 | 41.1 | 22.2 | 21.8 | 20.9 |
+| `m1_full_100` | 510.6 | 456.0 | 331.5 | 218.6 | 208.2 | 193.7 |
+
+With the convergents, standard matrices at 100 and 200 keV are 1.46–1.54×
+faster and hybrid ones 1.06–1.15×. At 25 keV the factors are 1.20 and 1.08.
+The colder matrices do not use the power series and change by about 2% or
+less.
+
+### 10.4 Accuracy
+
+**Ê itself.** Relative error at 3,000 random points (m from 1 to 400, x up to
+1e5), against 60-digit values:
+
+| | Double: median | 99% | max | Double-double: median | 99% | max |
+|---|---:|---:|---:|---:|---:|---:|
+| Lentz (before) | 1.9e-16 | 1.0e-13 | 2.7e-13 | 3.2e-32 | 1.9e-29 | 5.6e-29 |
+| Convergents | 1.7e-16 | 9.8e-14 | 3.4e-13 | 2.6e-32 | 2.2e-29 | 9.2e-29 |
+
+At two of the points both versions fail to converge and throw, as before.
+
+**The kernels.** The accuracy check passes for both solvers. Points that
+moved by more than 1e-10, out of 643,024:
+
+| | Moved | Largest move | Outside the limit, before → after |
+|---|---:|---:|---:|
+| Hybrid σ | 710 | 7.5e-10 | 0 → 0 |
+| Hybrid dσ/dT | 1,671 | 4.4e-8 | 0 → 0 |
+| Standard σ | 34,403 | 8.3e-7 | 604 → 582 |
+| Standard dσ/dT | 39,296 | 2.4e-6 | 1,122 → 1,127 |
+
+The standard solver moves more because it accepts its double power series up
+to an estimated error of 1e-7. There P₊ and P₋ nearly cancel, and that
+magnifies a change in the last digit of Ê. To see whether the new values are
+worse, 5,000 of the moved points of each kind were compared with 50-digit
+integrals of the original kernel:
+
+| Standard solver | Closer to exact | Median error | 99% | Above 1e-7 |
+|---|---:|---:|---:|---:|
+| σ | 51.2% | 8.2e-10 → 8.2e-10 | 1.5e-7 → 1.3e-7 | 82 → 72 |
+| dσ/dT | 50.4% | 1.0e-9 → 1.1e-9 | 2.8e-7 → 2.3e-7 | 143 → 124 |
+
+Half of the points improve and half get worse, so this is rounding noise and
+not a loss of accuracy.
+
+**The limit of the standard solver.** The same comparison at 10,000 random
+points of the whole set shows how often a solver is off by more than 1e-7:
+
+| | Before | After | Largest error, after |
+|---|---:|---:|---:|
+| Standard σ | 21 | 18 | 1.1e-6 |
+| Standard dσ/dT | 54 | 52 | 1.4e-6 |
+| Hybrid σ | 0 | 0 | 5.2e-8 |
+| Hybrid dσ/dT | 9 | 9 | 8.2e-7 |
+
+Nearly all of these points report an error below 1e-7. This was so before the
+step, but it was not documented; `known_limitations.md` now says so.
+
+**Matrices.** The largest change of a significant cell is 8e-12 (hybrid) and
+1.6e-8 (standard), against a target of 1e-4.
+
+### 10.5 Checks
+
+All 1,089 tests pass, and the three OpenMP tests. Five of the 24 snapshot
+tests compare hybrid values bit by bit and differ, as expected. With this
+step accepted, the new values become the reference for later steps.

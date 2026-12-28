@@ -386,7 +386,7 @@ complex_ehat_pade(int const m, std::complex<double> const z)
 /**
  * @brief Scaled exponential integral: Ehat_m(x) = exp(x) * E_m(x).
  *
- * Evaluated via the modified Lentz continued fraction (DLMF 8.9.2):
+ * Evaluated via the convergents of the continued fraction (DLMF 8.9.2):
  *   Ehat_m(x) = 1/(x+m - m*1/(x+m+2 - (m+1)*2/(x+m+4 - ...)))
  */
 template <typename T>
@@ -409,54 +409,52 @@ inline T ehat(
         return ehat_series(x, cf_tol);
     }
 
-    constexpr double TINY = 1e-300;
-    T const tiny_t = TINY;
-    T b = x + m;
-    if (param_abs(b) < tiny_t) {
-        b = tiny_t;
-    }
+    // Convergents f_j = A_j / B_j of the continued fraction 1 / Ehat_m(x):
+    //   A_j = b_j A_{j-1} + a_j A_{j-2},  and the same for B_j,
+    // with b_j = x + m + 2j and a_j = -(m + j - 1) j.  A_j and B_j are positive.
+    T A_prev = 1.0;
+    T A = x + m;
+    T B_prev = 0.0;
+    T B = 1.0;
+    // |A_j B_{j-1} - A_{j-1} B_j|, which equals the product of the |a_j|.
+    double determinant = 1.0;
 
-    T const one = 1.0;
-    T f = b;
-    T C = b;
-    T D = 0.0;
-    bool converged = false;
+    // A_j and B_j grow like factorials.  A power of two rescales them exactly.
+    constexpr double SCALE_LIMIT = 0x1p256;
+    constexpr double SCALE = 0x1p-256;
 
     for (int j = 1; j <= max_iter; ++j) {
         double const aj =
             -static_cast<double>(m + j - 1) * static_cast<double>(j);
-        T const aj_t = aj;
         T const bj = x + (m + 2 * j);
 
-        D = bj + D * aj;
-        if (param_abs(D) < tiny_t) {
-            D = tiny_t;
+        T const A_next = bj * A + A_prev * aj;
+        T const B_next = bj * B + B_prev * aj;
+        A_prev = A;
+        A = A_next;
+        B_prev = B;
+        B = B_next;
+        determinant *= -aj;
+
+        // |f_j / f_{j-1} - 1| < cf_tol
+        if (determinant < cf_tol * to_double(A_prev) * to_double(B)) {
+            return B / A;
         }
-        D = one / D;
 
-        C = bj + aj_t / C;
-        if (param_abs(C) < tiny_t) {
-            C = tiny_t;
-        }
-
-        T const delta = C * D;
-        f = f * delta;
-
-        if (param_abs(delta - one) < cf_tol) {
-            converged = true;
-            break;
+        if (to_double(A) > SCALE_LIMIT) {
+            A = A * SCALE;
+            A_prev = A_prev * SCALE;
+            B = B * SCALE;
+            B_prev = B_prev * SCALE;
+            determinant *= SCALE * SCALE;
         }
     }
 
-    if (!converged) {
-        std::ostringstream message;
-        message << "ehat failed to converge: m=" << m;
-        message << ", x=" << x;
-        message << ", max_iter=" << max_iter << ", tol=" << cf_tol;
-        throw std::runtime_error(message.str());
-    }
-
-    return one / f;
+    std::ostringstream message;
+    message << "ehat failed to converge: m=" << m;
+    message << ", x=" << x;
+    message << ", max_iter=" << max_iter << ", tol=" << cf_tol;
+    throw std::runtime_error(message.str());
 }
 
 /**

@@ -36,7 +36,12 @@ nonnegative arguments. The complete kernel can amplify that error.
 ### Scaled complex exponential integrals
 
 The real continued fraction used by the power series assumes a positive
-real input. For $A_m(z)=e^z E_m(z)$ with $\mathrm{Re}\,z>0$, orders 1 to 17,
+real input. It is evaluated by the recurrences of its convergents, with one
+division at the end. The modified Lentz form used before divided twice per
+term; its stopping rule and tolerances were kept, and the accuracy is the
+same ([step 10](PERFORMANCE_REPORT_STEPS.md)).
+
+For $A_m(z)=e^z E_m(z)$ with $\mathrm{Re}\,z>0$, orders 1 to 17,
 the new evaluator uses three regions.
 
 - For $\mathrm{Re}\,z<1$ and $|z|<3$, expand $E_1$ about its logarithmic

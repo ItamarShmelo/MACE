@@ -148,6 +148,20 @@ matrices is at most ~1e-7 of the row maximum. This applies to
 Eq. (38) when both energies are below $m_ec^2$ and Eq. (38) reports an error
 below 1e-7. Above $m_ec^2$ the limitation remains.
 
+## Accepted double power series
+
+`ComptonKernelSolver` accepts its double power series when the series reports
+a relative error below 1e-7. That estimate is too small at some points where
+P₊ − P₋ cancels. Among 10,000 random points of the
+[performance study](benchmarks/PERFORMANCE_REPORT_STEPS.md), compared with
+50-digit integrals, 18 `sigma_E` and 52 `dsigma_E_dT` values were off by more
+than 1e-7 (at most 1.4e-6), and 17 and 46 of them reported less.
+`ComptonKernelHybridSolver` had 0 and 9 such points (at most 8.2e-7).
+
+The cancellation also magnifies last-digit changes in the inputs of the
+series. A code change that is neutral on average therefore still moves
+individual points across 1e-7.
+
 ## Section 5 rational kernel
 
 `ComptonKernelRational` requires both photon energies below $m_ec^2$.
