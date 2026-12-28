@@ -137,8 +137,12 @@ ComptonKernelRational::PoleTerms ComptonKernelRational::pole_closed_form(
     return result;
 }
 
+// Inlined into the loop over the poles: as a separate function, GCC reads the
+// Ehat table 16 bytes at a time right after writing it in 8-byte halves, which
+// stalls.
 template <bool Derivative>
-ComptonKernelRational::PoleTerms ComptonKernelRational::pole_taylor_series(
+[[gnu::always_inline]] inline ComptonKernelRational::PoleTerms
+ComptonKernelRational::pole_taylor_series(
     std::complex<double> const zeta,
     double const epsilon,
     double const tau)
@@ -209,7 +213,8 @@ ComptonKernelRational::PoleTerms ComptonKernelRational::pole_taylor_series(
 }
 
 template <bool Derivative>
-ComptonKernelRational::PoleTerms ComptonKernelRational::pole_terms(
+[[gnu::always_inline]] inline ComptonKernelRational::PoleTerms
+ComptonKernelRational::pole_terms(
     std::complex<double> const zeta,
     double const epsilon,
     double const tau)

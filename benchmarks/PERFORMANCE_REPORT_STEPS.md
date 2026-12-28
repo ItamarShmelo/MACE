@@ -28,8 +28,8 @@ The baseline is commit `e66b4f5`.
 | 6 | Compute the kinematics once per call | S5 | done |
 | 7 | Stop zeroing the Ê table of every pole | S6 | done |
 | 8 | Eq. (38) where the asymptotic series is inaccurate (accuracy, not speed) | S8, reduced | done, changes values |
-| 9 | Set up all poles together | S9 | next |
-| 10 | Ê by convergents | S10 | changes values |
+| 9 | Inline the Taylor series into the pole loop | S9, simpler | done |
+| 10 | Ê by convergents | S10 | next, changes values |
 | 11 | OpenMP: task trace, then the three scheduling changes | 5 | |
 | 12 | Optional target architecture | 6 | |
 | 13 | Two passes instead of three for the full dσ/dT | S13 | |
@@ -40,16 +40,16 @@ The baseline is commit `e66b4f5`.
 
 Serial, in milliseconds. A column is added when a step changes the times.
 
-| Matrix | Hybrid: baseline | step 2 | step 3 | step 4 | step 6 | step 7 | Standard: baseline | step 2 | step 3 | step 4 | step 6 | step 7 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `m1_uniform_0.01` | 53.7 | 52.4 | 30.2 | 29.3 | 24.8 | 24.8 | 52.9 | 52.2 | 29.7 | 28.6 | 24.9 | 24.8 |
-| `m1_uniform_1` | 68.3 | 66.3 | 32.6 | 31.2 | 27.7 | 27.5 | 67.5 | 65.7 | 31.9 | 30.6 | 27.8 | 27.7 |
-| `m1_uniform_25` | 59.3 | 41.5 | 25.8 | 24.9 | 22.5 | 22.3 | 71.2 | 53.3 | 28.8 | 28.1 | 26.9 | 26.7 |
-| `m1_uniform_100` | 55.5 | 39.3 | 32.8 | 32.5 | 31.5 | 29.7 | 137.6 | 119.3 | 61.7 | 61.5 | 60.0 | 60.2 |
-| `m1_uniform_200` | 42.8 | 32.2 | 28.4 | 28.2 | 27.8 | 25.4 | 139.6 | 126.5 | 61.4 | 61.2 | 60.5 | 60.9 |
-| `m1_planck_100` | 53.9 | 37.6 | 32.0 | 31.8 | 30.7 | 29.0 | 123.5 | 105.5 | 55.8 | 55.7 | 54.7 | 54.5 |
-| `m1_planck_dT_100` | 190.6 | 121.2 | 102.3 | 102.3 | 98.3 | 93.3 | 437.6 | 359.0 | 185.6 | 184.6 | 181.1 | 180.9 |
-| `m1_full_100` | 449.9 | 311.5 | 268.3 | 266.2 | 258.2 | 242.6 | 1182.3 | 1023.7 | 521.9 | 519.3 | 509.8 | 510.0 |
+| Matrix | Hybrid: baseline | step 2 | step 3 | step 4 | step 6 | step 7 | step 9 | Standard: baseline | step 2 | step 3 | step 4 | step 6 | step 7 | step 9 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `m1_uniform_0.01` | 53.7 | 52.4 | 30.2 | 29.3 | 24.8 | 24.8 | 25.0 | 52.9 | 52.2 | 29.7 | 28.6 | 24.9 | 24.8 | 24.8 |
+| `m1_uniform_1` | 68.3 | 66.3 | 32.6 | 31.2 | 27.7 | 27.5 | 27.6 | 67.5 | 65.7 | 31.9 | 30.6 | 27.8 | 27.7 | 27.7 |
+| `m1_uniform_25` | 59.3 | 41.5 | 25.8 | 24.9 | 22.5 | 22.3 | 21.6 | 71.2 | 53.3 | 28.8 | 28.1 | 26.9 | 26.7 | 26.8 |
+| `m1_uniform_100` | 55.5 | 39.3 | 32.8 | 32.5 | 31.5 | 29.7 | 27.0 | 137.6 | 119.3 | 61.7 | 61.5 | 60.0 | 60.2 | 60.4 |
+| `m1_uniform_200` | 42.8 | 32.2 | 28.4 | 28.2 | 27.8 | 25.4 | 22.3 | 139.6 | 126.5 | 61.4 | 61.2 | 60.5 | 60.9 | 60.4 |
+| `m1_planck_100` | 53.9 | 37.6 | 32.0 | 31.8 | 30.7 | 29.0 | 26.7 | 123.5 | 105.5 | 55.8 | 55.7 | 54.7 | 54.5 | 54.5 |
+| `m1_planck_dT_100` | 190.6 | 121.2 | 102.3 | 102.3 | 98.3 | 93.3 | 85.9 | 437.6 | 359.0 | 185.6 | 184.6 | 181.1 | 180.9 | 181.1 |
+| `m1_full_100` | 449.9 | 311.5 | 268.3 | 266.2 | 258.2 | 242.6 | 218.6 | 1182.3 | 1023.7 | 521.9 | 519.3 | 509.8 | 510.0 | 511.2 |
 
 ## Step 1. Measurement tools and baseline
 
@@ -775,3 +775,121 @@ corrected points with exact values.
 `check_accuracy.sh` always returned exit code 0, even when its log said that
 a check had failed. This is fixed. The earlier steps are not affected: their
 logs report a pass, and every value was bit-identical.
+
+## Step 9. Inline the Taylor series into the pole loop
+
+*Original report: S9, replaced by a much smaller change. Values: bit-identical.*
+
+### 9.1 Problem
+
+Eq. (38) handles its eight poles in a loop, and for most of them it calls the
+function that sums the Taylor series. At 200 keV that function takes about
+half of the matrix time (`perf record`, `m1_uniform_200`, hybrid solver,
+through Python):
+
+```text
+48.21%  ComptonKernelRational::pole_taylor_series<false>
+ 8.12%  ehat<double>
+ 8.05%  ComptonKernelRational::evaluate<false>
+```
+
+Part of that time is spent waiting. A complex number is two 8-byte halves. The
+code writes the halves separately, but GCC reads the number back as one
+16-byte value. If the read follows shortly after the writes, the processor
+cannot pass two writes on to one larger read, and it waits until both have
+reached the cache. The counter for this event is `ld_blocks.store_forward`.
+
+Sampling on that event shows where it happens (`perf record -e
+ld_blocks.store_forward`, each sample assigned to the 16-byte read before it):
+
+| Read | Share |
+|---|---:|
+| Ê table, in the sum of the Taylor series | 64% |
+| ζ, at the start of `pole_taylor_series` | 11% |
+| Other complex values, in the loop over the poles | 18% |
+
+The first row in the assembly: the recurrence writes an entry of the table,
+and the sum reads it shortly afterwards.
+
+```text
+7a804:  movsd  %xmm1,0x38(%rdx)      write one half
+7a809:  movsd  %xmm6,0x30(%rdx)      write the other half
+...
+7a898:  movapd 0x20(%rdx),%xmm1      read both halves at once
+```
+
+### 9.2 Change
+
+`pole_taylor_series` and `pole_terms` are marked
+`[[gnu::always_inline]] inline`, so the compiler puts their code inside the
+loop over the poles. GCC then reads the halves separately, as they were
+written:
+
+```text
+89d35:  movsd  %xmm1,0x38(%rsi)      write one half
+89d3a:  movsd  %xmm2,0x30(%rsi)      write the other half
+...
+89dda:  movsd  0x20(%r15),%xmm0      read one half
+89de0:  movsd  0x28(%r15),%xmm1      read the other half
+```
+
+The mathematics and the order of the operations are the same.
+
+To test that these reads are the cause, step 8 was also built without inlining
+but with `-fno-tree-slp-vectorize` for this file, which stops GCC from joining
+the halves (`m1_uniform_200`, 60 repetitions):
+
+| Version | Cycles | Blocked reads | `m1_uniform_200` | `m1_full_100` |
+|---|---:|---:|---:|---:|
+| Step 8 | 6.50e9 | 46.4e6 | 25.5 ms | 243.0 ms |
+| Step 8 with the flag | 5.72e9 | 3.7e6 | 22.1 ms | 218.3 ms |
+| Step 9 (inline) | 5.73e9 | 0.06e6 | 22.3 ms | 218.6 ms |
+| Step 9 with the flag | 5.72e9 | 1.5e6 | 22.2 ms | 218.4 ms |
+
+The flag alone gives the same gain, so the gain comes from the reads and not
+from saving the function call. Inlining was kept because the flag would also
+turn off useful vector code in this file, which may matter with a newer target
+architecture (step 12). How GCC reads the values is its own choice, so another
+compiler or version may behave differently.
+
+### 9.3 Result
+
+`perf stat` for the same matrix, 60 repetitions:
+
+```text
+                                step 8           step 9
+cycles                          6,504,454,510    5,727,306,128
+instructions                   17,199,676,981   16,997,462,867
+ld_blocks.store_forward            46,362,591           58,745
+exe_activity.bound_on_loads       758,199,906      353,970,674
+```
+
+The instruction count is nearly the same (−1%), but the blocked reads are gone
+and the cycles spent waiting for reads are halved. The run takes 12% fewer
+cycles. In the profile, the Taylor series is now part of `evaluate`: 48.5%
+together, against 56.3% for the two before.
+
+The original S9 split the loop into stages (first set up all poles, then sum
+all series), with about 110 more lines of code. It was timed next to smaller
+versions (ms, median of three alternating rounds, hybrid solver):
+
+| Version | Lines (+/−) | `m1_uniform_100` | `m1_uniform_200` | `m1_planck_dT_100` | `m1_full_100` |
+|---|---:|---:|---:|---:|---:|
+| Step 8 | | 29.7 | 25.6 | 93.6 | 242.6 |
+| Inline (this step) | +6/−2 | 27.1 | 22.2 | 85.6 | 218.7 |
+| Inline, and compute 1/ζ once | +16/−12 | 26.7 | 21.8 | 84.9 | 215.1 |
+| Inline, and two loops with plain arrays | +57/−14 | 27.6 | 22.3 | 87.0 | 222.2 |
+| Original S9 | +173/−61 | 26.5 | 20.9 | 84.1 | 213.4 |
+
+Inlining gives most of the gain: 24 of the original's 29 ms on
+`m1_full_100`. Splitting the loop in two without the rest of the original's
+machinery is no better than inlining alone.
+
+Hybrid matrices are 1.09–1.14× faster at 100 and 200 keV and 1.03× faster at
+25 keV. The colder ones and the standard solver do not use Eq. (38), and their
+times change by less than 1%.
+
+### 9.4 Checks
+
+Accuracy check: all 643,024 points and all 16 matrices bit-identical to
+step 8. The 24 snapshot tests and all other tests pass.
