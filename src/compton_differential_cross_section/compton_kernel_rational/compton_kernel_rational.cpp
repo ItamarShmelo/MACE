@@ -238,22 +238,20 @@ template ComptonKernelRational::PoleTerms
 ComptonKernelRational::pole_terms<true>(std::complex<double>, double, double);
 
 template <bool Derivative>
-ComptonResult ComptonKernelRational::evaluate(
-    double const E,
-    double const E_prime,
-    double const T,
-    KershawParams<double> const& p) const
+ComptonResult
+ComptonKernelRational::evaluate(KernelParams<double> const& params) const
 {
     using namespace constants;
 
-    double const tau = T * units::k_boltz / units::me_c2;
-    double const gamma = E / units::me_c2;
-    double const gamma_p = E_prime / units::me_c2;
+    KershawParams<double> const& p = params.kershaw;
+    double const tau = params.tau;
+    double const gamma = params.gamma;
+    double const gamma_p = params.gamma_p;
     if (!(std::max(gamma, gamma_p) < 1.0)) {
         throw std::invalid_argument(
             "rational kernel requires both energies below m_e c^2");
     }
-    double const sigma0 = sigma0_E(E, tau, p.lambda_plus);
+    double const sigma0 = sigma0_E(params.E, tau, p.lambda_plus);
     if (sigma0 == 0.0) {
         return ComptonResult{};
     }
@@ -312,7 +310,7 @@ ComptonResult ComptonKernelRational::evaluate(
             RATIONAL_FIT_REL_ERROR * std::abs(dsum_dlntau) +
             RATIONAL_ARITHMETIC_REL_ERROR * magnitude * (1.0 + p.Delta / tau);
         normalized = dsum_dlntau + dlnsigma0_dlntau * sum;
-        prefactor = sigma0 / T;
+        prefactor = sigma0 / params.T;
     }
     double const rel_error =
         abs_error / (std::abs(normalized) + constants::REL_ERROR_TINY_SCALE);
@@ -329,14 +327,7 @@ ComptonResult ComptonKernelRational::sigma_E(
     double const xi,
     double const T) const
 {
-    assert_parameters(E, E_prime, xi, T);
-    double const tau = T * units::k_boltz / units::me_c2;
-    KershawParams<double> const p = compute_params<double>(
-        E / units::me_c2,
-        E_prime / units::me_c2,
-        xi,
-        tau);
-    return evaluate<false>(E, E_prime, T, p);
+    return evaluate<false>(make_kernel_params<double>(E, E_prime, xi, T));
 }
 
 ComptonResult ComptonKernelRational::dsigma_E_dT(
@@ -345,32 +336,19 @@ ComptonResult ComptonKernelRational::dsigma_E_dT(
     double const xi,
     double const T) const
 {
-    assert_parameters(E, E_prime, xi, T);
-    double const tau = T * units::k_boltz / units::me_c2;
-    KershawParams<double> const p = compute_params<double>(
-        E / units::me_c2,
-        E_prime / units::me_c2,
-        xi,
-        tau);
-    return evaluate<true>(E, E_prime, T, p);
+    return evaluate<true>(make_kernel_params<double>(E, E_prime, xi, T));
 }
 
 ComptonResult ComptonKernelRational::sigma_E_from_params(
-    double const E,
-    double const E_prime,
-    double const T,
-    KershawParams<double> const& params) const
+    KernelParams<double> const& params) const
 {
-    return evaluate<false>(E, E_prime, T, params);
+    return evaluate<false>(params);
 }
 
 ComptonResult ComptonKernelRational::dsigma_E_dT_from_params(
-    double const E,
-    double const E_prime,
-    double const T,
-    KershawParams<double> const& params) const
+    KernelParams<double> const& params) const
 {
-    return evaluate<true>(E, E_prime, T, params);
+    return evaluate<true>(params);
 }
 
 } // namespace compton

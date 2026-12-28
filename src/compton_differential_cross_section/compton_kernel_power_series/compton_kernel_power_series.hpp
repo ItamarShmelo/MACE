@@ -67,6 +67,14 @@ class ComptonPowerSeries {
     ComptonResult
     dsigma_E_dT(double E, double E_prime, double xi, double T) const;
 
+    /// sigma_E in double, from parameters computed by the caller.
+    [[nodiscard]] ComptonResult
+    sigma_E_from_params(KernelParams<double> const& params) const;
+
+    /// dsigma_E_dT in double, from parameters computed by the caller.
+    [[nodiscard]] ComptonResult
+    dsigma_E_dT_from_params(KernelParams<double> const& params) const;
+
     /**
      * @brief Run both double and DD power series, return the relative error.
      *
@@ -118,12 +126,7 @@ class ComptonPowerSeries {
      * double-double (~31 digits) arithmetic.
      */
     template <typename T>
-    ComptonResult power_series(
-        double gamma,
-        double gamma_p,
-        double xi,
-        double tau,
-        double E) const;
+    ComptonResult power_series(KernelParams<T> const& params) const;
 
     /**
      * @brief Power series temperature derivative of the normalized kernel.
@@ -143,12 +146,7 @@ class ComptonPowerSeries {
      *        + [(λ₊−κ)/τ² − 3/τ] · (Ψ + P₊ − P₋) }
      */
     template <typename T>
-    ComptonResult power_series_derivative(
-        double gamma,
-        double gamma_p,
-        double xi,
-        double tau,
-        double E) const;
+    ComptonResult power_series_derivative(KernelParams<T> const& params) const;
 
     bool high_precision_;
     double eps_rel_;

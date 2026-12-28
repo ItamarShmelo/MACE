@@ -93,29 +93,13 @@ class ComptonKernelRational {
     [[nodiscard]] ComptonResult
     dsigma_E_dT(double E, double E_prime, double xi, double T) const;
 
-    /**
-     * @brief sigma_E from kinematic parameters computed by the caller.
-     *
-     * Skips input validation.  ComptonKernelHybridSolver computes the same
-     * parameters for its dispatch and reuses them here.
-     *
-     * @param E        Incident photon energy [erg]
-     * @param E_prime  Scattered photon energy [erg]
-     * @param T        Electron temperature [K]
-     * @param params   compute_params<double>(E/m_e c², E'/m_e c², ξ, kT/m_e c²)
-     */
-    [[nodiscard]] ComptonResult sigma_E_from_params(
-        double E,
-        double E_prime,
-        double T,
-        KershawParams<double> const& params) const;
+    /// sigma_E from parameters computed by the caller.
+    [[nodiscard]] ComptonResult
+    sigma_E_from_params(KernelParams<double> const& params) const;
 
-    /// dsigma_E_dT from kinematic parameters computed by the caller.
-    [[nodiscard]] ComptonResult dsigma_E_dT_from_params(
-        double E,
-        double E_prime,
-        double T,
-        KershawParams<double> const& params) const;
+    /// dsigma_E_dT from parameters computed by the caller.
+    [[nodiscard]] ComptonResult
+    dsigma_E_dT_from_params(KernelParams<double> const& params) const;
 
     /**
      * @brief Upper-half-plane poles z_k of the order-15 fit (Eqs. 26 and 30,
@@ -167,11 +151,8 @@ class ComptonKernelRational {
      * Derivative sum: τ ∂(Σ_E/Σ₀)/∂τ + [(λ₊ − κ)/τ − 3] Σ_E/Σ₀, times σ₀/T
      */
     template <bool Derivative>
-    [[nodiscard]] ComptonResult evaluate(
-        double E,
-        double E_prime,
-        double T,
-        KershawParams<double> const& params) const;
+    [[nodiscard]] ComptonResult
+    evaluate(KernelParams<double> const& params) const;
 };
 
 } // namespace compton

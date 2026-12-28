@@ -24,21 +24,18 @@ ComptonPowerSeries::ComptonPowerSeries(
 {}
 
 template <typename T>
-ComptonResult ComptonPowerSeries::power_series(
-    double const gamma,
-    double const gamma_p,
-    double const xi,
-    double const tau,
-    double const E) const
+ComptonResult
+ComptonPowerSeries::power_series(KernelParams<T> const& params) const
 {
     using namespace details;
     using namespace constants;
 
-    KershawParams<T> const p = compute_params<T>(gamma, gamma_p, xi, tau);
-    double const sigma0 = sigma0_E(E, tau, to_double(p.lambda_plus));
+    KershawParams<T> const& p = params.kershaw;
+    double const sigma0 =
+        sigma0_E(params.E, params.tau, to_double(p.lambda_plus));
 
     T const omega = param_sqrt(p.omega2);
-    T const tau_t(tau);
+    T const tau_t(params.tau);
     T const b = omega / (tau_t * 2.0);
 
     // exp(asinh(z)) = z + sqrt(z^2+1);  since (z+r)(r-z) = 1, use y = b/(z+r)
@@ -154,36 +151,25 @@ ComptonResult ComptonPowerSeries::power_series(
         terms_used};
 }
 
-template ComptonResult ComptonPowerSeries::power_series<double>(
-    double,
-    double,
-    double,
-    double,
-    double) const;
-template ComptonResult ComptonPowerSeries::power_series<DD>(
-    double,
-    double,
-    double,
-    double,
-    double) const;
+template ComptonResult
+ComptonPowerSeries::power_series<double>(KernelParams<double> const&) const;
+template ComptonResult
+ComptonPowerSeries::power_series<DD>(KernelParams<DD> const&) const;
 
 template <typename T>
-ComptonResult ComptonPowerSeries::power_series_derivative(
-    double const gamma,
-    double const gamma_p,
-    double const xi,
-    double const tau,
-    double const E) const
+ComptonResult
+ComptonPowerSeries::power_series_derivative(KernelParams<T> const& params) const
 {
     using namespace details;
     using namespace constants;
 
-    KershawParams<T> const p = compute_params<T>(gamma, gamma_p, xi, tau);
-    double const sigma0 = sigma0_E(E, tau, to_double(p.lambda_plus));
-    double const kappa_val = kappa_ratio(tau);
+    KershawParams<T> const& p = params.kershaw;
+    double const sigma0 =
+        sigma0_E(params.E, params.tau, to_double(p.lambda_plus));
+    double const kappa_val = kappa_ratio(params.tau);
 
     T const omega = param_sqrt(p.omega2);
-    T const tau_t(tau);
+    T const tau_t(params.tau);
     T const b = omega / (tau_t * 2.0);
 
     T const z_plus = p.rho_plus / omega;
@@ -238,7 +224,7 @@ ComptonResult ComptonPowerSeries::power_series_derivative(
     T const inv_tau = T(1.0) / tau_t;
     T const x_plus_over_tau = x_plus * inv_tau;
     T const x_minus_over_tau = x_minus * inv_tau;
-    T const dPsi_const = T(2.0 * gamma * gamma_p) / p.q;
+    T const dPsi_const = T(2.0 * params.gamma * params.gamma_p) / p.q;
     T const dlnSig0 = lk / tau2 - T(3.0) * inv_tau;
     T const abs_dlnSig0 = param_abs(dlnSig0);
 
@@ -363,17 +349,9 @@ ComptonResult ComptonPowerSeries::power_series_derivative(
 }
 
 template ComptonResult ComptonPowerSeries::power_series_derivative<double>(
-    double,
-    double,
-    double,
-    double,
-    double) const;
-template ComptonResult ComptonPowerSeries::power_series_derivative<DD>(
-    double,
-    double,
-    double,
-    double,
-    double) const;
+    KernelParams<double> const&) const;
+template ComptonResult
+ComptonPowerSeries::power_series_derivative<DD>(KernelParams<DD> const&) const;
 
 ComptonResult ComptonPowerSeries::sigma_E(
     double const E,
@@ -381,15 +359,10 @@ ComptonResult ComptonPowerSeries::sigma_E(
     double const xi,
     double const T) const
 {
-    assert_parameters(E, E_prime, xi, T);
-    double const tau = T * units::k_boltz / units::me_c2;
-    double const gamma = E / units::me_c2;
-    double const gamma_p = E_prime / units::me_c2;
-
     if (high_precision_) {
-        return power_series<DD>(gamma, gamma_p, xi, tau, E);
+        return power_series<DD>(make_kernel_params<DD>(E, E_prime, xi, T));
     }
-    return power_series<double>(gamma, gamma_p, xi, tau, E);
+    return power_series<double>(make_kernel_params<double>(E, E_prime, xi, T));
 }
 
 double ComptonPowerSeries::sigma_E_precision_check(
@@ -398,15 +371,10 @@ double ComptonPowerSeries::sigma_E_precision_check(
     double const xi,
     double const T) const
 {
-    assert_parameters(E, E_prime, xi, T);
-    double const tau = T * units::k_boltz / units::me_c2;
-    double const gamma = E / units::me_c2;
-    double const gamma_p = E_prime / units::me_c2;
-
     ComptonResult const dd_res =
-        power_series<DD>(gamma, gamma_p, xi, tau, E);
+        power_series<DD>(make_kernel_params<DD>(E, E_prime, xi, T));
     ComptonResult const dbl_res =
-        power_series<double>(gamma, gamma_p, xi, tau, E);
+        power_series<double>(make_kernel_params<double>(E, E_prime, xi, T));
 
     return std::abs(dd_res.value - dbl_res.value) /
            (std::abs(dd_res.value) + constants::REL_ERROR_TINY_SCALE);
@@ -418,26 +386,14 @@ ComptonResult ComptonPowerSeries::dsigma_E_dT(
     double const xi,
     double const T) const
 {
-    assert_parameters(E, E_prime, xi, T);
-    double const tau = T * units::k_boltz / units::me_c2;
-    double const dtau_dT = units::k_boltz / units::me_c2;
-    double const gamma = E / units::me_c2;
-    double const gamma_p = E_prime / units::me_c2;
-
-    ComptonResult dtau_result{};
     if (high_precision_) {
-        dtau_result =
-            power_series_derivative<DD>(gamma, gamma_p, xi, tau, E);
-    } else {
-        dtau_result =
-            power_series_derivative<double>(gamma, gamma_p, xi, tau, E);
+        return per_kelvin(
+            power_series_derivative<DD>(
+                make_kernel_params<DD>(E, E_prime, xi, T)));
     }
-
-    return ComptonResult{
-        dtau_result.value * dtau_dT,
-        dtau_result.estimated_abs_error * dtau_dT,
-        dtau_result.estimated_rel_error,
-        dtau_result.terms_used};
+    return per_kelvin(
+        power_series_derivative<double>(
+            make_kernel_params<double>(E, E_prime, xi, T)));
 }
 
 double ComptonPowerSeries::dsigma_E_dT_precision_check(
@@ -446,18 +402,25 @@ double ComptonPowerSeries::dsigma_E_dT_precision_check(
     double const xi,
     double const T) const
 {
-    assert_parameters(E, E_prime, xi, T);
-    double const tau = T * units::k_boltz / units::me_c2;
-    double const gamma = E / units::me_c2;
-    double const gamma_p = E_prime / units::me_c2;
-
     ComptonResult const dd_res =
-        power_series_derivative<DD>(gamma, gamma_p, xi, tau, E);
-    ComptonResult const dbl_res =
-        power_series_derivative<double>(gamma, gamma_p, xi, tau, E);
+        power_series_derivative<DD>(make_kernel_params<DD>(E, E_prime, xi, T));
+    ComptonResult const dbl_res = power_series_derivative<double>(
+        make_kernel_params<double>(E, E_prime, xi, T));
 
     return std::abs(dd_res.value - dbl_res.value) /
            (std::abs(dd_res.value) + constants::REL_ERROR_TINY_SCALE);
+}
+
+ComptonResult ComptonPowerSeries::sigma_E_from_params(
+    KernelParams<double> const& params) const
+{
+    return power_series<double>(params);
+}
+
+ComptonResult ComptonPowerSeries::dsigma_E_dT_from_params(
+    KernelParams<double> const& params) const
+{
+    return per_kelvin(power_series_derivative<double>(params));
 }
 
 } // namespace compton

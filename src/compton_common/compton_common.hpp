@@ -706,6 +706,17 @@ struct ComptonResult {
     int terms_used = 0;         /// number of series terms evaluated (0 for quadrature)
 };
 
+/// Converts a derivative with respect to τ into one with respect to T.
+inline ComptonResult per_kelvin(ComptonResult const& per_tau)
+{
+    constexpr double dtau_dT = units::k_boltz / units::me_c2;
+    return ComptonResult{
+        per_tau.value * dtau_dT,
+        per_tau.estimated_abs_error * dtau_dT,
+        per_tau.estimated_rel_error,
+        per_tau.terms_used};
+}
+
 /**
  * @brief Validate the four common kernel parameters.
  *
@@ -738,6 +749,46 @@ inline void assert_parameters(
     if (1.0 - xi < 1e-14) {
         throw std::invalid_argument("xi too close to 1");
     }
+}
+
+/**
+ * @brief The inputs of one kernel evaluation and everything derived from them.
+ *
+ * Built by make_kernel_params, so the inputs it holds are valid.  Real is the
+ * precision of the kinematics (double or double-double).
+ */
+template <typename Real> struct KernelParams {
+    double E;       ///< incident photon energy [erg]
+    double E_prime; ///< scattered photon energy [erg]
+    double xi;      ///< cos(scattering angle)
+    double T;       ///< electron temperature [K]
+    double gamma;   ///< E / m_e c²
+    double gamma_p; ///< E' / m_e c²
+    double tau;     ///< kT / m_e c²
+    KershawParams<Real> kershaw;
+};
+
+/// Validates the inputs and computes the parameters of a kernel evaluation.
+template <typename Real>
+inline KernelParams<Real> make_kernel_params(
+    double const E,
+    double const E_prime,
+    double const xi,
+    double const T)
+{
+    assert_parameters(E, E_prime, xi, T);
+    double const gamma = E / units::me_c2;
+    double const gamma_p = E_prime / units::me_c2;
+    double const tau = T * units::k_boltz / units::me_c2;
+    return KernelParams<Real>{
+        E,
+        E_prime,
+        xi,
+        T,
+        gamma,
+        gamma_p,
+        tau,
+        compute_params<Real>(gamma, gamma_p, xi, tau)};
 }
 
 } // namespace compton

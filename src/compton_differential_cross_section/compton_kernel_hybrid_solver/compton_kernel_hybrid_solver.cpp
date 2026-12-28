@@ -38,17 +38,13 @@ ComptonKernelHybridSolver::ComptonKernelHybridSolver(bool const verbose)
 namespace {
 
 template <ComptonKernelSolver::KernelOp Op, typename Kernel>
-ComptonResult evaluate_kernel(
-    Kernel const& kernel,
-    double const E,
-    double const E_prime,
-    double const xi,
-    double const T)
+ComptonResult
+evaluate_kernel(Kernel const& kernel, KernelParams<double> const& params)
 {
     if constexpr (Op == ComptonKernelSolver::KernelOp::sigma) {
-        return kernel.sigma_E(E, E_prime, xi, T);
+        return kernel.sigma_E_from_params(params);
     } else {
-        return kernel.dsigma_E_dT(E, E_prime, xi, T);
+        return kernel.dsigma_E_dT_from_params(params);
     }
 }
 
@@ -61,21 +57,21 @@ bool is_valid(ComptonResult const& result)
 }
 
 /// Whether the double power series is short and well conditioned (case 3).
-bool prefer_power_series(
-    double const gamma_gamma_p,
-    double const tau,
-    KershawParams<double> const& p)
+bool prefer_power_series(KernelParams<double> const& params)
 {
+    KershawParams<double> const& p = params.kershaw;
+
     // At small γγ'a the large terms in P₊ and P₋ cancel.  Go directly to the
     // pole sum in that regime.
-    if (gamma_gamma_p * p.a < constants::HYBRID_MIN_GAMMA_GAMMA_PRIME_A) {
+    if (params.gamma * params.gamma_p * p.a <
+        constants::HYBRID_MIN_GAMMA_GAMMA_PRIME_A) {
         return false;
     }
 
     // The larger Poisson mean controls the length of the power series.
     // Compare y₋ = (1/α₋ − ρ₋) / (2τ) without subtracting.
     return 1.0 / p.alpha_minus <=
-           p.rho_minus + 2.0 * tau * constants::HYBRID_MAX_POISSON_MEAN;
+           p.rho_minus + 2.0 * params.tau * constants::HYBRID_MAX_POISSON_MEAN;
 }
 
 void print_failure(
@@ -101,49 +97,26 @@ void print_failure(
 } // namespace
 
 template <ComptonKernelSolver::KernelOp Op>
-ComptonResult ComptonKernelHybridSolver::asymptotic(
-    double const E,
-    double const E_prime,
-    double const xi,
-    double const T) const
-{
-    // Qualified calls: the overrides in this class would recurse.
-    if constexpr (Op == KernelOp::sigma) {
-        return ComptonKernelSolver::sigma_E(E, E_prime, xi, T);
-    } else {
-        return ComptonKernelSolver::dsigma_E_dT(E, E_prime, xi, T);
-    }
-}
-
-template <ComptonKernelSolver::KernelOp Op>
-ComptonResult ComptonKernelHybridSolver::dispatch(
-    double const E,
-    double const E_prime,
-    double const xi,
-    double const T) const
+ComptonResult
+ComptonKernelHybridSolver::dispatch(KernelParams<double> const& params) const
 {
     using namespace constants;
 
-    // Case 1: asymptotic series.  λ₊ ≥ 1 implies 1/α± ≥ 1 − γ', so skip the
-    // kinematics when this bound already guarantees the branch.
-    double const tau = T * units::k_boltz / units::me_c2;
-    if (tau < ASYMP_TAU_ALPHA_THRESHOLD * (1.0 - E_prime / units::me_c2)) {
-        return asymptotic<Op>(E, E_prime, xi, T);
-    }
-
-    assert_parameters(E, E_prime, xi, T);
-    double const gamma = E / units::me_c2;
-    double const gamma_p = E_prime / units::me_c2;
-    KershawParams<double> const p =
-        compute_params<double>(gamma, gamma_p, xi, tau);
-    if (tau * std::max(p.alpha_plus, p.alpha_minus) <
+    // Case 1: asymptotic series.
+    if (params.tau *
+            std::max(params.kershaw.alpha_plus, params.kershaw.alpha_minus) <
         ASYMP_TAU_ALPHA_THRESHOLD) {
-        return asymptotic<Op>(E, E_prime, xi, T);
+        auto const result = ComptonKernelSolver::dispatch<Op>(params);
+        if constexpr (Op == KernelOp::sigma) {
+            return clamp_negative(result, params);
+        } else {
+            return result;
+        }
     }
 
     // Case 2: outside the rational kernel's domain.
-    if (!(std::max(gamma, gamma_p) < 1.0)) {
-        auto const result = evaluate_kernel<Op>(power_, E, E_prime, xi, T);
+    if (!(std::max(params.gamma, params.gamma_p) < 1.0)) {
+        auto const result = evaluate_kernel<Op>(power_, params);
         if (!is_valid<Op>(result)) {
             throw std::runtime_error("invalid power-series result");
         }
@@ -151,9 +124,9 @@ ComptonResult ComptonKernelHybridSolver::dispatch(
     }
 
     // Case 3: short, well-conditioned double power series.
-    if (prefer_power_series(gamma * gamma_p, tau, p)) {
+    if (prefer_power_series(params)) {
         try {
-            auto const result = evaluate_kernel<Op>(power_, E, E_prime, xi, T);
+            auto const result = evaluate_kernel<Op>(power_, params);
             if (is_valid<Op>(result) &&
                 result.estimated_rel_error < HYBRID_POWER_SERIES_SELF_TOL) {
                 return result;
@@ -163,14 +136,8 @@ ComptonResult ComptonKernelHybridSolver::dispatch(
         }
     }
 
-    // Case 4: rational kernel, reusing the kinematics.
-    auto const result = [&] {
-        if constexpr (Op == KernelOp::sigma) {
-            return rational_.sigma_E_from_params(E, E_prime, T, p);
-        } else {
-            return rational_.dsigma_E_dT_from_params(E, E_prime, T, p);
-        }
-    }();
+    // Case 4: rational kernel.
+    auto const result = evaluate_kernel<Op>(rational_, params);
     if (!is_valid<Op>(result)) {
         throw std::runtime_error("invalid rational result");
     }
@@ -184,7 +151,8 @@ ComptonResult ComptonKernelHybridSolver::sigma_E(
     double const T) const
 {
     try {
-        return dispatch<KernelOp::sigma>(E, E_prime, xi, T);
+        return dispatch<KernelOp::sigma>(
+            make_kernel_params<double>(E, E_prime, xi, T));
     } catch (std::exception const& error) {
         if (verbose_) {
             print_failure("sigma_E", error, E, E_prime, xi, T);
@@ -200,7 +168,8 @@ ComptonResult ComptonKernelHybridSolver::dsigma_E_dT(
     double const T) const
 {
     try {
-        return dispatch<KernelOp::dsigma_dT>(E, E_prime, xi, T);
+        return dispatch<KernelOp::dsigma_dT>(
+            make_kernel_params<double>(E, E_prime, xi, T));
     } catch (std::exception const& error) {
         if (verbose_) {
             print_failure("dsigma_E_dT", error, E, E_prime, xi, T);

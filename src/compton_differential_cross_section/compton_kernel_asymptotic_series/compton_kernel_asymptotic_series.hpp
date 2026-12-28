@@ -67,6 +67,14 @@ class ComptonKernelAsymptoticSeries {
     ComptonResult
     dsigma_E_dT(double E, double E_prime, double xi, double T) const;
 
+    /// sigma_E in double, from parameters computed by the caller.
+    [[nodiscard]] ComptonResult
+    sigma_E_from_params(KernelParams<double> const& params) const;
+
+    /// dsigma_E_dT in double, from parameters computed by the caller.
+    [[nodiscard]] ComptonResult
+    dsigma_E_dT_from_params(KernelParams<double> const& params) const;
+
     /**
      * @brief Run both double and DD asymptotic series, return the relative
      * error.
@@ -121,12 +129,7 @@ class ComptonKernelAsymptoticSeries {
      * double-double (~31 digits) arithmetic.
      */
     template <typename T>
-    ComptonResult asymptotic_series(
-        double gamma,
-        double gamma_p,
-        double xi,
-        double tau,
-        double E) const;
+    ComptonResult asymptotic_series(KernelParams<T> const& params) const;
 
     /**
      * @brief Low-temperature asymptotic derivative using Legendre polynomials.
@@ -146,12 +149,8 @@ class ComptonKernelAsymptoticSeries {
      * double-double (~31 digits) arithmetic.
      */
     template <typename T>
-    ComptonResult asymptotic_series_derivative(
-        double gamma,
-        double gamma_p,
-        double xi,
-        double tau,
-        double E) const;
+    ComptonResult
+    asymptotic_series_derivative(KernelParams<T> const& params) const;
 
     bool high_precision_;
     double eps_rel_;

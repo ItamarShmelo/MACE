@@ -22,16 +22,13 @@ ComptonKernelAsymptoticSeries::ComptonKernelAsymptoticSeries(
 
 template <typename T>
 ComptonResult ComptonKernelAsymptoticSeries::asymptotic_series(
-    double const gamma,
-    double const gamma_p,
-    double const xi,
-    double const tau,
-    double const E) const
+    KernelParams<T> const& params) const
 {
     using namespace details;
 
-    KershawParams<T> const p = compute_params<T>(gamma, gamma_p, xi, tau);
-    double const sigma0 = sigma0_E(E, tau, to_double(p.lambda_plus));
+    KershawParams<T> const& p = params.kershaw;
+    double const sigma0 =
+        sigma0_E(params.E, params.tau, to_double(p.lambda_plus));
 
     T const a = p.a;
     T const a2 = a * a;
@@ -45,9 +42,9 @@ ComptonResult ComptonKernelAsymptoticSeries::asymptotic_series(
     T const eta_plus = p.alpha_plus * (p.s / a2 + p.rho_plus / a);
     T const eta_minus = p.alpha_minus * (-p.s / a2 + p.rho_minus / a);
 
-    T const gamma_t = static_cast<T>(gamma);
-    T const gamma_p_t = static_cast<T>(gamma_p);
-    T const tau_t = static_cast<T>(tau);
+    T const gamma_t = static_cast<T>(params.gamma);
+    T const gamma_p_t = static_cast<T>(params.gamma_p);
+    T const tau_t = static_cast<T>(params.tau);
 
     T const base_term = static_cast<T>(2.0) * tau_t * gamma_t * gamma_p_t / p.q;
 
@@ -185,31 +182,20 @@ ComptonResult ComptonKernelAsymptoticSeries::asymptotic_series(
 }
 
 template ComptonResult ComptonKernelAsymptoticSeries::asymptotic_series<double>(
-    double,
-    double,
-    double,
-    double,
-    double) const;
+    KernelParams<double> const&) const;
 template ComptonResult ComptonKernelAsymptoticSeries::asymptotic_series<DD>(
-    double,
-    double,
-    double,
-    double,
-    double) const;
+    KernelParams<DD> const&) const;
 
 template <typename T>
 ComptonResult ComptonKernelAsymptoticSeries::asymptotic_series_derivative(
-    double const gamma,
-    double const gamma_p,
-    double const xi,
-    double const tau,
-    double const E) const
+    KernelParams<T> const& params) const
 {
     using namespace details;
 
-    KershawParams<T> const p = compute_params<T>(gamma, gamma_p, xi, tau);
-    double const sigma0 = sigma0_E(E, tau, to_double(p.lambda_plus));
-    double const kappa_val = kappa_ratio(tau);
+    KershawParams<T> const& p = params.kershaw;
+    double const sigma0 =
+        sigma0_E(params.E, params.tau, to_double(p.lambda_plus));
+    double const kappa_val = kappa_ratio(params.tau);
 
     T const a = p.a;
     T const a2 = a * a;
@@ -223,9 +209,9 @@ ComptonResult ComptonKernelAsymptoticSeries::asymptotic_series_derivative(
     T const eta_plus = p.alpha_plus * (p.s / a2 + p.rho_plus / a);
     T const eta_minus = p.alpha_minus * (-p.s / a2 + p.rho_minus / a);
 
-    T const gamma_t = static_cast<T>(gamma);
-    T const gamma_p_t = static_cast<T>(gamma_p);
-    T const tau_t = static_cast<T>(tau);
+    T const gamma_t = static_cast<T>(params.gamma);
+    T const gamma_p_t = static_cast<T>(params.gamma_p);
+    T const tau_t = static_cast<T>(params.tau);
 
     T const lk = p.lambda_plus - static_cast<T>(kappa_val);
     T const lk_over_tau2 = lk / (tau_t * tau_t);
@@ -368,18 +354,10 @@ ComptonResult ComptonKernelAsymptoticSeries::asymptotic_series_derivative(
 
 template ComptonResult
 ComptonKernelAsymptoticSeries::asymptotic_series_derivative<double>(
-    double,
-    double,
-    double,
-    double,
-    double) const;
+    KernelParams<double> const&) const;
 template ComptonResult
 ComptonKernelAsymptoticSeries::asymptotic_series_derivative<DD>(
-    double,
-    double,
-    double,
-    double,
-    double) const;
+    KernelParams<DD> const&) const;
 
 ComptonResult ComptonKernelAsymptoticSeries::sigma_E(
     double const E,
@@ -387,15 +365,11 @@ ComptonResult ComptonKernelAsymptoticSeries::sigma_E(
     double const xi,
     double const T) const
 {
-    assert_parameters(E, E_prime, xi, T);
-    double const tau = T * units::k_boltz / units::me_c2;
-    double const gamma = E / units::me_c2;
-    double const gamma_p = E_prime / units::me_c2;
-
     if (high_precision_) {
-        return asymptotic_series<DD>(gamma, gamma_p, xi, tau, E);
+        return asymptotic_series<DD>(make_kernel_params<DD>(E, E_prime, xi, T));
     }
-    return asymptotic_series<double>(gamma, gamma_p, xi, tau, E);
+    return asymptotic_series<double>(
+        make_kernel_params<double>(E, E_prime, xi, T));
 }
 
 double ComptonKernelAsymptoticSeries::sigma_E_precision_check(
@@ -404,15 +378,10 @@ double ComptonKernelAsymptoticSeries::sigma_E_precision_check(
     double const xi,
     double const T) const
 {
-    assert_parameters(E, E_prime, xi, T);
-    double const tau = T * units::k_boltz / units::me_c2;
-    double const gamma = E / units::me_c2;
-    double const gamma_p = E_prime / units::me_c2;
-
     ComptonResult const dd_res =
-        asymptotic_series<DD>(gamma, gamma_p, xi, tau, E);
-    ComptonResult const dbl_res =
-        asymptotic_series<double>(gamma, gamma_p, xi, tau, E);
+        asymptotic_series<DD>(make_kernel_params<DD>(E, E_prime, xi, T));
+    ComptonResult const dbl_res = asymptotic_series<double>(
+        make_kernel_params<double>(E, E_prime, xi, T));
 
     return std::abs(dd_res.value - dbl_res.value) /
            (std::abs(dd_res.value) + constants::REL_ERROR_TINY_SCALE);
@@ -424,30 +393,14 @@ ComptonResult ComptonKernelAsymptoticSeries::dsigma_E_dT(
     double const xi,
     double const T) const
 {
-    assert_parameters(E, E_prime, xi, T);
-    double const tau = T * units::k_boltz / units::me_c2;
-    double const dtau_dT = units::k_boltz / units::me_c2;
-    double const gamma = E / units::me_c2;
-    double const gamma_p = E_prime / units::me_c2;
-
-    ComptonResult dtau_result{};
     if (high_precision_) {
-        dtau_result =
-            asymptotic_series_derivative<DD>(gamma, gamma_p, xi, tau, E);
-    } else {
-        dtau_result = asymptotic_series_derivative<double>(
-            gamma,
-            gamma_p,
-            xi,
-            tau,
-            E);
+        return per_kelvin(
+            asymptotic_series_derivative<DD>(
+                make_kernel_params<DD>(E, E_prime, xi, T)));
     }
-
-    return ComptonResult{
-        dtau_result.value * dtau_dT,
-        dtau_result.estimated_abs_error * dtau_dT,
-        dtau_result.estimated_rel_error,
-        dtau_result.terms_used};
+    return per_kelvin(
+        asymptotic_series_derivative<double>(
+            make_kernel_params<double>(E, E_prime, xi, T)));
 }
 
 double ComptonKernelAsymptoticSeries::dsigma_E_dT_precision_check(
@@ -456,18 +409,25 @@ double ComptonKernelAsymptoticSeries::dsigma_E_dT_precision_check(
     double const xi,
     double const T) const
 {
-    assert_parameters(E, E_prime, xi, T);
-    double const tau = T * units::k_boltz / units::me_c2;
-    double const gamma = E / units::me_c2;
-    double const gamma_p = E_prime / units::me_c2;
-
-    ComptonResult const dd_res =
-        asymptotic_series_derivative<DD>(gamma, gamma_p, xi, tau, E);
-    ComptonResult const dbl_res =
-        asymptotic_series_derivative<double>(gamma, gamma_p, xi, tau, E);
+    ComptonResult const dd_res = asymptotic_series_derivative<DD>(
+        make_kernel_params<DD>(E, E_prime, xi, T));
+    ComptonResult const dbl_res = asymptotic_series_derivative<double>(
+        make_kernel_params<double>(E, E_prime, xi, T));
 
     return std::abs(dd_res.value - dbl_res.value) /
            (std::abs(dd_res.value) + constants::REL_ERROR_TINY_SCALE);
+}
+
+ComptonResult ComptonKernelAsymptoticSeries::sigma_E_from_params(
+    KernelParams<double> const& params) const
+{
+    return asymptotic_series<double>(params);
+}
+
+ComptonResult ComptonKernelAsymptoticSeries::dsigma_E_dT_from_params(
+    KernelParams<double> const& params) const
+{
+    return per_kelvin(asymptotic_series_derivative<double>(params));
 }
 
 } // namespace compton

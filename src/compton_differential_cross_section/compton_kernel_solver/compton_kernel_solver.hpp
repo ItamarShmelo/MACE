@@ -81,6 +81,17 @@ class ComptonKernelSolver {
     [[nodiscard]] virtual ComptonResult
     dsigma_E_dT(double E, double E_prime, double xi, double T) const;
 
+  protected:
+    /// Chooses and evaluates the method; throws if all methods fail.
+    template <KernelOp Op>
+    [[nodiscard]] ComptonResult
+    dispatch(KernelParams<double> const& params) const;
+
+    /// Sets a negative sigma_E to zero, with a warning if verbose.
+    [[nodiscard]] ComptonResult clamp_negative(
+        ComptonResult result,
+        KernelParams<double> const& params) const;
+
   private:
     double asymp_tau_alpha_threshold_;
     double power_series_self_tol_;
@@ -93,10 +104,6 @@ class ComptonKernelSolver {
     ComptonKernelAsymptoticSeries asymp_series_dd_;
     ComptonPowerSeries power_series_;
     ComptonPowerSeries power_series_dd_;
-
-    template <KernelOp Op>
-    ComptonResult
-    dispatch(double E, double E_prime, double xi, double T) const;
 };
 
 } // namespace compton

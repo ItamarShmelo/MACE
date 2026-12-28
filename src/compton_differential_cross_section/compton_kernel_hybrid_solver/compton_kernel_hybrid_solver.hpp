@@ -42,15 +42,10 @@ class ComptonKernelHybridSolver : public ComptonKernelSolver {
     ComptonKernelRational rational_;
     ComptonPowerSeries power_;
 
-    /// Inherited asymptotic dispatch (case 1).
-    template <KernelOp Op>
-    [[nodiscard]] ComptonResult
-    asymptotic(double E, double E_prime, double xi, double T) const;
-
     /// Cases 1-4; throws on failure.
     template <KernelOp Op>
     [[nodiscard]] ComptonResult
-    dispatch(double E, double E_prime, double xi, double T) const;
+    dispatch(KernelParams<double> const& params) const;
 };
 
 } // namespace compton

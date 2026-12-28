@@ -25,8 +25,8 @@ The baseline is commit `e66b4f5`.
 | 3 | Inlined double-double arithmetic without repeated normalization | S2 | done |
 | 4 | Form each product once in the asymptotic loop | S3 | done |
 | 5 | Cheaper normalizing double-double constructor | S4 | dropped, step 3 does more |
-| 6 | Compute the kinematics once per call | S5 | next |
-| 7 | Stop zeroing the Ê table of every pole | S6 | |
+| 6 | Compute the kinematics once per call | S5 | done |
+| 7 | Stop zeroing the Ê table of every pole | S6 | next |
 | 8 | Eq. (38) where the double asymptotic series fails | S7, S8 | changes values |
 | 9 | Set up all poles together | S9 | |
 | 10 | Ê by convergents | S10 | changes values |
@@ -40,16 +40,16 @@ The baseline is commit `e66b4f5`.
 
 Serial, in milliseconds. A column is added when a step changes the times.
 
-| Matrix | Hybrid: baseline | step 2 | step 3 | step 4 | Standard: baseline | step 2 | step 3 | step 4 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `m1_uniform_0.01` | 53.7 | 52.4 | 30.2 | 29.3 | 52.9 | 52.2 | 29.7 | 28.6 |
-| `m1_uniform_1` | 68.3 | 66.3 | 32.6 | 31.2 | 67.5 | 65.7 | 31.9 | 30.6 |
-| `m1_uniform_25` | 59.3 | 41.5 | 25.8 | 24.9 | 71.2 | 53.3 | 28.8 | 28.1 |
-| `m1_uniform_100` | 55.5 | 39.3 | 32.8 | 32.5 | 137.6 | 119.3 | 61.7 | 61.5 |
-| `m1_uniform_200` | 42.8 | 32.2 | 28.4 | 28.2 | 139.6 | 126.5 | 61.4 | 61.2 |
-| `m1_planck_100` | 53.9 | 37.6 | 32.0 | 31.8 | 123.5 | 105.5 | 55.8 | 55.7 |
-| `m1_planck_dT_100` | 190.6 | 121.2 | 102.3 | 102.3 | 437.6 | 359.0 | 185.6 | 184.6 |
-| `m1_full_100` | 449.9 | 311.5 | 268.3 | 266.2 | 1182.3 | 1023.7 | 521.9 | 519.3 |
+| Matrix | Hybrid: baseline | step 2 | step 3 | step 4 | step 6 | Standard: baseline | step 2 | step 3 | step 4 | step 6 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `m1_uniform_0.01` | 53.7 | 52.4 | 30.2 | 29.3 | 24.8 | 52.9 | 52.2 | 29.7 | 28.6 | 24.9 |
+| `m1_uniform_1` | 68.3 | 66.3 | 32.6 | 31.2 | 27.7 | 67.5 | 65.7 | 31.9 | 30.6 | 27.8 |
+| `m1_uniform_25` | 59.3 | 41.5 | 25.8 | 24.9 | 22.5 | 71.2 | 53.3 | 28.8 | 28.1 | 26.9 |
+| `m1_uniform_100` | 55.5 | 39.3 | 32.8 | 32.5 | 31.5 | 137.6 | 119.3 | 61.7 | 61.5 | 60.0 |
+| `m1_uniform_200` | 42.8 | 32.2 | 28.4 | 28.2 | 27.8 | 139.6 | 126.5 | 61.4 | 61.2 | 60.5 |
+| `m1_planck_100` | 53.9 | 37.6 | 32.0 | 31.8 | 30.7 | 123.5 | 105.5 | 55.8 | 55.7 | 54.7 |
+| `m1_planck_dT_100` | 190.6 | 121.2 | 102.3 | 102.3 | 98.3 | 437.6 | 359.0 | 185.6 | 184.6 | 181.1 |
+| `m1_full_100` | 449.9 | 311.5 | 268.3 | 266.2 | 258.2 | 1182.3 | 1023.7 | 521.9 | 519.3 | 509.8 |
 
 ## Step 1. Measurement tools and baseline
 
@@ -538,3 +538,88 @@ part of the time there.
 
 Accuracy check: all 643,024 points and all 16 matrices bit-identical. The
 snapshot tests and all other tests pass.
+
+## Step 6. Compute the kinematics once per call
+
+*Original report: S5, with a simpler design. Values: bit-identical.*
+
+### 6.1 Problem
+
+Every kernel method starts from the same quantities, computed from
+(γ, γ′, ξ, τ): λ₊, ρ±, α±, ω², a. The solver needs α± to choose a method, so
+it computed them, chose a method, and passed on only (E, E′, ξ, T). The
+method then checked the inputs again and computed the same quantities a
+second time. Callgrind, 40,000 evaluations of `m1_full_100` points:
+
+| Calls per evaluation | Step 4 | Step 6 |
+|---|---:|---:|
+| Double kinematics, hybrid | 2.004 | 1.000 |
+| Double kinematics, standard | 2.000 | 1.000 |
+
+(Counted in copies of both versions in which the compiler may not inline
+`compute_params`. Inlined calls are invisible to callgrind.)
+
+One evaluation of the kinematics is a few square roots and divisions. That is
+small next to a rational kernel call (760 ns), but not next to a double
+asymptotic call (86 ns), which is the most frequent method in cold matrices.
+
+### 6.2 Change
+
+* A new struct, `KernelParams`, holds everything one evaluation needs: the
+  inputs (E, E′, ξ, T), their dimensionless forms (γ, γ′, τ), and the
+  kinematics. The kinematics stay in their own struct, `KershawParams`, as a
+  member.
+* `make_kernel_params` checks the inputs and computes the kinematics.
+* Each solver builds the struct once and passes only that to its method
+  choice and to the double methods. The two series and the rational kernel
+  take it through `sigma_E_from_params` and `dsigma_E_dT_from_params`.
+* The hybrid solver used to hand asymptotic points to the public function of
+  the standard solver, which started again from the beginning. It now calls
+  the standard solver's method choice directly.
+* The hybrid solver had a shortcut that recognized some asymptotic points
+  without computing the kinematics. They are now needed in any case, so the
+  shortcut is removed.
+
+The double-double series still computes its own kinematics in double-double,
+because the double ones are not accurate enough for it.
+
+The original commit passed an optional pointer through a second set of
+functions, where "null" meant "not computed yet". This version has no
+optional state, and is also faster (6.3).
+
+### 6.3 Result
+
+Hybrid solver, ns per call:
+
+| Method | Matrix | σ: step 4 | original S5 | step 6 | dσ/dT: step 4 | step 6 |
+|---|---|---:|---:|---:|---:|---:|
+| Asymptotic, double | `m1_uniform_1` | 86 | 86 | 77 | 91 | 81 |
+| Asymptotic, double | `m1_full_100` | 140 | 122 | 114 | 153 | 126 |
+| Power series, double (short) | `m1_full_100` | 369 | 347 | 351 | 429 | 408 |
+| Rational, Eq. (38) | `m1_full_100` | 763 | 762 | 766 | 941 | 944 |
+
+The rational kernel does not change, because it already received the
+kinematics.
+
+Matrices, three alternating rounds (ms, median of the rounds; the original S5
+is from a separate run of the same kind):
+
+| Matrix | Hybrid: step 4 | original S5 | step 6 | Standard: step 4 | original S5 | step 6 |
+|---|---:|---:|---:|---:|---:|---:|
+| `m1_uniform_0.01` | 29.2 | 27.5 | 24.8 | 28.5 | 27.3 | 24.9 |
+| `m1_uniform_1` | 31.2 | 29.7 | 27.7 | 30.4 | 29.4 | 27.8 |
+| `m1_uniform_25` | 24.8 | 23.2 | 22.6 | 28.0 | 27.6 | 26.8 |
+| `m1_uniform_100` | 32.3 | 32.0 | 31.5 | 61.2 | 60.7 | 60.0 |
+
+The hybrid solver gains 1.13–1.18× at 1 keV and below, 1.10× at 25 keV, and
+1.01–1.04× at 100 and 200 keV, where slower methods dominate.
+
+Against the same change with separate arguments instead of the struct, the
+five hybrid methods timed are within 1.5%.
+
+### 6.4 Checks
+
+Accuracy check: all 643,024 points and all 16 matrices bit-identical. The
+snapshot tests and all other tests pass. 192 calls with an invalid or extreme
+argument (NaN, infinite, zero, negative, |ξ| ≥ 1, very small, very large)
+return the same results as before.
