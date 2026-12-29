@@ -239,8 +239,7 @@ std::vector<double> ComptonMonteCarloKernel::mc_integrate(
                                      (A + 1.0 / A - sin_p_tag * sin_p_tag) *
                                      w_E0 * beta;
 
-                double const mult =
-                    multiplier_fn(E0, E, xi_scat_lab, T, lam);
+                double const mult = multiplier_fn(E0, E, xi_scat_lab, T, lam);
 
                 std::size_t const idx =
                     static_cast<std::size_t>(g0) * G * num_angle_bins +
@@ -297,7 +296,8 @@ std::vector<double> ComptonMonteCarloKernel::compute_sigma_matrix(
     return compute_sigma_matrix(1, T, multiplier);
 }
 
-std::vector<double> ComptonMonteCarloKernel::compute_kernel_derivative_contribution(
+std::vector<double>
+ComptonMonteCarloKernel::compute_kernel_derivative_contribution(
     int const num_angle_bins,
     double const T,
     KernelMultiplier const& multiplier) const
@@ -310,18 +310,17 @@ std::vector<double> ComptonMonteCarloKernel::compute_kernel_derivative_contribut
     return mc_integrate(
         num_angle_bins,
         T,
-        [&, kappa_val, tau2, dtau_dT](
-            double E0,
-            double E,
-            double xi,
-            double /*Tv*/,
-            double lam) {
+        [&,
+         kappa_val,
+         tau2,
+         dtau_dT](double E0, double E, double xi, double /*Tv*/, double lam) {
             return multiplier(E0, E, xi) *
                    ((lam - kappa_val) / tau2 - 3.0 / tau) * dtau_dT;
         });
 }
 
-std::vector<double> ComptonMonteCarloKernel::compute_kernel_derivative_contribution(
+std::vector<double>
+ComptonMonteCarloKernel::compute_kernel_derivative_contribution(
     double const T,
     KernelMultiplier const& multiplier) const
 {
@@ -344,12 +343,10 @@ std::vector<double> ComptonMonteCarloKernel::compute_dsigma_dT_matrix(
     auto result = mc_integrate(
         num_angle_bins,
         T,
-        [&, kappa_val, tau2, dtau_dT](
-            double E0,
-            double E,
-            double xi,
-            double /*Tv*/,
-            double lam) {
+        [&,
+         kappa_val,
+         tau2,
+         dtau_dT](double E0, double E, double xi, double /*Tv*/, double lam) {
             return multiplier(E0, E, xi) *
                    ((lam - kappa_val) / tau2 - 3.0 / tau) * dtau_dT;
         });
@@ -358,11 +355,7 @@ std::vector<double> ComptonMonteCarloKernel::compute_dsigma_dT_matrix(
     auto const weight_deriv = mc_integrate(
         num_angle_bins,
         T,
-        [&](double E0,
-            double E,
-            double xi,
-            double Tv,
-            double /*lam*/) {
+        [&](double E0, double E, double xi, double Tv, double /*lam*/) {
             return multiplier(E0, E, xi) *
                    weight_func_->d_log_weight_dT(E0, Tv);
         });
@@ -371,11 +364,7 @@ std::vector<double> ComptonMonteCarloKernel::compute_dsigma_dT_matrix(
     auto const sigma = mc_integrate(
         num_angle_bins,
         T,
-        [&](double E0,
-            double E,
-            double xi,
-            double /*Tv*/,
-            double /*lam*/) {
+        [&](double E0, double E, double xi, double /*Tv*/, double /*lam*/) {
             return multiplier(E0, E, xi);
         });
 

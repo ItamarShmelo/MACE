@@ -269,8 +269,7 @@ double ComptonMultigroupKernel::integrate_xi_bin(
     double const tau = T * units::k_boltz / units::me_c2;
 
     auto f = [&](double const xi) {
-        return multiplier(E, Ep, xi) *
-               (kernel.*eval)(E, Ep, xi, T).value;
+        return multiplier(E, Ep, xi) * (kernel.*eval)(E, Ep, xi, T).value;
     };
 
     double const gamma = E / units::me_c2;
@@ -281,8 +280,7 @@ double ComptonMultigroupKernel::integrate_xi_bin(
     double const sigma_xi =
         std::sqrt(tau * abs_dg * (2.0 + abs_dg)) / (gamma * gamma_p);
 
-    bool const endpoint_localized =
-        endpoint_localized_xi(gamma, gamma_p, tau);
+    bool const endpoint_localized = endpoint_localized_xi(gamma, gamma_p, tau);
 
     if (endpoint_localized) {
         double const span = xi_hi - xi_lo;
@@ -536,15 +534,8 @@ std::vector<double> ComptonMultigroupKernel::compute_xi_integral_impl(
         double const xi_lo = -1.0 + a * dxi;
         double const xi_hi =
             std::min(-1.0 + (a + 1) * dxi, 1.0 - constants::XI_UPPER_EPS);
-        result[a] = integrate_xi_bin(
-            kernel,
-            eval,
-            E,
-            Ep,
-            xi_lo,
-            xi_hi,
-            T,
-            multiplier);
+        result[a] =
+            integrate_xi_bin(kernel, eval, E, Ep, xi_lo, xi_hi, T, multiplier);
     }
     return result;
 }
@@ -738,7 +729,8 @@ std::vector<double> ComptonMultigroupKernel::compute_sigma_matrix(
         group_cutoff_ratio_);
 }
 
-std::vector<double> ComptonMultigroupKernel::compute_kernel_derivative_contribution(
+std::vector<double>
+ComptonMultigroupKernel::compute_kernel_derivative_contribution(
     ComptonKernelSolver const& kernel,
     int const num_angle_bins,
     double const T,
@@ -765,14 +757,13 @@ class WeightDerivMultiplier : public KernelMultiplier {
         WeightFunction const& wf,
         KernelMultiplier const& inner,
         double T)
-        : wf_(wf), inner_(inner), T_(T)
-    {
-    }
+        : wf_(wf),
+          inner_(inner),
+          T_(T)
+    {}
 
-    double operator()(
-        double const E,
-        double const Ep,
-        double const xi) const override
+    double
+    operator()(double const E, double const Ep, double const xi) const override
     {
         return inner_(E, Ep, xi) * wf_.d_log_weight_dT(E, T_);
     }
@@ -788,7 +779,7 @@ std::vector<double> ComptonMultigroupKernel::compute_dsigma_dT_matrix(
 {
     std::optional<double> const no_cutoff = std::nullopt;
 
-    // Term 1: kernel derivative 
+    // Term 1: kernel derivative
     auto result = compute_matrix_impl(
         kernel,
         &ComptonKernelSolver::dsigma_E_dT,
@@ -797,7 +788,7 @@ std::vector<double> ComptonMultigroupKernel::compute_dsigma_dT_matrix(
         multiplier,
         no_cutoff);
 
-    // Term 2: weight derivative via dlnw/dT multiplier 
+    // Term 2: weight derivative via dlnw/dT multiplier
     WeightDerivMultiplier wd_mult(*weight_func_, multiplier, T);
     auto const weight_deriv = compute_matrix_impl(
         kernel,

@@ -109,4 +109,3 @@ class ComptonKernelSolver {
 } // namespace compton
 
 #endif
-

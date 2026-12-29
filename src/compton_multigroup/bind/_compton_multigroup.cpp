@@ -157,8 +157,7 @@ PYBIND11_MODULE(_compton_multigroup, m) // NOLINT(misc-include-cleaner)
                double T,
                KernelMultiplier const& multiplier) {
                 return flat_to_numpy_2d(self.num_groups(), [&] {
-                    return self
-                        .compute_sigma_matrix(kernel, 1, T, multiplier);
+                    return self.compute_sigma_matrix(kernel, 1, T, multiplier);
                 });
             },
             "kernel"_a,
@@ -172,8 +171,11 @@ PYBIND11_MODULE(_compton_multigroup, m) // NOLINT(misc-include-cleaner)
                double T,
                KernelMultiplier const& multiplier) {
                 return flat_to_numpy_2d(self.num_groups(), [&] {
-                    return self
-                        .compute_kernel_derivative_contribution(kernel, 1, T, multiplier);
+                    return self.compute_kernel_derivative_contribution(
+                        kernel,
+                        1,
+                        T,
+                        multiplier);
                 });
             },
             "kernel"_a,
@@ -207,11 +209,8 @@ PYBIND11_MODULE(_compton_multigroup, m) // NOLINT(misc-include-cleaner)
                double T,
                KernelMultiplier const& multiplier) {
                 return flat_to_numpy_2d(self.num_groups(), [&] {
-                    return self.compute_dsigma_dT_matrix(
-                        kernel,
-                        1,
-                        T,
-                        multiplier);
+                    return self
+                        .compute_dsigma_dT_matrix(kernel, 1, T, multiplier);
                 });
             },
             "kernel"_a,
@@ -359,7 +358,9 @@ PYBIND11_MODULE(_compton_multigroup, m) // NOLINT(misc-include-cleaner)
     py::class_<
         CappedPlanckWeightFunction,
         WeightFunction,
-        std::shared_ptr<CappedPlanckWeightFunction>>(m, "CappedPlanckWeightFunction")
+        std::shared_ptr<CappedPlanckWeightFunction>>(
+        m,
+        "CappedPlanckWeightFunction")
         .def(py::init<double>(), py::kw_only(), "cap_x"_a)
         .def("weight", &CappedPlanckWeightFunction::weight, "E"_a, "T"_a)
         .def(
@@ -369,7 +370,11 @@ PYBIND11_MODULE(_compton_multigroup, m) // NOLINT(misc-include-cleaner)
             "E_right"_a,
             "T"_a)
         .def("peak_energy", &CappedPlanckWeightFunction::peak_energy, "T"_a)
-        .def("d_weight_dT", &CappedPlanckWeightFunction::d_weight_dT, "E"_a, "T"_a)
+        .def(
+            "d_weight_dT",
+            &CappedPlanckWeightFunction::d_weight_dT,
+            "E"_a,
+            "T"_a)
         .def(
             "d_log_weight_dT",
             &CappedPlanckWeightFunction::d_log_weight_dT,
@@ -412,7 +417,9 @@ PYBIND11_MODULE(_compton_multigroup, m) // NOLINT(misc-include-cleaner)
     py::class_<
         CappedWienWeightFunction,
         WeightFunction,
-        std::shared_ptr<CappedWienWeightFunction>>(m, "CappedWienWeightFunction")
+        std::shared_ptr<CappedWienWeightFunction>>(
+        m,
+        "CappedWienWeightFunction")
         .def(py::init<double>(), py::kw_only(), "cap_x"_a)
         .def("weight", &CappedWienWeightFunction::weight, "E"_a, "T"_a)
         .def(
@@ -422,7 +429,11 @@ PYBIND11_MODULE(_compton_multigroup, m) // NOLINT(misc-include-cleaner)
             "E_right"_a,
             "T"_a)
         .def("peak_energy", &CappedWienWeightFunction::peak_energy, "T"_a)
-        .def("d_weight_dT", &CappedWienWeightFunction::d_weight_dT, "E"_a, "T"_a)
+        .def(
+            "d_weight_dT",
+            &CappedWienWeightFunction::d_weight_dT,
+            "E"_a,
+            "T"_a)
         .def(
             "d_log_weight_dT",
             &CappedWienWeightFunction::d_log_weight_dT,
@@ -500,8 +511,9 @@ PYBIND11_MODULE(_compton_multigroup, m) // NOLINT(misc-include-cleaner)
         "gauss_legendre_rule",
         [](int N) {
             auto rule = compton::compute_gauss_legendre(N);
-            py::array_t<double> nodes(static_cast<py::ssize_t>(
-                rule.nodes.size())); // NOLINT(misc-include-cleaner)
+            py::array_t<double> nodes(
+                static_cast<py::ssize_t>(
+                    rule.nodes.size())); // NOLINT(misc-include-cleaner)
             py::array_t<double> weights(
                 static_cast<py::ssize_t>(rule.weights.size()));
             auto nodes_buf = nodes.mutable_unchecked<1>();
@@ -753,7 +765,9 @@ PYBIND11_MODULE(_compton_multigroup, m) // NOLINT(misc-include-cleaner)
                double T,
                KernelMultiplier const& multiplier) {
                 return flat_to_numpy_2d(self.num_groups(), [&] {
-                    return self.compute_kernel_derivative_contribution(T, multiplier);
+                    return self.compute_kernel_derivative_contribution(
+                        T,
+                        multiplier);
                 });
             },
             "T"_a,

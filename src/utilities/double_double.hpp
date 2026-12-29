@@ -58,7 +58,8 @@
  */
 
 #if defined(__FAST_MATH__) || defined(__ASSOCIATIVE_MATH__)
-#error "double_double.hpp must not be compiled with -ffast-math or -fassociative-math"
+#error                                                                         \
+    "double_double.hpp must not be compiled with -ffast-math or -fassociative-math"
 #endif
 
 #include <cmath>
@@ -167,13 +168,15 @@ class DoubleDouble {
 
 inline constexpr DoubleDouble dd_zero{0.0, 0.0};
 inline constexpr DoubleDouble dd_one{1.0, 0.0};
-inline constexpr DoubleDouble dd_e{2.7182818284590452, 1.44564689172925013472e-16};
-inline constexpr DoubleDouble dd_inf{std::numeric_limits<double>::infinity(), 0.0};
+inline constexpr DoubleDouble dd_e{
+    2.7182818284590452,
+    1.44564689172925013472e-16};
+inline constexpr DoubleDouble dd_inf{
+    std::numeric_limits<double>::infinity(),
+    0.0};
 
 /// The pair (upper, lower) as it is, which must already be normalized.
-COMPTON_DD_INLINE DoubleDouble raw_pair(
-    double const upper,
-    double const lower)
+COMPTON_DD_INLINE DoubleDouble raw_pair(double const upper, double const lower)
 {
     DoubleDouble result;
     result.upper = upper;

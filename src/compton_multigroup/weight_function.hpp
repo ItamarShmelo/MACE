@@ -32,7 +32,7 @@ class WeightFunction {
     virtual double d_weight_dT(double E, double T) const = 0;
 
     /// Logarithmic derivative d(ln w)/dT, computed directly from the analytic
-    /// formula without dividing by w. 
+    /// formula without dividing by w.
     virtual double d_log_weight_dT(double E, double T) const = 0;
 
     /// Temperature derivative of the group-integrated denominator,
@@ -71,7 +71,8 @@ class CappedPlanckWeightFunction : public WeightFunction {
 
     double d_weight_dT(double E, double T) const override;
     double d_log_weight_dT(double E, double T) const override;
-    double d_denominator_dT(double E_left, double E_right, double T) const override;
+    double
+    d_denominator_dT(double E_left, double E_right, double T) const override;
 
     std::optional<double> peak_energy(double T) const override;
 
@@ -96,7 +97,8 @@ class UniformWeightFunction : public WeightFunction {
 
     double d_weight_dT(double E, double T) const override;
     double d_log_weight_dT(double E, double T) const override;
-    double d_denominator_dT(double E_left, double E_right, double T) const override;
+    double
+    d_denominator_dT(double E_left, double E_right, double T) const override;
 
     std::optional<double> peak_energy(double T) const override;
 };
@@ -122,7 +124,8 @@ class CappedWienWeightFunction : public WeightFunction {
 
     double d_weight_dT(double E, double T) const override;
     double d_log_weight_dT(double E, double T) const override;
-    double d_denominator_dT(double E_left, double E_right, double T) const override;
+    double
+    d_denominator_dT(double E_left, double E_right, double T) const override;
 
     std::optional<double> peak_energy(double T) const override;
 

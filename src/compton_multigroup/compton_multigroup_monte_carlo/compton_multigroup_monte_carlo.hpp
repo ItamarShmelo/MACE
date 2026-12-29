@@ -130,9 +130,8 @@ class ComptonMonteCarloKernel {
      *
      * Equivalent to compute_sigma_matrix(1, T, multiplier) reshaped to G×G.
      */
-    std::vector<double> compute_sigma_matrix(
-        double T,
-        KernelMultiplier const& multiplier) const;
+    std::vector<double>
+    compute_sigma_matrix(double T, KernelMultiplier const& multiplier) const;
 
     /**
      * @brief Compute the multigroup-multiangle ∂σ/∂T matrix via MC.
@@ -141,8 +140,8 @@ class ComptonMonteCarloKernel {
      * derivative weight (λ − κ)/τ² − 3/τ before accumulation, and the
      * result is multiplied by dτ/dT.  This is NOT the full d/dT of
      * compute_sigma_matrix (which would need quotient-rule terms); it
-     * matches ComptonMultigroupKernel::compute_kernel_derivative_contribution.  Use
-     * compute_dsigma_dT_matrix for the complete derivative including
+     * matches ComptonMultigroupKernel::compute_kernel_derivative_contribution.
+     * Use compute_dsigma_dT_matrix for the complete derivative including
      * weight-function and denominator temperature dependence.
      *
      * @param num_angle_bins  Number of equal-width bins on [−1, 1].
@@ -159,8 +158,8 @@ class ComptonMonteCarloKernel {
     /**
      * @brief Compute the angle-integrated ∂σ/∂T matrix via MC.
      *
-     * Equivalent to compute_kernel_derivative_contribution(1, T, multiplier) reshaped to
-     * G×G.
+     * Equivalent to compute_kernel_derivative_contribution(1, T, multiplier)
+     * reshaped to G×G.
      */
     std::vector<double> compute_kernel_derivative_contribution(
         double T,

@@ -48,8 +48,7 @@ class ComptonPowerSeries {
      * @param T        Electron temperature [K]
      * @return ComptonResult with value and error estimates
      */
-    ComptonResult
-    sigma_E(double E, double E_prime, double xi, double T) const;
+    ComptonResult sigma_E(double E, double E_prime, double xi, double T) const;
 
     /**
      * @brief Evaluate ∂Σ_E/∂T at a single phase-space point.
@@ -82,11 +81,9 @@ class ComptonPowerSeries {
      * Independent of the high_precision flag.  Useful for checking
      * whether double precision is sufficient for a given set of parameters.
      */
-    double sigma_E_precision_check(
-        double E,
-        double E_prime,
-        double xi,
-        double T) const;
+    double
+    sigma_E_precision_check(double E, double E_prime, double xi, double T)
+        const;
 
     /**
      * @brief Run both double and DD power series derivatives, return the
@@ -96,11 +93,9 @@ class ComptonPowerSeries {
      * derivative.  Useful for checking whether double precision is
      * sufficient for the temperature derivative at a given parameter point.
      */
-    double dsigma_E_dT_precision_check(
-        double E,
-        double E_prime,
-        double xi,
-        double T) const;
+    double
+    dsigma_E_dT_precision_check(double E, double E_prime, double xi, double T)
+        const;
 
   private:
     /**

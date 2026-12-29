@@ -70,14 +70,12 @@ DispatchParameters dispatch_parameters(
     if (delta >= 0.0) {
         lambda_plus = 0.5 * delta + root;
     } else {
-        double const numerator =
-            1.0 + 0.5 * A + delta * delta / (2.0 * A);
+        double const numerator = 1.0 + 0.5 * A + delta * delta / (2.0 * A);
         lambda_plus = numerator / (root - 0.5 * delta);
     }
     constexpr double LAMBDA_TOLERANCE =
         256.0 * std::numeric_limits<double>::epsilon();
-    if (!std::isfinite(lambda_plus) ||
-        lambda_plus < 1.0 - LAMBDA_TOLERANCE) {
+    if (!std::isfinite(lambda_plus) || lambda_plus < 1.0 - LAMBDA_TOLERANCE) {
         throw std::runtime_error("approximate solver kinematics failed");
     }
     lambda_plus = std::max(lambda_plus, 1.0);
@@ -85,15 +83,9 @@ DispatchParameters dispatch_parameters(
     double const omega2 = (1.0 + xi) / a;
     double const rho_plus = lambda_plus + gamma;
     double const rho_minus = lambda_plus - gamma_prime;
-    double const alpha_plus =
-        1.0 / std::sqrt(rho_plus * rho_plus + omega2);
-    double const alpha_minus =
-        1.0 / std::sqrt(rho_minus * rho_minus + omega2);
-    return {
-        gamma,
-        gamma_prime,
-        tau,
-        tau * std::max(alpha_plus, alpha_minus)};
+    double const alpha_plus = 1.0 / std::sqrt(rho_plus * rho_plus + omega2);
+    double const alpha_minus = 1.0 / std::sqrt(rho_minus * rho_minus + omega2);
+    return {gamma, gamma_prime, tau, tau * std::max(alpha_plus, alpha_minus)};
 }
 
 } // namespace
@@ -118,11 +110,9 @@ ComptonResult ComptonKernelApproximateSolver::dispatch(
         approximate_solver_constants::ASYMP_TAU_ALPHA_THRESHOLD;
     bool const asymptotic_is_fastest =
         in_asymptotic_domain &&
-        parameters.tau <
-            approximate_solver_constants::FAST_ASYMP_TAU_THRESHOLD;
+        parameters.tau < approximate_solver_constants::FAST_ASYMP_TAU_THRESHOLD;
     bool const in_approximate_domain =
-        parameters.tau <=
-            approximate_solver_constants::APPROXIMATE_MAX_TAU &&
+        parameters.tau <= approximate_solver_constants::APPROXIMATE_MAX_TAU &&
         std::max(parameters.gamma, parameters.gamma_prime) <=
             approximate_solver_constants::APPROXIMATE_MAX_GAMMA;
 
@@ -141,11 +131,11 @@ ComptonResult ComptonKernelApproximateSolver::dispatch(
     }
 
     enum class Backend { asymptotic, approximate, power };
-    Backend const backend =
-        asymptotic_is_fastest ||
-                (in_asymptotic_domain && !approximate_is_accurate)
-            ? Backend::asymptotic
-            : approximate_is_accurate ? Backend::approximate : Backend::power;
+    Backend const backend = asymptotic_is_fastest || (in_asymptotic_domain &&
+                                                      !approximate_is_accurate)
+                                ? Backend::asymptotic
+                            : approximate_is_accurate ? Backend::approximate
+                                                      : Backend::power;
 
     // Case 1: asymptotic series, with DD fallback in the cancellation region.
     if (backend == Backend::asymptotic) {

@@ -90,8 +90,8 @@ std::map<std::string, std::string> parse_args(int argc, char** argv)
     return args;
 }
 
-std::string get(
-    std::map<std::string, std::string> const& args,
+std::string
+get(std::map<std::string, std::string> const& args,
     std::string const& key,
     std::optional<std::string> const& fallback = std::nullopt)
 {
@@ -335,18 +335,16 @@ struct Evaluator {
                               : solver->sigma_E(r.E, r.E_prime, r.xi, r.T);
         }
         if (dd_power) {
-            return derivative
-                       ? dd_power->dsigma_E_dT(r.E, r.E_prime, r.xi, r.T)
-                       : dd_power->sigma_E(r.E, r.E_prime, r.xi, r.T);
+            return derivative ? dd_power->dsigma_E_dT(r.E, r.E_prime, r.xi, r.T)
+                              : dd_power->sigma_E(r.E, r.E_prime, r.xi, r.T);
         }
         if (dd_asym) {
             return derivative ? dd_asym->dsigma_E_dT(r.E, r.E_prime, r.xi, r.T)
                               : dd_asym->sigma_E(r.E, r.E_prime, r.xi, r.T);
         }
         if (rational) {
-            return derivative
-                       ? rational->dsigma_E_dT(r.E, r.E_prime, r.xi, r.T)
-                       : rational->sigma_E(r.E, r.E_prime, r.xi, r.T);
+            return derivative ? rational->dsigma_E_dT(r.E, r.E_prime, r.xi, r.T)
+                              : rational->sigma_E(r.E, r.E_prime, r.xi, r.T);
         }
         return derivative ? quad->dsigma_E_dT(r.E, r.E_prime, r.xi, r.T)
                           : quad->sigma_E(r.E, r.E_prime, r.xi, r.T);
@@ -417,7 +415,13 @@ MatrixCase make_case(std::string const& name)
         auto const planck =
             std::make_shared<compton::PlanckWeightFunction>(25.0, edges);
         bool const derivative = name.find("_dT_") != std::string::npos;
-        return {edges, planck, compton::MGIntegrationConfig(), 8, T, derivative};
+        return {
+            edges,
+            planck,
+            compton::MGIntegrationConfig(),
+            8,
+            T,
+            derivative};
     }
     throw std::invalid_argument("unknown case " + name);
 }
@@ -456,7 +460,8 @@ std::vector<Record> make_wide_points()
     std::vector<Record> points;
     while (points.size() < 100000) {
         double const tau = std::pow(10.0, -5.0 * uniform(generator));
-        double const gamma = tau * std::pow(10.0, 6.0 * uniform(generator) - 3.0);
+        double const gamma =
+            tau * std::pow(10.0, 6.0 * uniform(generator) - 3.0);
         double const xi =
             std::clamp(2.0 * uniform(generator) - 1.0, -0.999999, 0.999999);
         double const offset = (uniform(generator) - 0.5) * 12.0;
@@ -478,24 +483,26 @@ std::vector<Record> make_wide_points()
 
 // ---------------------------------------------------------------- classify
 
-/// Dispatch branches (see compton_kernel_hybrid_solver.cpp, compton_kernel_solver.cpp).
+/// Dispatch branches (see compton_kernel_hybrid_solver.cpp,
+/// compton_kernel_solver.cpp).
 namespace branch {
 enum Branch : std::int32_t {
-    asym_double = 0,        ///< A1: double asymptotic accepted
-    asym_dd = 1,            ///< A2: double-double asymptotic
-    power_high_energy = 2,  ///< hybrid case 2: max(gamma, gamma') >= 1
-    power_short = 3,        ///< hybrid case 3: short double power series
-    rational_rejected = 4,  ///< hybrid case 4 after a rejected power series
-    rational_direct = 5,    ///< hybrid case 4, power series not tried
-    power_double = 6,       ///< standard P1
-    power_dd = 7,           ///< standard P2
+    asym_double = 0,       ///< A1: double asymptotic accepted
+    asym_dd = 1,           ///< A2: double-double asymptotic
+    power_high_energy = 2, ///< hybrid case 2: max(gamma, gamma') >= 1
+    power_short = 3,       ///< hybrid case 3: short double power series
+    rational_rejected = 4, ///< hybrid case 4 after a rejected power series
+    rational_direct = 5,   ///< hybrid case 4, power series not tried
+    power_double = 6,      ///< standard P1
+    power_dd = 7,          ///< standard P2
     failed = 9,
 };
 } // namespace branch
 
 bool same(ComptonResult const& a, ComptonResult const& b)
 {
-    return (a.value == b.value || (std::isnan(a.value) && std::isnan(b.value))) &&
+    return (a.value == b.value ||
+            (std::isnan(a.value) && std::isnan(b.value))) &&
            a.terms_used == b.terms_used &&
            a.estimated_rel_error == b.estimated_rel_error;
 }
@@ -526,7 +533,8 @@ struct Classifier {
     std::int32_t hybrid_branch(Record const& r, bool const derivative) const
     {
         auto const result = run(hybrid, r, derivative);
-        if (!result || (result->value == 0.0 && result->estimated_abs_error == 1.0)) {
+        if (!result ||
+            (result->value == 0.0 && result->estimated_abs_error == 1.0)) {
             return branch::failed;
         }
         auto const matches = [&](std::optional<ComptonResult> const& other) {
@@ -540,7 +548,8 @@ struct Classifier {
             tau);
         if (tau * std::max(p.alpha_plus, p.alpha_minus) <
             compton::constants::ASYMP_TAU_ALPHA_THRESHOLD) {
-            return matches(run(asym, r, derivative)) ? branch::asym_double : branch::asym_dd;
+            return matches(run(asym, r, derivative)) ? branch::asym_double
+                                                     : branch::asym_dd;
         }
         if (std::max(r.E, r.E_prime) >= units::me_c2) {
             return branch::power_high_energy;
@@ -559,7 +568,8 @@ struct Classifier {
     std::int32_t standard_branch(Record const& r, bool const derivative) const
     {
         auto const result = run(standard, r, derivative);
-        if (!result || (result->value == 0.0 && result->estimated_abs_error == 1.0)) {
+        if (!result ||
+            (result->value == 0.0 && result->estimated_abs_error == 1.0)) {
             return branch::failed;
         }
         auto const matches = [&](std::optional<ComptonResult> const& other) {
@@ -573,9 +583,11 @@ struct Classifier {
             tau);
         if (tau * std::max(p.alpha_plus, p.alpha_minus) <
             compton::constants::ASYMP_TAU_ALPHA_THRESHOLD) {
-            return matches(run(asym, r, derivative)) ? branch::asym_double : branch::asym_dd;
+            return matches(run(asym, r, derivative)) ? branch::asym_double
+                                                     : branch::asym_dd;
         }
-        return matches(run(power, r, derivative)) ? branch::power_double : branch::power_dd;
+        return matches(run(power, r, derivative)) ? branch::power_double
+                                                  : branch::power_dd;
     }
 };
 
@@ -637,7 +649,8 @@ int cmd_time(std::map<std::string, std::string> const& args)
     int const reps = std::stoi(get(args, "reps", "5"));
     std::vector<char> derivative(points.size());
     for (std::size_t i = 0; i < points.size(); ++i) {
-        derivative[i] = op == "dsigma" || (op == "recorded" && points[i].op == 1.0);
+        derivative[i] =
+            op == "dsigma" || (op == "recorded" && points[i].op == 1.0);
     }
     double checksum = 0.0;
     std::vector<double> times;
@@ -655,7 +668,8 @@ int cmd_time(std::map<std::string, std::string> const& args)
         } else {
             for (std::size_t i = 0; i < points.size(); ++i) {
                 try {
-                    checksum += evaluator.evaluate(points[i], derivative[i]).value;
+                    checksum +=
+                        evaluator.evaluate(points[i], derivative[i]).value;
                 } catch (std::exception const&) {
                 }
             }
@@ -668,8 +682,8 @@ int cmd_time(std::map<std::string, std::string> const& args)
     }
     std::ranges::sort(times);
     std::cout << "points " << points.size() << " ns_per_call_median "
-              << times[times.size() / 2] << " min " << times.front()
-              << " max " << times.back() << " checksum " << checksum << '\n';
+              << times[times.size() / 2] << " min " << times.front() << " max "
+              << times.back() << " checksum " << checksum << '\n';
     return 0;
 }
 
@@ -755,7 +769,8 @@ int cmd_classify(std::map<std::string, std::string> const& args)
 int main(int argc, char** argv)
 {
     if (argc < 2) {
-        std::cerr << "usage: compton_points gen|record|time|eval|trace|classify ...\n";
+        std::cerr << "usage: compton_points "
+                     "gen|record|time|eval|trace|classify ...\n";
         return 2;
     }
     try {

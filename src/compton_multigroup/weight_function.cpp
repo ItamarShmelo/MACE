@@ -57,7 +57,8 @@ double CappedPlanckWeightFunction::compute_denominator(
     return kT * (planck_part + const_part);
 }
 
-double CappedPlanckWeightFunction::d_weight_dT(double const E, double const T) const
+double
+CappedPlanckWeightFunction::d_weight_dT(double const E, double const T) const
 {
     double const x = E / (units::k_boltz * T);
     if (x >= cap_x_) {
@@ -68,8 +69,9 @@ double CappedPlanckWeightFunction::d_weight_dT(double const E, double const T) c
     return -w * (3.0 - ratio) / T;
 }
 
-double
-CappedPlanckWeightFunction::d_log_weight_dT(double const E, double const T) const
+double CappedPlanckWeightFunction::d_log_weight_dT(
+    double const E,
+    double const T) const
 {
     double const x = E / (units::k_boltz * T);
     if (x >= cap_x_) {
@@ -112,7 +114,8 @@ double CappedPlanckWeightFunction::d_denominator_dT(
     return (D_uncapped + E_left * w_lo - E_cap * w0_) / T;
 }
 
-std::optional<double> CappedPlanckWeightFunction::peak_energy(double const T) const
+std::optional<double>
+CappedPlanckWeightFunction::peak_energy(double const T) const
 {
     static constexpr double PLANCK_PEAK_X = 2.821439372122078893;
     return units::k_boltz * T * PLANCK_PEAK_X;
@@ -132,9 +135,8 @@ double UniformWeightFunction::compute_denominator(
     return E_right - E_left;
 }
 
-double UniformWeightFunction::d_weight_dT(
-    double const /*E*/,
-    double const /*T*/) const
+double
+UniformWeightFunction::d_weight_dT(double const /*E*/, double const /*T*/) const
 {
     return 0.0;
 }
@@ -217,7 +219,8 @@ double CappedWienWeightFunction::compute_denominator(
     return kT * (wien_part + const_part);
 }
 
-double CappedWienWeightFunction::d_weight_dT(double const E, double const T) const
+double
+CappedWienWeightFunction::d_weight_dT(double const E, double const T) const
 {
     double const x = E / (units::k_boltz * T);
     if (x >= cap_x_) {
@@ -279,7 +282,8 @@ double CappedWienWeightFunction::d_denominator_dT(
     return (D_uncapped + E_left * w_lo - E_cap * w0_) / T;
 }
 
-std::optional<double> CappedWienWeightFunction::peak_energy(double const T) const
+std::optional<double>
+CappedWienWeightFunction::peak_energy(double const T) const
 {
     return units::k_boltz * T * 3.0;
 }
@@ -304,9 +308,7 @@ double I_0(double const d)
                          (1.0 -
                           d / 4.0 *
                               (1.0 -
-                               d / 5.0 *
-                                   (1.0 -
-                                    d / 6.0 * (1.0 - d / 7.0))))));
+                               d / 5.0 * (1.0 - d / 6.0 * (1.0 - d / 7.0))))));
     }
     return 1.0 - std::exp(-d);
 }
@@ -315,13 +317,12 @@ double I_1(double const d)
 {
     if (d <= TAYLOR_THRESHOLD) {
         double const d2 = d * d;
-        return d2 *
-               (1.0 / 2.0 +
-                d * (-1.0 / 3.0 +
-                     d * (1.0 / 8.0 +
-                          d * (-1.0 / 30.0 +
-                               d * (1.0 / 144.0 +
-                                    d * (-1.0 / 840.0 + d / 5760.0))))));
+        return d2 * (1.0 / 2.0 +
+                     d * (-1.0 / 3.0 +
+                          d * (1.0 / 8.0 +
+                               d * (-1.0 / 30.0 +
+                                    d * (1.0 / 144.0 +
+                                         d * (-1.0 / 840.0 + d / 5760.0))))));
     }
     return 1.0 - std::exp(-d) * (1.0 + d);
 }
@@ -330,13 +331,12 @@ double I_2(double const d)
 {
     if (d <= TAYLOR_THRESHOLD) {
         double const d3 = d * d * d;
-        return d3 *
-               (1.0 / 3.0 +
-                d * (-1.0 / 4.0 +
-                     d * (1.0 / 10.0 +
-                          d * (-1.0 / 36.0 +
-                               d * (1.0 / 168.0 +
-                                    d * (-1.0 / 960.0 + d / 6480.0))))));
+        return d3 * (1.0 / 3.0 +
+                     d * (-1.0 / 4.0 +
+                          d * (1.0 / 10.0 +
+                               d * (-1.0 / 36.0 +
+                                    d * (1.0 / 168.0 +
+                                         d * (-1.0 / 960.0 + d / 6480.0))))));
     }
     return 2.0 - std::exp(-d) * (d * d + 2.0 * d + 2.0);
 }
@@ -345,13 +345,12 @@ double I_3(double const d)
 {
     if (d <= TAYLOR_THRESHOLD) {
         double const d4 = d * d * d * d;
-        return d4 *
-               (1.0 / 4.0 +
-                d * (-1.0 / 5.0 +
-                     d * (1.0 / 12.0 +
-                          d * (-1.0 / 42.0 +
-                               d * (1.0 / 192.0 +
-                                    d * (-1.0 / 1080.0 + d / 7200.0))))));
+        return d4 * (1.0 / 4.0 +
+                     d * (-1.0 / 5.0 +
+                          d * (1.0 / 12.0 +
+                               d * (-1.0 / 42.0 +
+                                    d * (1.0 / 192.0 +
+                                         d * (-1.0 / 1080.0 + d / 7200.0))))));
     }
     return 6.0 - std::exp(-d) * (d * d * d + 3.0 * d * d + 6.0 * d + 6.0);
 }
@@ -383,12 +382,10 @@ double find_x_lo_impl(
     double const E,
     double const T)
 {
-    auto const it =
-        std::upper_bound(boundaries.begin(), boundaries.end(), E);
+    auto const it = std::upper_bound(boundaries.begin(), boundaries.end(), E);
     auto const raw =
         static_cast<int>(std::distance(boundaries.begin(), it)) - 1;
-    auto const g = std::clamp(
-        raw, 0, static_cast<int>(boundaries.size()) - 2);
+    auto const g = std::clamp(raw, 0, static_cast<int>(boundaries.size()) - 2);
     return boundaries[static_cast<std::size_t>(g)] / (units::k_boltz * T);
 }
 
@@ -442,8 +439,7 @@ double WienWeightFunction::d_weight_dT(double const E, double const T) const
     return w * (x - x_lo - 3.0) / T;
 }
 
-double
-WienWeightFunction::d_log_weight_dT(double const E, double const T) const
+double WienWeightFunction::d_log_weight_dT(double const E, double const T) const
 {
     double const x = E / (units::k_boltz * T);
     double const x_lo = find_x_lo(E, T);
@@ -461,8 +457,7 @@ double WienWeightFunction::d_denominator_dT(
 
     double const D = compute_denominator(E_left, E_right, T);
     double const w_lo = x_lo * x_lo * x_lo;
-    double const w_hi =
-        x_hi * x_hi * x_hi * std::exp(-(x_hi - x_lo));
+    double const w_hi = x_hi * x_hi * x_hi * std::exp(-(x_hi - x_lo));
 
     return (D * (1.0 - x_lo) + E_left * w_lo - E_right * w_hi) / T;
 }
@@ -612,8 +607,7 @@ double PlanckWeightFunction::d_denominator_dT(
     if (x_lo >= cap_x_) {
         double const D = compute_denominator(E_left, E_right, T);
         double const w_lo = x_lo * x_lo * x_lo;
-        double const w_hi =
-            x_hi * x_hi * x_hi * std::exp(-(x_hi - x_lo));
+        double const w_hi = x_hi * x_hi * x_hi * std::exp(-(x_hi - x_lo));
         return (D * (1.0 - x_lo) + E_left * w_lo - E_right * w_hi) / T;
     }
 

@@ -36,7 +36,8 @@
  *
  * - Energy group boundaries are in [erg].
  * - Temperature T is in [K].
- * - The returned matrix entries have units [cm²] (microscopic, per free electron).
+ * - The returned matrix entries have units [cm²] (microscopic, per free
+ * electron).
  * - Angle-integrated overloads (no num_angle_bins) integrate ξ over [−1,1].
  *
  * The dsigma_dT variants plug the derivative kernel ∂Σ_E/∂T into the same
@@ -175,8 +176,7 @@ class KernelMultiplier {
     KernelMultiplier& operator=(KernelMultiplier const&) = default;
     KernelMultiplier(KernelMultiplier&&) = default;
     KernelMultiplier& operator=(KernelMultiplier&&) = default;
-    virtual double
-    operator()(double E, double Ep, double xi) const = 0;
+    virtual double operator()(double E, double Ep, double xi) const = 0;
 };
 
 /**
@@ -184,10 +184,8 @@ class KernelMultiplier {
  */
 class ConstantMultiplier : public KernelMultiplier {
   public:
-    double operator()(
-        double /*E*/,
-        double /*E_prime*/,
-        double /*xi*/) const override
+    double
+    operator()(double /*E*/, double /*E_prime*/, double /*xi*/) const override
     {
         return 1.0;
     }
@@ -206,7 +204,8 @@ using KernelMethod = ComptonResult (ComptonKernelSolver::*)(
  *
  * Construct once with the energy group structure, weight function,
  * and quadrature configuration; then call compute_sigma_matrix /
- * compute_kernel_derivative_contribution at any temperature and angular resolution.
+ * compute_kernel_derivative_contribution at any temperature and angular
+ * resolution.
  */
 class ComptonMultigroupKernel {
   public:
@@ -275,9 +274,9 @@ class ComptonMultigroupKernel {
     /**
      * @brief Compute the full d/dT of the multigroup cross section.
      *
-     * Unlike compute_kernel_derivative_contribution (which only differentiates the kernel),
-     * this method applies the quotient rule to account for the temperature
-     * dependence of the weight function and its denominator:
+     * Unlike compute_kernel_derivative_contribution (which only differentiates
+     * the kernel), this method applies the quotient rule to account for the
+     * temperature dependence of the weight function and its denominator:
      *
      *     d sigma / dT = (2pi/D)(dN_kd/dT + dN_wd/dT) - sigma * (dD/dT) / D
      *
@@ -379,7 +378,8 @@ class ComptonMultigroupKernel {
     /**
      * @brief integrate_E() of a function known only by its values at the nodes.
      *
-     * @param node_values f(E) at each node of determine_E_nodes(g, T), in order.
+     * @param node_values f(E) at each node of determine_E_nodes(g, T), in
+     * order.
      */
     double integrate_E_from_node_values(
         std::span<double const> node_values,
@@ -592,15 +592,12 @@ inline bool endpoint_localized_xi(
     double const abs_dg = std::abs(gamma - gamma_p);
     double const gg = gamma * gamma_p;
     double const peak_distance_from_one = abs_dg / gg;
-    double const sigma_xi =
-        std::sqrt(tau * abs_dg * (2.0 + abs_dg)) / gg;
+    double const sigma_xi = std::sqrt(tau * abs_dg * (2.0 + abs_dg)) / gg;
 
     bool const thermal_endpoint =
-        peak_distance_from_one <= sigma_xi &&
-        sigma_xi <= XI_ENDPOINT_EPS;
+        peak_distance_from_one <= sigma_xi && sigma_xi <= XI_ENDPOINT_EPS;
     bool const near_elastic_cusp =
-        abs_dg <= gamma * XI_ENDPOINT_EPS &&
-        peak_distance_from_one <= sigma_xi;
+        abs_dg <= gamma * XI_ENDPOINT_EPS && peak_distance_from_one <= sigma_xi;
 
     return thermal_endpoint || near_elastic_cusp;
 }

@@ -96,13 +96,10 @@ bool solve_3x3(
             std::swap(rhs[pivot], rhs[column]);
         }
         for (std::size_t row = column + 1; row < 3; ++row) {
-            double const factor =
-                matrix[row][column] / matrix[column][column];
+            double const factor = matrix[row][column] / matrix[column][column];
             for (std::size_t k = column + 1; k < 3; ++k) {
-                matrix[row][k] = multiply_add(
-                    -factor,
-                    matrix[column][k],
-                    matrix[row][k]);
+                matrix[row][k] =
+                    multiply_add(-factor, matrix[column][k], matrix[row][k]);
             }
             rhs[row] = multiply_add(-factor, rhs[column], rhs[row]);
         }
@@ -139,9 +136,8 @@ double stable_lambda_plus(double const delta, double const A)
 
 /** Explicit derivatives F(n,p,rho) from the finite Section 9 formula. */
 template <int P>
-std::array<double, APPROXIMATION_ORDER + 1> inverse_power_derivatives(
-    double const rho,
-    double const omega2)
+std::array<double, APPROXIMATION_ORDER + 1>
+inverse_power_derivatives(double const rho, double const omega2)
 {
     static_assert(P == 1 || P == 3);
     constexpr double p = static_cast<double>(P);
@@ -169,8 +165,7 @@ std::array<double, APPROXIMATION_ORDER + 1> inverse_power_derivatives(
         -p * g1 + p2 * rho2 * g2,
         3.0 * p2 * rho * g2 - p4 * rho3 * g3,
         3.0 * p2 * g2 - 6.0 * p4 * rho2 * g3 + p6 * rho4 * g4,
-        -15.0 * p4 * rho * g3 + 10.0 * p6 * rho3 * g4 -
-            p8 * rho5 * g5};
+        -15.0 * p4 * rho * g3 + 10.0 * p6 * rho3 * g4 - p8 * rho5 * g5};
 }
 
 struct CoefficientEvaluation {
@@ -213,15 +208,12 @@ CoefficientEvaluation explicit_coefficients(
         double derivative_boundary = 0.0;
         double derivative_operand_sum = 0.0;
         if (n > 0) {
-            double const derivative_sum =
-                F3_minus[n - 1] + F3_plus[n - 1];
-            derivative_boundary =
-                static_cast<double>(n) * (gamma + gamma_prime) / A2 *
-                derivative_sum;
+            double const derivative_sum = F3_minus[n - 1] + F3_plus[n - 1];
+            derivative_boundary = static_cast<double>(n) *
+                                  (gamma + gamma_prime) / A2 * derivative_sum;
             derivative_operand_sum =
                 static_cast<double>(n) * (gamma + gamma_prime) / A2 *
-                (std::abs(F3_minus[n - 1]) +
-                 std::abs(F3_plus[n - 1]));
+                (std::abs(F3_minus[n - 1]) + std::abs(F3_plus[n - 1]));
         }
 
         double const coefficient =
@@ -267,9 +259,7 @@ PadeEvaluation evaluate_pade(
 
     std::array<double, 3> e{};
     if (!solve_3x3(
-            {{{C[2], C[1], C[0]},
-              {C[3], C[2], C[1]},
-              {C[4], C[3], C[2]}}},
+            {{{C[2], C[1], C[0]}, {C[3], C[2], C[1]}, {C[4], C[3], C[2]}}},
             {{-C[3], -C[4], -C[5]}},
             e)) {
         throw std::runtime_error("approximate kernel [2/3] Pade solve failed");
@@ -304,25 +294,22 @@ PadeEvaluation evaluate_pade(
     double const dd23 = dD23 / scale;
     double const d32_2 = d32 * d32;
     double const d23_2 = d23 * d23;
-    double const blend_numerator =
-        d32_2 * d32 * P32 + d23_2 * d23 * P23;
-    double const blend_denominator =
-        scale * (d32_2 * d32_2 + d23_2 * d23_2);
+    double const blend_numerator = d32_2 * d32 * P32 + d23_2 * d23 * P23;
+    double const blend_denominator = scale * (d32_2 * d32_2 + d23_2 * d23_2);
     double const derivative_numerator =
         3.0 * d32_2 * dd32 * P32 + d32_2 * d32 * dP32 +
         3.0 * d23_2 * dd23 * P23 + d23_2 * d23 * dP23;
     double const derivative_denominator =
-        scale *
-        (4.0 * d32_2 * d32 * dd32 + 4.0 * d23_2 * d23 * dd23);
+        scale * (4.0 * d32_2 * d32 * dd32 + 4.0 * d23_2 * d23 * dd23);
 
     double const amplitude = blend_numerator / blend_denominator;
-    double const derivative =
-        (derivative_numerator * blend_denominator -
-         blend_numerator * derivative_denominator) /
-        (blend_denominator * blend_denominator);
+    double const derivative = (derivative_numerator * blend_denominator -
+                               blend_numerator * derivative_denominator) /
+                              (blend_denominator * blend_denominator);
     if (!(amplitude > 0.0) || !std::isfinite(amplitude) ||
         !std::isfinite(derivative)) {
-        throw std::runtime_error("approximate kernel produced invalid amplitude");
+        throw std::runtime_error(
+            "approximate kernel produced invalid amplitude");
     }
 
     double disagreement = std::numeric_limits<double>::infinity();
@@ -352,27 +339,20 @@ ComptonKernelApproximate::Evaluation ComptonKernelApproximate::evaluate(
     double const A = gamma * gamma_prime * one_minus_xi;
     double const delta = gamma_prime - gamma;
     double const q = std::hypot(delta, std::sqrt(2.0 * A));
-    if (!(A > 0.0) || !(q > 0.0) || !std::isfinite(A) ||
-        !std::isfinite(q)) {
+    if (!(A > 0.0) || !(q > 0.0) || !std::isfinite(A) || !std::isfinite(q)) {
         throw std::runtime_error("approximate kernel kinematics failed");
     }
 
     double lambda_plus = stable_lambda_plus(delta, A);
     constexpr double LAMBDA_TOLERANCE =
         256.0 * std::numeric_limits<double>::epsilon();
-    if (!std::isfinite(lambda_plus) ||
-        lambda_plus < 1.0 - LAMBDA_TOLERANCE) {
+    if (!std::isfinite(lambda_plus) || lambda_plus < 1.0 - LAMBDA_TOLERANCE) {
         throw std::runtime_error("approximate kernel lambda_plus is invalid");
     }
     lambda_plus = std::max(lambda_plus, 1.0);
 
-    CoefficientEvaluation const coefficients = explicit_coefficients(
-        gamma,
-        gamma_prime,
-        xi,
-        A,
-        q,
-        lambda_plus);
+    CoefficientEvaluation const coefficients =
+        explicit_coefficients(gamma, gamma_prime, xi, A, q, lambda_plus);
     PadeEvaluation const pade = evaluate_pade(coefficients.value, tau);
 
     double const tau2 = tau * tau;
@@ -403,18 +383,16 @@ ComptonKernelApproximate::Evaluation ComptonKernelApproximate::evaluate(
         return {0.0, 0.0, estimated_rel_error};
     }
 
-    double const value =
-        units::r_e2 * gamma_prime / (4.0 * E) *
-        std::sqrt(2.0 / std::numbers::pi) / std::sqrt(tau) * normalization *
-        pade.amplitude * exponential;
+    double const value = units::r_e2 * gamma_prime / (4.0 * E) *
+                         std::sqrt(2.0 / std::numbers::pi) / std::sqrt(tau) *
+                         normalization * pade.amplitude * exponential;
     if (!std::isfinite(value)) {
         throw std::runtime_error("approximate kernel result is nonfinite");
     }
 
     double const logarithmic_tau_derivative =
-        pade.derivative / pade.amplitude +
-        dnormalization / normalization - 0.5 / tau +
-        (lambda_plus - 1.0) / tau2;
+        pade.derivative / pade.amplitude + dnormalization / normalization -
+        0.5 / tau + (lambda_plus - 1.0) / tau2;
     double const dvalue_dT =
         value * logarithmic_tau_derivative * units::k_boltz / units::me_c2;
     if (!std::isfinite(dvalue_dT)) {

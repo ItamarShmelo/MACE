@@ -371,8 +371,9 @@ PYBIND11_MODULE(
         [](int N) {
             auto rule = compton::compute_gauss_laguerre(N);
 
-            py::array_t<double> nodes(static_cast<py::ssize_t>(
-                rule.nodes.size())); // NOLINT(misc-include-cleaner)
+            py::array_t<double> nodes(
+                static_cast<py::ssize_t>(
+                    rule.nodes.size())); // NOLINT(misc-include-cleaner)
             py::array_t<double> weights(
                 static_cast<py::ssize_t>(rule.weights.size()));
 

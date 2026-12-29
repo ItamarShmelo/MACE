@@ -218,9 +218,8 @@ template <typename T> inline T ehat_series(T const& x, double const tol)
         // k/(k+1)^2 is not exact in double; rounding it would cap the DD
         // series at double accuracy, and E_1 = -gamma - ln x + S cancels
         // by up to ~500x for x < 4.
-        T const recur_factor =
-            T(static_cast<double>(k)) /
-            T(static_cast<double>((k + 1) * (k + 1)));
+        T const recur_factor = T(static_cast<double>(k)) /
+                               T(static_cast<double>((k + 1) * (k + 1)));
         term = term * neg_x * recur_factor;
         S = S + term;
         if (param_abs(term) < tol * param_abs(S)) {
@@ -411,7 +410,8 @@ inline T ehat(
 
     // Convergents f_j = A_j / B_j of the continued fraction 1 / Ehat_m(x):
     //   A_j = b_j A_{j-1} + a_j A_{j-2},  and the same for B_j,
-    // with b_j = x + m + 2j and a_j = -(m + j - 1) j.  A_j and B_j are positive.
+    // with b_j = x + m + 2j and a_j = -(m + j - 1) j.  A_j and B_j are
+    // positive.
     T A_prev = 1.0;
     T A = x + m;
     T B_prev = 0.0;
@@ -687,10 +687,8 @@ inline KershawParams<T> compute_params(
  * magnitude: elastic scattering (λ₊→1) has no suppression, while large
  * energy transfers (λ₊≫1) are exponentially suppressed.
  */
-inline double sigma0_E(
-    double const E,
-    double const tau,
-    double const lambda_plus)
+inline double
+sigma0_E(double const E, double const tau, double const lambda_plus)
 {
     return units::r_e2 * units::me_c2 / (4.0 * E * E * tau) *
            std::exp(-(lambda_plus - 1.0) / tau) / scaled_K2_of_inverse_tau(tau);
@@ -698,10 +696,10 @@ inline double sigma0_E(
 
 /// Result of a kernel evaluation: value plus heuristic error estimates.
 struct ComptonResult {
-    double value;               /// Σ_E in [cm²/erg] (microscopic, per free electron)
+    double value; /// Σ_E in [cm²/erg] (microscopic, per free electron)
     double estimated_abs_error; ///
     double estimated_rel_error; /// abs_error / |value|
-    int terms_used = 0;         /// number of series terms evaluated (0 for quadrature)
+    int terms_used = 0; /// number of series terms evaluated (0 for quadrature)
 };
 
 /// Converts a derivative with respect to τ into one with respect to T.

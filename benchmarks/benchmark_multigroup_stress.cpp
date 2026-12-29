@@ -56,11 +56,9 @@ class WienBenchmarkWeight final : public compton::WeightFunction {
         double const kT = units::k_boltz * T;
         double const x_left = E_left / kT;
         double const x_right = E_right / kT;
-        double const integral =
-            tail_integral(x_left) - tail_integral(x_right);
+        double const integral = tail_integral(x_left) - tail_integral(x_right);
         return units::k_boltz *
-               (integral + x_left * shape(x_left) -
-                x_right * shape(x_right));
+               (integral + x_left * shape(x_left) - x_right * shape(x_right));
     }
 
     std::optional<double> peak_energy(double const T) const override
@@ -69,15 +67,11 @@ class WienBenchmarkWeight final : public compton::WeightFunction {
     }
 
   private:
-    static double shape(double const x)
-    {
-        return x * x * x * std::exp(-x);
-    }
+    static double shape(double const x) { return x * x * x * std::exp(-x); }
 
     static double tail_integral(double const x)
     {
-        return std::exp(-x) *
-               (x * x * x + 3.0 * x * x + 6.0 * x + 6.0);
+        return std::exp(-x) * (x * x * x + 3.0 * x * x + 6.0 * x + 6.0);
     }
 };
 
@@ -189,18 +183,8 @@ int main()
             true},
     };
 
-    compton::MGIntegrationConfig const config(
-        std::nullopt,
-        24,
-        5.0,
-        16,
-        5.0,
-        2.0,
-        24,
-        24,
-        8,
-        2.0,
-        5.0);
+    compton::MGIntegrationConfig const
+        config(std::nullopt, 24, 5.0, 16, 5.0, 2.0, 24, 24, 8, 2.0, 5.0);
     compton::ComptonKernelSolver const reference_solver;
     compton::ComptonKernelApproximateSolver const candidate_solver;
     bool passed = true;
@@ -242,23 +226,16 @@ int main()
         };
         for (double const T_kev : TEMPERATURES_KEV) {
             double const T = T_kev * units::kev_kelvin;
-            auto const reference = measure(
-                multigroup,
-                reference_solver,
-                scenario.angle_bins,
-                T);
-            auto const candidate = measure(
-                multigroup,
-                candidate_solver,
-                scenario.angle_bins,
-                T);
+            auto const reference =
+                measure(multigroup, reference_solver, scenario.angle_bins, T);
+            auto const candidate =
+                measure(multigroup, candidate_solver, scenario.angle_bins, T);
             Accuracy const error = accuracy(
                 candidate.matrix,
                 reference.matrix,
                 groups,
                 scenario.angle_bins);
-            passed = passed &&
-                     std::isfinite(error.max_significant_relative) &&
+            passed = passed && std::isfinite(error.max_significant_relative) &&
                      error.max_significant_relative < 0.05;
             std::cout << "scenario " << scenario.name << " T_kev " << T_kev
                       << " original_ms " << reference.milliseconds

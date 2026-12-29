@@ -81,8 +81,7 @@ class ComptonKernelQuadrature {
      * @param T        Electron temperature [K]
      * @return ComptonResult with value and error estimates
      */
-    ComptonResult
-    sigma_E(double E, double E_prime, double xi, double T) const;
+    ComptonResult sigma_E(double E, double E_prime, double xi, double T) const;
 
     /**
      * @brief Evaluate ∂Σ_E/∂T at a single phase-space point.

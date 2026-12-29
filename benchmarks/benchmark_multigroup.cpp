@@ -92,8 +92,7 @@ void report_accuracy(
 
     std::cout << " matrix_l1_relative "
               << l1_difference / (l1_reference + 1e-300)
-              << " matrix_max_significant_relative "
-              << max_significant_relative
+              << " matrix_max_significant_relative " << max_significant_relative
               << " matrix_max_row_sum_relative " << max_row_sum_relative;
 }
 
@@ -109,18 +108,8 @@ int main()
     }
 
     auto weight = std::make_shared<compton::UniformWeightFunction>();
-    compton::MGIntegrationConfig const config(
-        std::nullopt,
-        24,
-        5.0,
-        16,
-        5.0,
-        2.0,
-        24,
-        24,
-        8,
-        2.0,
-        5.0);
+    compton::MGIntegrationConfig const
+        config(std::nullopt, 24, 5.0, 16, 5.0, 2.0, 24, 24, 8, 2.0, 5.0);
     compton::ComptonMultigroupKernel const multigroup(
         boundaries,
         weight,
@@ -141,11 +130,7 @@ int main()
                   << reference.milliseconds << " approximate_solver_ms "
                   << candidate.milliseconds << " speedup "
                   << reference.milliseconds / candidate.milliseconds;
-        report_accuracy(
-            candidate.matrix,
-            reference.matrix,
-            groups,
-            ANGLE_BINS);
+        report_accuracy(candidate.matrix, reference.matrix, groups, ANGLE_BINS);
         std::cout << '\n';
     }
 }

@@ -15,8 +15,9 @@ PYBIND11_MODULE(_utilities, m) // NOLINT(misc-include-cleaner)
         "gauss_legendre_rule",
         [](int N) {
             auto rule = compton::compute_gauss_legendre(N);
-            py::array_t<double> nodes(static_cast<py::ssize_t>(
-                rule.nodes.size())); // NOLINT(misc-include-cleaner)
+            py::array_t<double> nodes(
+                static_cast<py::ssize_t>(
+                    rule.nodes.size())); // NOLINT(misc-include-cleaner)
             py::array_t<double> weights(
                 static_cast<py::ssize_t>(rule.weights.size()));
             auto nodes_buf = nodes.mutable_unchecked<1>();

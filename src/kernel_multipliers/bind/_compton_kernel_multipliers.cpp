@@ -35,9 +35,7 @@ class EnergyTransferMultiplier : public KernelMultiplier {
         }
     }
 
-    double
-    operator()(double E, double Ep, double /*xi*/)
-        const override
+    double operator()(double E, double Ep, double /*xi*/) const override
     {
         auto it_g = std::upper_bound(boundaries_.begin(), boundaries_.end(), E);
         auto it_gp =
@@ -66,9 +64,7 @@ class EnergyTransferMultiplier : public KernelMultiplier {
  */
 class GroupCenters {
   public:
-    GroupCenters(
-        std::vector<double> boundaries,
-        std::vector<double> centers)
+    GroupCenters(std::vector<double> boundaries, std::vector<double> centers)
         : boundaries_(std::move(boundaries)),
           centers_(std::move(centers))
     {
@@ -117,12 +113,9 @@ class NumberWeightedEnergyTransferMultiplier : public KernelMultiplier {
         std::vector<double> boundaries,
         std::vector<double> centers)
         : groups_(std::move(boundaries), std::move(centers))
-    {
-    }
+    {}
 
-    double
-    operator()(double E, double Ep, double /*xi*/)
-        const override
+    double operator()(double E, double Ep, double /*xi*/) const override
     {
         int const g = groups_.group_of(E);
         int const gp = groups_.group_of(Ep);
@@ -144,12 +137,9 @@ class NumberWeightMultiplier : public KernelMultiplier {
         std::vector<double> boundaries,
         std::vector<double> centers)
         : groups_(std::move(boundaries), std::move(centers))
-    {
-    }
+    {}
 
-    double
-    operator()(double E, double /*Ep*/, double /*xi*/)
-        const override
+    double operator()(double E, double /*Ep*/, double /*xi*/) const override
     {
         return groups_.center(groups_.group_of(E)) / E;
     }
@@ -160,9 +150,7 @@ class NumberWeightMultiplier : public KernelMultiplier {
 
 class EpMultiplier : public KernelMultiplier {
   public:
-    double
-    operator()(double /*E*/, double Ep, double /*xi*/)
-        const override
+    double operator()(double /*E*/, double Ep, double /*xi*/) const override
     {
         return Ep;
     }
@@ -170,9 +158,7 @@ class EpMultiplier : public KernelMultiplier {
 
 class EpOverEMultiplier : public KernelMultiplier {
   public:
-    double
-    operator()(double E, double Ep, double /*xi*/)
-        const override
+    double operator()(double E, double Ep, double /*xi*/) const override
     {
         return Ep / E;
     }
@@ -180,9 +166,7 @@ class EpOverEMultiplier : public KernelMultiplier {
 
 class EpOverETimesXiMultiplier : public KernelMultiplier {
   public:
-    double
-    operator()(double E, double Ep, double xi)
-        const override
+    double operator()(double E, double Ep, double xi) const override
     {
         return (Ep / E) * xi;
     }
@@ -190,9 +174,7 @@ class EpOverETimesXiMultiplier : public KernelMultiplier {
 
 class EMinusEpMultiplier : public KernelMultiplier {
   public:
-    double
-    operator()(double E, double Ep, double /*xi*/)
-        const override
+    double operator()(double E, double Ep, double /*xi*/) const override
     {
         return E - Ep;
     }
@@ -200,15 +182,14 @@ class EMinusEpMultiplier : public KernelMultiplier {
 
 class EnergyMomentMultiplier : public KernelMultiplier {
   public:
-    explicit EnergyMomentMultiplier(int n) : n_(n)
+    explicit EnergyMomentMultiplier(int n)
+        : n_(n)
     {
         if (n < 0)
             throw std::invalid_argument("n must be >= 0");
     }
 
-    double
-    operator()(double E, double Ep, double /*xi*/)
-        const override
+    double operator()(double E, double Ep, double /*xi*/) const override
     {
         double const x = (Ep - E) / E;
         return std::pow(x, n_);
@@ -220,22 +201,26 @@ class EnergyMomentMultiplier : public KernelMultiplier {
 
 class LegendreMultiplier0123 : public KernelMultiplier {
   public:
-    explicit LegendreMultiplier0123(int n) : n_(n)
+    explicit LegendreMultiplier0123(int n)
+        : n_(n)
     {
         if (n < 0 || n > 3)
             throw std::invalid_argument("n must be 0, 1, 2, or 3");
     }
 
-    double
-    operator()(double /*E*/, double /*Ep*/, double xi)
-        const override
+    double operator()(double /*E*/, double /*Ep*/, double xi) const override
     {
         switch (n_) {
-        case 0: return 1.0;
-        case 1: return xi;
-        case 2: return 0.5 * (3.0 * xi * xi - 1.0);
-        case 3: return 0.5 * (5.0 * xi * xi * xi - 3.0 * xi);
-        default: return 0.0;
+        case 0:
+            return 1.0;
+        case 1:
+            return xi;
+        case 2:
+            return 0.5 * (3.0 * xi * xi - 1.0);
+        case 3:
+            return 0.5 * (5.0 * xi * xi * xi - 3.0 * xi);
+        default:
+            return 0.0;
         }
     }
 
@@ -273,14 +258,10 @@ PYBIND11_MODULE(_compton_kernel_multipliers, m) // NOLINT(misc-include-cleaner)
             "energy_group_boundaries"_a,
             "energy_group_centers"_a);
 
-    py::class_<EpMultiplier, KernelMultiplier>(
-        m,
-        "EpMultiplier")
+    py::class_<EpMultiplier, KernelMultiplier>(m, "EpMultiplier")
         .def(py::init<>());
 
-    py::class_<EpOverEMultiplier, KernelMultiplier>(
-        m,
-        "EpOverEMultiplier")
+    py::class_<EpOverEMultiplier, KernelMultiplier>(m, "EpOverEMultiplier")
         .def(py::init<>());
 
     py::class_<EpOverETimesXiMultiplier, KernelMultiplier>(
@@ -288,9 +269,7 @@ PYBIND11_MODULE(_compton_kernel_multipliers, m) // NOLINT(misc-include-cleaner)
         "EpOverETimesXiMultiplier")
         .def(py::init<>());
 
-    py::class_<EMinusEpMultiplier, KernelMultiplier>(
-        m,
-        "EMinusEpMultiplier")
+    py::class_<EMinusEpMultiplier, KernelMultiplier>(m, "EMinusEpMultiplier")
         .def(py::init<>());
 
     py::class_<EnergyMomentMultiplier, KernelMultiplier>(

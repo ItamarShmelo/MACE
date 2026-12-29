@@ -59,16 +59,10 @@ int main()
     std::size_t approximate_failures = 0;
     std::size_t approximate_rejections = 0;
     for (Point const& point : points) {
-        auto const reference = original_solver.sigma_E(
-            point.E,
-            point.E_prime,
-            point.xi,
-            point.T);
-        auto const candidate = new_solver.sigma_E(
-            point.E,
-            point.E_prime,
-            point.xi,
-            point.T);
+        auto const reference =
+            original_solver.sigma_E(point.E, point.E_prime, point.xi, point.T);
+        auto const candidate =
+            new_solver.sigma_E(point.E, point.E_prime, point.xi, point.T);
         if (candidate.estimated_abs_error == 1.0 && candidate.value == 0.0) {
             ++failures;
         } else if (reference.value != 0.0) {
@@ -77,11 +71,8 @@ int main()
                 std::abs(reference.value));
         }
 
-        auto const approximation = approximate.sigma_E(
-            point.E,
-            point.E_prime,
-            point.xi,
-            point.T);
+        auto const approximation =
+            approximate.sigma_E(point.E, point.E_prime, point.xi, point.T);
         if (approximation.estimated_abs_error == 1.0) {
             ++approximate_failures;
         } else if (approximation.estimated_rel_error >= 3e-4) {
@@ -103,13 +94,10 @@ int main()
             double sum = 0.0;
             for (int repeat = 0; repeat < REPEATS; ++repeat) {
                 for (Point const& point : accepted_approximate_points) {
-                    sum += approximate
-                               .sigma_E(
-                                   point.E,
-                                   point.E_prime,
-                                   point.xi,
-                                   point.T)
-                               .value;
+                    sum +=
+                        approximate
+                            .sigma_E(point.E, point.E_prime, point.xi, point.T)
+                            .value;
                 }
             }
             return sum;
@@ -120,13 +108,10 @@ int main()
             double sum = 0.0;
             for (int repeat = 0; repeat < REPEATS; ++repeat) {
                 for (Point const& point : points) {
-                    sum += new_solver
-                               .sigma_E(
-                                   point.E,
-                                   point.E_prime,
-                                   point.xi,
-                                   point.T)
-                               .value;
+                    sum +=
+                        new_solver
+                            .sigma_E(point.E, point.E_prime, point.xi, point.T)
+                            .value;
                 }
             }
             return sum;
@@ -137,24 +122,20 @@ int main()
             double sum = 0.0;
             for (int repeat = 0; repeat < REPEATS; ++repeat) {
                 for (Point const& point : points) {
-                    sum += original_solver
-                               .sigma_E(
-                                   point.E,
-                                   point.E_prime,
-                                   point.xi,
-                                   point.T)
-                               .value;
+                    sum +=
+                        original_solver
+                            .sigma_E(point.E, point.E_prime, point.xi, point.T)
+                            .value;
                 }
             }
             return sum;
         },
         evaluations);
 
-    std::cout << std::setprecision(12)
-              << "points " << points.size() << '\n'
+    std::cout << std::setprecision(12) << "points " << points.size() << '\n'
               << "failures " << failures << '\n'
-              << "approximate_accepted "
-              << accepted_approximate_points.size() << '\n'
+              << "approximate_accepted " << accepted_approximate_points.size()
+              << '\n'
               << "approximate_failures " << approximate_failures << '\n'
               << "approximate_rejections " << approximate_rejections << '\n'
               << "approximate_relative_max "
@@ -162,17 +143,18 @@ int main()
               << "relative_median " << percentile(relative_errors, 0.5) << '\n'
               << "relative_p95 " << percentile(relative_errors, 0.95) << '\n'
               << "relative_p99 " << percentile(relative_errors, 0.99) << '\n'
-              << "relative_max "
-              << *std::ranges::max_element(relative_errors) << '\n'
+              << "relative_max " << *std::ranges::max_element(relative_errors)
+              << '\n'
               << "approximate_ns " << approximate_timing.minimum << ' '
               << approximate_timing.median << ' ' << approximate_timing.maximum
               << '\n'
               << "new_solver_ns " << new_timing.minimum << ' '
               << new_timing.median << ' ' << new_timing.maximum << '\n'
               << "original_solver_ns " << original_timing.minimum << ' '
-              << original_timing.median << ' ' << original_timing.maximum << '\n'
-              << "solver_speedup "
-              << original_timing.median / new_timing.median << '\n'
+              << original_timing.median << ' ' << original_timing.maximum
+              << '\n'
+              << "solver_speedup " << original_timing.median / new_timing.median
+              << '\n'
               << "checksums " << approximate_timing.checksum << ' '
               << new_timing.checksum << ' ' << original_timing.checksum << '\n';
 }
