@@ -128,17 +128,17 @@ class TestInOutIdentity:
     def test_sigma(self, T_kev):
         T = T_kev * kev_kelvin
         mg = _planck_kernel()
-        new = np.asarray(mg.compute_sigma_matrix(KERNEL, T=T, multiplier=_number_transfer()))
-        sigma_in = np.asarray(mg.compute_sigma_matrix(KERNEL, T=T, multiplier=km.EpOverEMultiplier()))
-        sigma_out = np.asarray(mg.compute_sigma_matrix(KERNEL, T=T, multiplier=cm.ConstantMultiplier()))
+        new = np.asarray(mg.compute_sigma_and_dsigma_dT(KERNEL, T=T, multiplier=_number_transfer())[0])
+        sigma_in = np.asarray(mg.compute_sigma_and_dsigma_dT(KERNEL, T=T, multiplier=km.EpOverEMultiplier())[0])
+        sigma_out = np.asarray(mg.compute_sigma_and_dsigma_dT(KERNEL, T=T, multiplier=cm.ConstantMultiplier())[0])
         self._check(new, sigma_in, sigma_out)
 
     def test_dsigma_dT(self, T_kev):
         T = T_kev * kev_kelvin
         mg = _planck_kernel()
-        new = np.asarray(mg.compute_dsigma_dT_matrix(KERNEL, T=T, multiplier=_number_transfer()))
-        dsigma_in = np.asarray(mg.compute_dsigma_dT_matrix(KERNEL, T=T, multiplier=km.EpOverEMultiplier()))
-        dsigma_out = np.asarray(mg.compute_dsigma_dT_matrix(KERNEL, T=T, multiplier=cm.ConstantMultiplier()))
+        new = np.asarray(mg.compute_sigma_and_dsigma_dT(KERNEL, T=T, multiplier=_number_transfer())[1])
+        dsigma_in = np.asarray(mg.compute_sigma_and_dsigma_dT(KERNEL, T=T, multiplier=km.EpOverEMultiplier())[1])
+        dsigma_out = np.asarray(mg.compute_sigma_and_dsigma_dT(KERNEL, T=T, multiplier=cm.ConstantMultiplier())[1])
         self._check(new, dsigma_in, dsigma_out)
 
 
@@ -150,9 +150,9 @@ class TestInOutIdentity:
 @pytest.mark.parametrize("T_kev", [1.0e-3, 5.0, 1.0e3])
 def test_off_diagonal_nonnegative(T_kev):
     mg = _planck_kernel()
-    sigma = np.asarray(mg.compute_sigma_matrix(KERNEL, T=T_kev * kev_kelvin, multiplier=_number_transfer()))
+    sigma = np.asarray(mg.compute_sigma_and_dsigma_dT(KERNEL, T=T_kev * kev_kelvin, multiplier=_number_transfer())[0])
     assert np.all(sigma[_off_diagonal(len(CENTERS_ERG))] >= 0.0)
-    events = np.asarray(mg.compute_sigma_matrix(KERNEL, T=T_kev * kev_kelvin, multiplier=_number_weight()))
+    events = np.asarray(mg.compute_sigma_and_dsigma_dT(KERNEL, T=T_kev * kev_kelvin, multiplier=_number_weight())[0])
     assert np.all(events >= 0.0)
 
 
@@ -178,7 +178,7 @@ class TestWienDetailedBalance:
             weight_function=self.WEIGHT,
             config=cm.MGIntegrationConfig(cutoff_ratio=None),
         )
-        sigma = np.asarray(mg.compute_sigma_matrix(KERNEL, T=self.T, multiplier=multiplier))
+        sigma = np.asarray(mg.compute_sigma_and_dsigma_dT(KERNEL, T=self.T, multiplier=multiplier)[0])
         D = np.array(
             [
                 self.WEIGHT.compute_denominator(lo, hi, self.T)

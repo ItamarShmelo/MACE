@@ -276,11 +276,11 @@ class TestHybridDispatch:
             assert result.value == getattr(expected, op)(*args).value
             assert result.value == pytest.approx(getattr(DD_SERIES, op)(*args).value, rel=1e-7, abs=0)
 
-    def test_power_series_error_selects_rational_derivative(self):
+    def test_power_series_error_selects_rational(self):
         args = (75 * cm.kev, 42 * cm.kev, -0.5, 25 * cm.kev_kelvin)
         assert POWER_SERIES.sigma_E(*args).estimated_rel_error < 3e-10
         assert POWER_SERIES.dsigma_E_dT(*args).estimated_rel_error >= 3e-10
-        assert HYBRID.sigma_E(*args).value == POWER_SERIES.sigma_E(*args).value
+        assert HYBRID.sigma_E(*args).value == RATIONAL.sigma_E(*args).value
         assert HYBRID.dsigma_E_dT(*args).value == RATIONAL.dsigma_E_dT(*args).value
 
     @pytest.mark.parametrize("op", OPS)
@@ -322,23 +322,22 @@ class TestHybridDispatch:
 
 
 class TestMultigroup:
-    @pytest.mark.parametrize("op", ["compute_sigma_matrix", "compute_dsigma_dT_matrix"])
     @pytest.mark.parametrize("weight", [cm.UniformWeightFunction(), cm.CappedPlanckWeightFunction(cap_x=25)])
-    def test_against_dd_verified_solver(self, op, weight):
+    def test_against_dd_verified_solver(self, weight):
         bounds = np.array([0.1, 1, 10, 100]) * cm.kev
         config = cm.MGIntegrationConfig(
             cutoff_ratio=None, xi_order=4, xi_tail_order=4, ep_edge_order=4, ep_interior_order=4, e_panel_order=4
         )
-        compute = getattr(cm.ComptonMultigroupKernel(bounds, weight, config), op)
+        compute = cm.ComptonMultigroupKernel(bounds, weight, config).compute_sigma_and_dsigma_dT
         args = {"num_angle_bins": 2, "T": 100 * cm.kev_kelvin}
         # Cellwise cancellation in the full derivative can expose roundoff
         # in the baseline double power series. Force its DD verification path.
-        reference = compute(cm.ComptonKernelSolver(power_series_self_tol=0.0), **args)
-        baseline = compute(STANDARD, **args)
-        actual = compute(HYBRID, **args)
-        assert np.isfinite(actual).all()
-        if op == "compute_sigma_matrix":
-            assert (actual >= 0).all()
-        assert np.abs(actual - baseline).sum() <= 1e-7 * np.abs(reference).sum()
-        assert np.abs(actual - reference).sum() <= 1e-7 * np.abs(reference).sum()
-        np.testing.assert_allclose(actual, reference, rtol=1e-7, atol=1e-15 * np.abs(reference).max())
+        references = compute(cm.ComptonKernelSolver(power_series_self_tol=0.0), **args)
+        baselines = compute(STANDARD, **args)
+        actuals = compute(HYBRID, **args)
+        assert (actuals[0] >= 0).all()
+        for actual, baseline, reference in zip(actuals, baselines, references, strict=True):
+            assert np.isfinite(actual).all()
+            assert np.abs(actual - baseline).sum() <= 1e-7 * np.abs(reference).sum()
+            assert np.abs(actual - reference).sum() <= 1e-7 * np.abs(reference).sum()
+            np.testing.assert_allclose(actual, reference, rtol=1e-7, atol=1e-15 * np.abs(reference).max())

@@ -16,6 +16,7 @@
 
 #include <complex>
 #include <cstddef>
+#include <utility>
 
 namespace py = pybind11;
 using namespace pybind11::literals;
@@ -399,6 +400,21 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
             "xi"_a,
             "T"_a)
         .def(
+            "sigma_E_and_dsigma_E_dT",
+            [](ComptonKernelSolver const& self,
+               double E,
+               double E_prime,
+               double xi,
+               double T) {
+                KernelResults const results =
+                    self.sigma_E_and_dsigma_E_dT(E, E_prime, xi, T);
+                return std::pair{results.sigma, results.dsigma_dT};
+            },
+            "E"_a,
+            "E_prime"_a,
+            "xi"_a,
+            "T"_a)
+        .def(
             "sigma_E_vec",
             [](ComptonKernelSolver const& self,
                double E,
@@ -596,10 +612,7 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
            double const epsilon,
            double const tau) {
             return pole_terms_to_tuple(
-                ComptonKernelRational::pole_closed_form<true>(
-                    zeta,
-                    epsilon,
-                    tau));
+                ComptonKernelRational::pole_closed_form(zeta, epsilon, tau));
         },
         "zeta"_a,
         "epsilon"_a,
@@ -612,10 +625,7 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
            double const epsilon,
            double const tau) {
             return pole_terms_to_tuple(
-                ComptonKernelRational::pole_taylor_series<true>(
-                    zeta,
-                    epsilon,
-                    tau));
+                ComptonKernelRational::pole_taylor_series(zeta, epsilon, tau));
         },
         "zeta"_a,
         "epsilon"_a,
@@ -628,7 +638,7 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
            double const epsilon,
            double const tau) {
             return pole_terms_to_tuple(
-                ComptonKernelRational::pole_terms<true>(zeta, epsilon, tau));
+                ComptonKernelRational::pole_terms(zeta, epsilon, tau));
         },
         "zeta"_a,
         "epsilon"_a,

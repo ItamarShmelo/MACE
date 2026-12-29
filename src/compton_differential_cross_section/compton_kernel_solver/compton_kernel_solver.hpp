@@ -8,18 +8,21 @@
  * phase-space point via mutually exclusive regime dispatch:
  *
  *   Asymptotic regime (tau_alpha_max < threshold):
- *     A1. Asymptotic series (double) -- accepted if self-error <
- * asymp_self_tol. The roundoff-aware error estimator naturally reports large
- * errors at ultra-low gamma, triggering escalation to DD. A2. Asymptotic series
- * (DD) -- accepted if self-error < dd_asymp_self_tol.
+ *     A1. Asymptotic series (double) -- accepted if both self-errors are below
+ *         asymp_self_tol.  The roundoff-aware error estimator reports large
+ *         errors at ultra-low gamma, triggering escalation to DD.
+ *     A2. Asymptotic series (DD) -- each value is accepted if its self-error
+ *         is below dd_asymp_self_tol.
  *
  *   Power series regime (tau_alpha_max >= threshold):
- *     P1. Power series (double) -- accepted if self-error <
- * power_series_self_tol and (for sigma_E) non-negative. P2. Power series (DD,
- * n_max=500) -- accepted if self-error < dd_power_series_self_tol and (for
- * sigma_E) non-negative.
+ *     P1. Power series (double) -- accepted if both self-errors are below
+ *         power_series_self_tol.
+ *     P2. Power series (DD, n_max=500) -- each value is accepted if its
+ *         self-error is below dd_power_series_self_tol.
  *
- *   Throws if no backend passes its tolerance.
+ * Every method returns Σ_E and ∂Σ_E/∂T together.  If one of them is not
+ * accurate enough in double, both are recomputed in DD.  A value that DD does
+ * not deliver either is FAILED_RESULT.  A negative Σ_E is set to zero.
  *
  * Known limitation near the threshold: the threshold is the cost crossover of
  * the two series, not an accuracy boundary. For tau_alpha_max between about
@@ -48,23 +51,29 @@ namespace constants {
 constexpr double ASYMP_TAU_ALPHA_THRESHOLD = 0.035;
 } // namespace constants
 
+/// Whether both relative error estimates are below tolerance.
+[[nodiscard]] inline bool
+is_accurate(KernelResults const& results, double const tolerance)
+{
+    return results.sigma.estimated_rel_error < tolerance &&
+           results.dsigma_dT.estimated_rel_error < tolerance;
+}
+
 class ComptonKernelSolver {
   public:
-    enum class KernelOp { sigma, dsigma_dT };
-
     /**
      * @param asymp_tau_alpha_threshold  Dispatch to asymptotic series when
      *        tau * max(alpha+, alpha-) falls below this value.
-     * @param power_series_self_tol  Accept double power-series result when
-     *        its self-reported relative error is below this tolerance.
-     * @param asymp_self_tol  Accept a double asymptotic result only when
-     *        its self-reported relative error is below this tolerance.
-     *        When exceeded, the solver escalates to DD within the regime.
-     * @param dd_power_series_self_tol  Accept DD power-series result when
-     *        its self-reported relative error is below this (looser)
+     * @param power_series_self_tol  Accept the double power series when the
+     *        self-reported relative errors of Σ_E and ∂Σ_E/∂T are both below
+     *        this tolerance.
+     * @param asymp_self_tol  The same for the double asymptotic series.  When
+     *        exceeded, the solver escalates to DD within the regime.
+     * @param dd_power_series_self_tol  Accept a value of the DD power series
+     *        when its self-reported relative error is below this (looser)
      *        tolerance.
-     * @param dd_asymp_self_tol  Accept DD asymptotic result when its
-     *        self-reported relative error is below this (looser) tolerance.
+     * @param dd_asymp_self_tol  The same for the DD asymptotic series.
+     * @param verbose  Print a warning when a value is FAILED_RESULT.
      */
     ComptonKernelSolver(
         double asymp_tau_alpha_threshold = constants::ASYMP_TAU_ALPHA_THRESHOLD,
@@ -76,22 +85,27 @@ class ComptonKernelSolver {
 
     virtual ~ComptonKernelSolver() = default;
 
+    /**
+     * @brief Σ_E and ∂Σ_E/∂T at one point, in one evaluation.
+     *
+     * Never throws: for invalid arguments both values are FAILED_RESULT.
+     */
+    [[nodiscard]] virtual KernelResults
+    sigma_E_and_dsigma_E_dT(double E, double E_prime, double xi, double T)
+        const;
+
+    /// Σ_E alone.  Costs as much as sigma_E_and_dsigma_E_dT.
     [[nodiscard]] virtual ComptonResult
     sigma_E(double E, double E_prime, double xi, double T) const;
 
+    /// ∂Σ_E/∂T alone.  Costs as much as sigma_E_and_dsigma_E_dT.
     [[nodiscard]] virtual ComptonResult
     dsigma_E_dT(double E, double E_prime, double xi, double T) const;
 
   protected:
-    /// Chooses and evaluates the method; throws if all methods fail.
-    template <KernelOp Op>
-    [[nodiscard]] ComptonResult
-    dispatch(KernelParams<double> const& params) const;
-
-    /// Sets a negative sigma_E to zero, with a warning if verbose.
-    [[nodiscard]] ComptonResult clamp_negative(
-        ComptonResult result,
-        KernelParams<double> const& params) const;
+    /// Chooses the method and evaluates it.
+    [[nodiscard]] virtual KernelResults
+    evaluate(KernelParams<double> const& params) const;
 
   private:
     double asymp_tau_alpha_threshold_;

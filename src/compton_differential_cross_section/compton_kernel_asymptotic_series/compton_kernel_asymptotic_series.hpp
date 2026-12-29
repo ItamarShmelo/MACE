@@ -30,8 +30,9 @@ class ComptonKernelAsymptoticSeries {
      *                        arithmetic; when false, use double (~15 digits).
      * @param eps_rel  Relative convergence tolerance.
      * @param n_min    Minimum number of terms before convergence is tested.
-     * @param n_max    Maximum number of terms; if reached without convergence
-     *                 a std::runtime_error is thrown.
+     * @param n_max    Maximum number of terms; if reached without convergence,
+     *                 sigma_E and dsigma_E_dT throw std::runtime_error and
+     *                 evaluate returns FAILED_RESULT.
      */
     ComptonKernelAsymptoticSeries(
         bool high_precision = false,
@@ -66,13 +67,15 @@ class ComptonKernelAsymptoticSeries {
     ComptonResult
     dsigma_E_dT(double E, double E_prime, double xi, double T) const;
 
-    /// sigma_E in double, from parameters computed by the caller.
-    [[nodiscard]] ComptonResult
-    sigma_E_from_params(KernelParams<double> const& params) const;
-
-    /// dsigma_E_dT in double, from parameters computed by the caller.
-    [[nodiscard]] ComptonResult
-    dsigma_E_dT_from_params(KernelParams<double> const& params) const;
+    /**
+     * @brief Σ_E and ∂Σ_E/∂T, from parameters computed by the caller.
+     *
+     * Costs about as much as the derivative alone, because the derivative
+     * needs the terms of Σ_E.  A value that does not converge is
+     * FAILED_RESULT.
+     */
+    [[nodiscard]] KernelResults
+    evaluate(KernelParams<double> const& params) const;
 
     /**
      * @brief Run both double and DD asymptotic series, return the relative
@@ -120,32 +123,20 @@ class ComptonKernelAsymptoticSeries {
      * term gives accuracy ~ exp(−1/(τα)).  Best suited for
      * τ · max(α₊, α₋) < 0.05.
      *
-     * Template parameter T selects double (~15 digits) or
-     * double-double (~31 digits) arithmetic.
-     */
-    template <typename T>
-    ComptonResult asymptotic_series(KernelParams<T> const& params) const;
-
-    /**
-     * @brief Low-temperature asymptotic derivative using Legendre polynomials.
-     *
-     * Since α±, ζ±, η±, G, a are all τ-independent, the derivative of
-     * each term is the term itself times a weight:
+     * Derivative: since α±, ζ±, η±, G, a are all τ-independent, each term is
+     * the term itself times a weight:
      *
      *   weight(n) = (λ₊ − κ)/τ² + (n − 2)/τ
      *
-     * Base term derivative:
-     *   2γγ'/q · [(λ₊ − κ)/τ − 2]
-     *
-     * Same smallest-term truncation as the value series.
-     * Result returned as d/dτ (without dτ/dT factor).
+     * and the base term is 2γγ'/q · [(λ₊ − κ)/τ − 2].  Both series share their
+     * terms, but each is truncated at its own smallest term.
      *
      * Template parameter T selects double (~15 digits) or
      * double-double (~31 digits) arithmetic.
      */
     template <typename T>
-    ComptonResult
-    asymptotic_series_derivative(KernelParams<T> const& params) const;
+    [[nodiscard]] KernelResults
+    asymptotic_series(KernelParams<T> const& params) const;
 
     bool high_precision_;
     double eps_rel_;

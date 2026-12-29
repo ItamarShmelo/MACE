@@ -28,13 +28,13 @@ def main() -> None:
         weight_function=weight,
     )
 
-    angle_resolved = multigroup.compute_sigma_matrix(
+    angle_resolved, angle_resolved_derivative = multigroup.compute_sigma_and_dsigma_dT(
         kernel,
         num_angle_bins=4,
         T=temperature,
     )
     sigma = angle_resolved.sum(axis=2)
-    dsigma_dT = multigroup.compute_dsigma_dT_matrix(kernel, T=temperature)
+    dsigma_dT = angle_resolved_derivative.sum(axis=2)
 
     scaled_sigma = np.maximum(sigma / sigma_thomson, 1e-300)
     scaled_derivative = temperature * dsigma_dT / sigma_thomson

@@ -94,11 +94,13 @@ Measurement measure(
     double const T)
 {
     auto const start = std::chrono::steady_clock::now();
-    auto matrix = multigroup.compute_sigma_matrix(
-        kernel,
-        angle_bins,
-        T,
-        compton::ConstantMultiplier{});
+    auto matrix = multigroup
+                      .compute_sigma_and_dsigma_dT(
+                          kernel,
+                          angle_bins,
+                          T,
+                          compton::ConstantMultiplier{})
+                      .sigma;
     auto const stop = std::chrono::steady_clock::now();
     return {
         std::chrono::duration<double, std::milli>(stop - start).count(),

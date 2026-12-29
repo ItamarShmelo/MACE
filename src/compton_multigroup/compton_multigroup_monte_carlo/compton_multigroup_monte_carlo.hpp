@@ -139,8 +139,7 @@ class ComptonMonteCarloKernel {
      * Each MC sample's Klein-Nishina contribution is scaled by the
      * derivative weight (λ − κ)/τ² − 3/τ before accumulation, and the
      * result is multiplied by dτ/dT.  This is NOT the full d/dT of
-     * compute_sigma_matrix (which would need quotient-rule terms); it
-     * matches ComptonMultigroupKernel::compute_kernel_derivative_contribution.
+     * compute_sigma_matrix (which would need quotient-rule terms).
      * Use compute_dsigma_dT_matrix for the complete derivative including
      * weight-function and denominator temperature dependence.
      *

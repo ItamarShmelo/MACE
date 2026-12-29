@@ -117,14 +117,15 @@ inline GaussLegendreRule compute_gauss_legendre(int const N)
  * Maps the reference nodes from [−1, 1] to [a, b] via the affine
  * transformation x = (b−a)/2 · t + (a+b)/2, with Jacobian (b−a)/2.
  *
- * @param integrand  Callable f(x) → double.
+ * @param integrand  Callable f(x) → double, or another type with += and
+ *                   multiplication by a double.
  * @param rule       Precomputed rule on [−1, 1].
  * @param a          Lower integration limit.
  * @param b          Upper integration limit.
  * @return           Approximate value of ∫_a^b f(x) dx.
  */
 template <typename F>
-inline double legendre_integrate(
+inline auto legendre_integrate(
     F const& integrand,
     GaussLegendreRule const& rule,
     double const a,
@@ -133,7 +134,7 @@ inline double legendre_integrate(
     double const half_width = 0.5 * (b - a);
     double const midpoint = 0.5 * (a + b);
 
-    double sum = 0.0;
+    decltype(integrand(a)) sum{};
     int const n = static_cast<int>(rule.nodes.size());
     for (int i = 0; i < n; ++i) {
         double const x = half_width * rule.nodes[i] + midpoint;
@@ -159,7 +160,7 @@ inline double legendre_integrate(
  * @return            Approximate value of integral_a^b f(x) dx.
  */
 template <typename F>
-inline double log_legendre_integrate(
+inline auto log_legendre_integrate(
     F const& integrand,
     GaussLegendreRule const& rule,
     double const a,
@@ -193,7 +194,7 @@ inline double log_legendre_integrate(
  * @return            Approximate value of integral_a^b f(x) dx.
  */
 template <typename F>
-inline double rlog_legendre_integrate(
+inline auto rlog_legendre_integrate(
     F const& integrand,
     GaussLegendreRule const& rule,
     double const a,

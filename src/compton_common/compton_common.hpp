@@ -706,16 +706,30 @@ struct ComptonResult {
     int terms_used = 0;
 };
 
-/// What the solvers return when no method succeeds.
+/// A value that could not be computed.
 constexpr ComptonResult FAILED_RESULT{
     .value = 0.0,
     .estimated_abs_error = 1.0,
     .estimated_rel_error = 1.0,
     .terms_used = 0};
 
+/// Σ_E and ∂Σ_E/∂T at one point.
+struct KernelResults {
+    ComptonResult sigma = FAILED_RESULT;
+    ComptonResult dsigma_dT = FAILED_RESULT;
+};
+
+[[nodiscard]] inline bool has_failed(ComptonResult const& result)
+{
+    return result.estimated_abs_error == FAILED_RESULT.estimated_abs_error;
+}
+
 /// Converts a derivative with respect to τ into one with respect to T.
 inline ComptonResult per_kelvin(ComptonResult const& per_tau)
 {
+    if (has_failed(per_tau)) {
+        return per_tau;
+    }
     constexpr double dtau_dT = units::k_boltz / units::me_c2;
     return ComptonResult{
         .value = per_tau.value * dtau_dT,

@@ -89,7 +89,7 @@ multigroup = MACE.ComptonMultigroupKernel(
     weight_function=weight,
 )
 
-sigma = multigroup.compute_sigma_matrix(
+sigma, dsigma_dT = multigroup.compute_sigma_and_dsigma_dT(
     kernel,
     num_angle_bins=4,
     T=10.0 * MACE.kev_kelvin,
@@ -98,24 +98,32 @@ sigma = multigroup.compute_sigma_matrix(
 print(sigma.shape)  # (3 incident groups, 3 scattered groups, 4 angle bins)
 ```
 
+`dsigma_dT` is the full temperature derivative of `sigma`, including the
+weight function. Both matrices come from one sweep over the quadrature points.
+Going outward from the diagonal, groups after the first one whose `sigma`,
+summed over angles, is below `cutoff_ratio` times the diagonal are skipped and
+stay zero in both matrices. The default is 1e-8. Pass
+`config=MACE.MGIntegrationConfig(cutoff_ratio=None)` to compute every group.
+
 ### Hybrid kernel solver
 
 `ComptonKernelHybridSolver` selects among the asymptotic series, the
 double-precision power series and Kershaw's order-15 rational approximation
-from Section 5. It makes this choice separately for the kernel and its
-analytic temperature derivative.
+from Section 5. Every evaluation returns the kernel and its analytic
+temperature derivative together.
 
 ```python
 kernel = MACE.ComptonKernelHybridSolver()
 T = 100.0 * MACE.kev_kelvin
-sigma = multigroup.compute_sigma_matrix(kernel, num_angle_bins=4, T=T)
-derivative = multigroup.compute_dsigma_dT_matrix(kernel, num_angle_bins=4, T=T)
+sigma, dsigma_dT = multigroup.compute_sigma_and_dsigma_dT(kernel, num_angle_bins=4, T=T)
 ```
 
-At cold points the solver keeps the standard asymptotic series, and uses
-Kershaw's Eq. (38) at the few points where that series reports a relative
-error of 1e-7 or more. At hotter points it uses the double-precision power
-series when the sum is short and passes the error check. Eq. (38) handles long
+At cold points the solver uses the standard asymptotic series. At the few
+points where that series reports a relative error of 1e-7 or more for either
+value, it also evaluates Kershaw's Eq. (38) and keeps, for each value, the
+result with the smaller reported error. At hotter points it uses the
+double-precision power series when the sum is short and both values pass the
+error check. Eq. (38) handles long
 sums and cancellation.
 If either photon energy reaches the electron rest energy (about 511 keV),
 the hot branch uses the double power series alone. There is no
@@ -124,7 +132,8 @@ in the examples.
 
 For pointwise comparisons, `ComptonKernelRational` evaluates Eq. (38)
 directly within that energy domain. Both classes support `sigma_E`,
-`dsigma_E_dT` and their `_vec` variants. See the
+`dsigma_E_dT` and their `_vec` variants. The solvers also have
+`sigma_E_and_dsigma_E_dT`, which costs the same as either value alone. See the
 [accuracy and timing report](benchmarks/COMPTON_KERNEL_RATIONAL_REPORT.md)
 for the switching criteria and measured speedups.
 

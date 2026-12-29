@@ -1,14 +1,8 @@
 #include "compton_differential_cross_section/compton_kernel_hybrid_solver/compton_kernel_hybrid_solver.hpp"
 #include "compton_common/compton_common.hpp"
 #include "compton_differential_cross_section/compton_kernel_solver/compton_kernel_solver.hpp"
-#include "utilities/units.hpp"
 
 #include <algorithm>
-#include <cmath>
-#include <exception>
-#include <print>
-#include <stdexcept>
-#include <string_view>
 
 namespace compton {
 
@@ -21,8 +15,8 @@ constexpr double HYBRID_POWER_SERIES_EPS_REL = 1e-10;
 constexpr double HYBRID_MIN_GAMMA_GAMMA_PRIME_A = 0.005;
 /// Largest Poisson mean y₋ for which the double power series counts as short.
 constexpr double HYBRID_MAX_POISSON_MEAN = 2.0;
-/// Replace an asymptotic value whose self-reported relative error is not
-/// below this by the rational kernel, if that reports an error below it.
+/// Also try the rational kernel when the asymptotic series reports a relative
+/// error that is not below this.
 constexpr double HYBRID_ASYMPTOTIC_SELF_TOL = 1e-7;
 } // namespace constants
 
@@ -34,30 +28,10 @@ ComptonKernelHybridSolver::ComptonKernelHybridSolver(bool const verbose)
           0.5,
           0.5,
           verbose),
-      verbose_(verbose),
       power_(false, constants::HYBRID_POWER_SERIES_EPS_REL)
 {}
 
 namespace {
-
-template <ComptonKernelSolver::KernelOp Op, typename Kernel>
-ComptonResult
-evaluate_kernel(Kernel const& kernel, KernelParams<double> const& params)
-{
-    if constexpr (Op == ComptonKernelSolver::KernelOp::sigma) {
-        return kernel.sigma_E_from_params(params);
-    } else {
-        return kernel.dsigma_E_dT_from_params(params);
-    }
-}
-
-template <ComptonKernelSolver::KernelOp Op>
-bool is_valid(ComptonResult const& result)
-{
-    return std::isfinite(result.value) &&
-           (Op == ComptonKernelSolver::KernelOp::dsigma_dT ||
-            result.value >= 0.0);
-}
 
 /// Whether the double power series is short and well conditioned (case 3).
 bool prefer_power_series(KernelParams<double> const& params)
@@ -77,133 +51,52 @@ bool prefer_power_series(KernelParams<double> const& params)
            p.rho_minus + 2.0 * params.tau * constants::HYBRID_MAX_POISSON_MEAN;
 }
 
-void print_failure(
-    std::string_view const method,
-    std::exception const& error,
-    double const E,
-    double const E_prime,
-    double const xi,
-    double const T)
+ComptonResult more_accurate(ComptonResult const& a, ComptonResult const& b)
 {
-    std::println(
-        stderr,
-        "WARNING hybrid solver {} failed: {} "
-        "(gamma={:.6e}, gamma'={:.6e}, T={:.6e} keV, xi={:.6e})",
-        method,
-        error.what(),
-        E / units::me_c2,
-        E_prime / units::me_c2,
-        T / units::kev_kelvin,
-        xi);
+    return b.estimated_rel_error < a.estimated_rel_error ? b : a;
 }
 
 } // namespace
 
-template <ComptonKernelSolver::KernelOp Op>
-ComptonResult
-ComptonKernelHybridSolver::asymptotic(KernelParams<double> const& params) const
+KernelResults
+ComptonKernelHybridSolver::evaluate(KernelParams<double> const& params) const
 {
     using namespace constants;
 
-    auto const series = ComptonKernelSolver::dispatch<Op>(params);
-
-    // Even in double-double the series can miss the tolerance: it diverges
-    // too early near the threshold, and cancels at very small γγ'a/τ².
-    if (series.estimated_rel_error >= HYBRID_ASYMPTOTIC_SELF_TOL &&
-        std::max(params.gamma, params.gamma_p) < 1.0) {
-        try {
-            auto const pole_sum = evaluate_kernel<Op>(rational_, params);
-            if (is_valid<Op>(pole_sum) &&
-                pole_sum.estimated_rel_error < HYBRID_ASYMPTOTIC_SELF_TOL) {
-                return pole_sum;
-            }
-        } catch (std::runtime_error const&) { // NOLINT(bugprone-empty-catch)
-            // Keep the series value and its error estimate.
-        }
-    }
-
-    if constexpr (Op == KernelOp::sigma) {
-        return clamp_negative(series, params);
-    } else {
-        return series;
-    }
-}
-
-template <ComptonKernelSolver::KernelOp Op>
-ComptonResult
-ComptonKernelHybridSolver::dispatch(KernelParams<double> const& params) const
-{
-    using namespace constants;
+    bool const rational_is_valid = std::max(params.gamma, params.gamma_p) < 1.0;
 
     // Case 1: asymptotic series.
     if (params.tau *
             std::max(params.kershaw.alpha_plus, params.kershaw.alpha_minus) <
         ASYMP_TAU_ALPHA_THRESHOLD) {
-        return asymptotic<Op>(params);
+        KernelResults const series = ComptonKernelSolver::evaluate(params);
+        if (is_accurate(series, HYBRID_ASYMPTOTIC_SELF_TOL) ||
+            !rational_is_valid) {
+            return series;
+        }
+        // Even in double-double the series can miss the tolerance: it diverges
+        // too early near the threshold, and cancels at very small γγ'a/τ².
+        KernelResults const rational = rational_.evaluate(params);
+        return {
+            .sigma = more_accurate(series.sigma, rational.sigma),
+            .dsigma_dT = more_accurate(series.dsigma_dT, rational.dsigma_dT)};
     }
 
     // Case 2: outside the rational kernel's domain.
-    if (!(std::max(params.gamma, params.gamma_p) < 1.0)) {
-        auto const result = evaluate_kernel<Op>(power_, params);
-        if (!is_valid<Op>(result)) {
-            throw std::runtime_error("invalid power-series result");
-        }
-        return result;
+    if (!rational_is_valid) {
+        return power_.evaluate(params);
     }
 
     // Case 3: short, well-conditioned double power series.
     if (prefer_power_series(params)) {
-        try {
-            auto const result = evaluate_kernel<Op>(power_, params);
-            if (is_valid<Op>(result) &&
-                result.estimated_rel_error < HYBRID_POWER_SERIES_SELF_TOL) {
-                return result;
-            }
-        } catch (std::runtime_error const&) { // NOLINT(bugprone-empty-catch)
-            // The pole sum does not depend on power-series convergence.
+        KernelResults const series = power_.evaluate(params);
+        if (is_accurate(series, HYBRID_POWER_SERIES_SELF_TOL)) {
+            return series;
         }
     }
 
     // Case 4: rational kernel.
-    auto const result = evaluate_kernel<Op>(rational_, params);
-    if (!is_valid<Op>(result)) {
-        throw std::runtime_error("invalid rational result");
-    }
-    return result;
-}
-
-ComptonResult ComptonKernelHybridSolver::sigma_E(
-    double const E,
-    double const E_prime,
-    double const xi,
-    double const T) const
-{
-    try {
-        return dispatch<KernelOp::sigma>(
-            make_kernel_params<double>(E, E_prime, xi, T));
-    } catch (std::exception const& error) {
-        if (verbose_) {
-            print_failure("sigma_E", error, E, E_prime, xi, T);
-        }
-        return FAILED_RESULT;
-    }
-}
-
-ComptonResult ComptonKernelHybridSolver::dsigma_E_dT(
-    double const E,
-    double const E_prime,
-    double const xi,
-    double const T) const
-{
-    try {
-        return dispatch<KernelOp::dsigma_dT>(
-            make_kernel_params<double>(E, E_prime, xi, T));
-    } catch (std::exception const& error) {
-        if (verbose_) {
-            print_failure("dsigma_E_dT", error, E, E_prime, xi, T);
-        }
-        return FAILED_RESULT;
-    }
+    return rational_.evaluate(params);
 }
 
 } // namespace compton

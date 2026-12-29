@@ -85,7 +85,6 @@ ComptonKernelRational::pole_residues()
     return pole_table()[1];
 }
 
-template <bool Derivative>
 ComptonKernelRational::PoleTerms ComptonKernelRational::pole_closed_form(
     std::complex<double> const zeta,
     double const epsilon,
@@ -122,27 +121,24 @@ ComptonKernelRational::PoleTerms ComptonKernelRational::pole_closed_form(
         std::max(std::norm(result.S_pole), 0.25 * epsilon * epsilon * h_norm) >=
             RATIONAL_CANCELLATION_LIMIT2 * std::norm(result.U_pole);
 
-    if constexpr (Derivative) {
-        // For x = y/τ, τ dEhat_m(x)/dτ = 1 − (x + m − 1) Ehat_m(x).  Hold all
-        // kinematic quantities fixed.
-        std::complex<double> const dh_minus =
-            (1.0 - (y_minus / tau + 1.0) * ehat_minus) * inv_y_minus;
-        std::complex<double> const dh_plus =
-            (1.0 - (y_plus / tau + 1.0) * ehat_plus) * inv_y_plus;
-        result.dS_pole_dlntau =
-            result.S_pole - (0.5 * tau) * (dh_minus - dh_plus);
-        result.dT_pole_dlntau = (0.5 * zeta) * (dh_minus - dh_plus);
-        result.dU_pole_dlntau =
-            (0.5 * epsilon) * (dh_minus + dh_plus) - result.dS_pole_dlntau;
-    }
+    // For x = y/τ, τ dEhat_m(x)/dτ = 1 − (x + m − 1) Ehat_m(x).  Hold all
+    // kinematic quantities fixed.
+    std::complex<double> const dh_minus =
+        (1.0 - (y_minus / tau + 1.0) * ehat_minus) * inv_y_minus;
+    std::complex<double> const dh_plus =
+        (1.0 - (y_plus / tau + 1.0) * ehat_plus) * inv_y_plus;
+    result.dS_pole_dlntau = result.S_pole - (0.5 * tau) * (dh_minus - dh_plus);
+    result.dT_pole_dlntau = (0.5 * zeta) * (dh_minus - dh_plus);
+    result.dU_pole_dlntau =
+        (0.5 * epsilon) * (dh_minus + dh_plus) - result.dS_pole_dlntau;
     return result;
 }
 
 // Inlined into the loop over the poles: as a separate function, GCC reads the
 // Ehat table 16 bytes at a time right after writing it in 8-byte halves, which
 // stalls.
-template <bool Derivative>
-[[gnu::always_inline]] inline ComptonKernelRational::PoleTerms
+// used: the Python bindings of the numerical tests call these functions too.
+[[gnu::used, gnu::always_inline]] inline ComptonKernelRational::PoleTerms
 ComptonKernelRational::pole_taylor_series(
     std::complex<double> const zeta,
     double const epsilon,
@@ -198,23 +194,20 @@ ComptonKernelRational::pole_taylor_series(
         result.S_pole += s;
         result.T_pole += static_cast<double>(k) * power * ehat_by_order[k + 1];
         result.U_pole += (2.0 * m) * s;
-        if constexpr (Derivative) {
-            std::complex<double> const ds =
-                power * (1.0 - (x + (k - 1.0)) * ehat_by_order[k]);
-            result.dS_pole_dlntau += ds;
-            result.dT_pole_dlntau +=
-                static_cast<double>(k) * power *
-                (1.0 - (x + static_cast<double>(k)) * ehat_by_order[k + 1]);
-            result.dU_pole_dlntau += (2.0 * m) * ds;
-        }
+        std::complex<double> const ds =
+            power * (1.0 - (x + (k - 1.0)) * ehat_by_order[k]);
+        result.dS_pole_dlntau += ds;
+        result.dT_pole_dlntau +=
+            static_cast<double>(k) * power *
+            (1.0 - (x + static_cast<double>(k)) * ehat_by_order[k + 1]);
+        result.dU_pole_dlntau += (2.0 * m) * ds;
         power *= ratio2;
     }
     result.terms_used = num_terms;
     return result;
 }
 
-template <bool Derivative>
-[[gnu::always_inline]] inline ComptonKernelRational::PoleTerms
+[[gnu::used, gnu::always_inline]] inline ComptonKernelRational::PoleTerms
 ComptonKernelRational::pole_terms(
     std::complex<double> const zeta,
     double const epsilon,
@@ -224,31 +217,17 @@ ComptonKernelRational::pole_terms(
     // or more.  Check the actual cancellations elsewhere.
     if (epsilon * epsilon <=
         std::norm(zeta) / constants::RATIONAL_DIRECT_TAYLOR_INV_RATIO2) {
-        return pole_taylor_series<Derivative>(zeta, epsilon, tau);
+        return pole_taylor_series(zeta, epsilon, tau);
     }
-    PoleTerms const closed = pole_closed_form<Derivative>(zeta, epsilon, tau);
+    PoleTerms const closed = pole_closed_form(zeta, epsilon, tau);
     if (closed.cancellation) {
-        return pole_taylor_series<Derivative>(zeta, epsilon, tau);
+        return pole_taylor_series(zeta, epsilon, tau);
     }
     return closed;
 }
 
-// Also used by the numerical tests through the Python bindings.
-template ComptonKernelRational::PoleTerms
-ComptonKernelRational::pole_closed_form<true>(
-    std::complex<double>,
-    double,
-    double);
-template ComptonKernelRational::PoleTerms
-ComptonKernelRational::pole_taylor_series<true>(
-    std::complex<double>,
-    double,
-    double);
-template ComptonKernelRational::PoleTerms
-ComptonKernelRational::pole_terms<true>(std::complex<double>, double, double);
-
-template <bool Derivative>
-ComptonResult
+KernelResults
+// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
 ComptonKernelRational::evaluate(KernelParams<double> const& params) const
 {
     using namespace constants;
@@ -263,7 +242,7 @@ ComptonKernelRational::evaluate(KernelParams<double> const& params) const
     }
     double const sigma0 = sigma0_E(params.E, tau, p.lambda_plus);
     if (sigma0 == 0.0) {
-        return ComptonResult{};
+        return {.sigma = ComptonResult{}, .dsigma_dT = ComptonResult{}};
     }
 
     double const gamma_gamma_p = gamma * gamma_p;
@@ -276,7 +255,7 @@ ComptonKernelRational::evaluate(KernelParams<double> const& params) const
     // integrals.  Only the pole sum is doubled for conjugate symmetry.
     double const leading = 2.0 * tau * gamma_gamma_p / p.q;
     double sum = leading;
-    double dsum_dlntau = leading; // NOLINT(misc-const-correctness)
+    double dsum_dlntau = leading;
     double magnitude = leading;
     int terms_used = 0;
     auto const& z = poles();
@@ -285,7 +264,7 @@ ComptonKernelRational::evaluate(KernelParams<double> const& params) const
         std::complex<double> const w = omega * z[k];
         std::complex<double> const zeta = p.Delta - w;
         std::complex<double> const coeff_T = -w * reciprocal(zeta) / p.a;
-        PoleTerms const terms = pole_terms<Derivative>(zeta, epsilon, tau);
+        PoleTerms const terms = pole_terms(zeta, epsilon, tau);
         auto const contribution = [&](std::complex<double> const S_pole,
                                       std::complex<double> const T_pole,
                                       std::complex<double> const U_pole) {
@@ -298,39 +277,39 @@ ComptonKernelRational::evaluate(KernelParams<double> const& params) const
         sum += term;
         magnitude += std::abs(term);
         terms_used += 1 + terms.terms_used;
-        if constexpr (Derivative) {
-            dsum_dlntau += contribution(
-                terms.dS_pole_dlntau,
-                terms.dT_pole_dlntau,
-                terms.dU_pole_dlntau);
-        }
+        dsum_dlntau += contribution(
+            terms.dS_pole_dlntau,
+            terms.dT_pole_dlntau,
+            terms.dU_pole_dlntau);
     }
+
+    auto const make_result = [&](double const prefactor,
+                                 double const normalized,
+                                 double const abs_error) {
+        return ComptonResult{
+            .value = prefactor * normalized,
+            .estimated_abs_error = prefactor * abs_error,
+            .estimated_rel_error =
+                abs_error /
+                (std::abs(normalized) + constants::REL_ERROR_TINY_SCALE),
+            .terms_used = terms_used};
+    };
 
     // Heuristic error scale for the order-15 fit, Taylor tail and binary64
     // pole sum, amplified by cancellation in the final result.
-    // NOLINTBEGIN(misc-const-correctness): changed for the derivative
-    double normalized = sum;
-    double abs_error = RATIONAL_FIT_REL_ERROR * std::abs(sum) +
-                       RATIONAL_ARITHMETIC_REL_ERROR * magnitude;
-    double prefactor = sigma0;
-    // NOLINTEND(misc-const-correctness)
-    if constexpr (Derivative) {
-        double const dlnsigma0_dlntau =
-            (p.lambda_plus - kappa_ratio(tau)) / tau - 3.0;
-        abs_error =
-            std::abs(dlnsigma0_dlntau) * abs_error +
+    double const abs_error = RATIONAL_FIT_REL_ERROR * std::abs(sum) +
+                             RATIONAL_ARITHMETIC_REL_ERROR * magnitude;
+    double const dlnsigma0_dlntau =
+        (p.lambda_plus - kappa_ratio(tau)) / tau - 3.0;
+    ComptonResult const dsigma_dT = make_result(
+        sigma0 / params.T,
+        dsum_dlntau + dlnsigma0_dlntau * sum,
+        std::abs(dlnsigma0_dlntau) * abs_error +
             RATIONAL_FIT_REL_ERROR * std::abs(dsum_dlntau) +
-            RATIONAL_ARITHMETIC_REL_ERROR * magnitude * (1.0 + p.Delta / tau);
-        normalized = dsum_dlntau + dlnsigma0_dlntau * sum;
-        prefactor = sigma0 / params.T;
-    }
-    double const rel_error =
-        abs_error / (std::abs(normalized) + constants::REL_ERROR_TINY_SCALE);
-    return ComptonResult{
-        .value = prefactor * normalized,
-        .estimated_abs_error = prefactor * abs_error,
-        .estimated_rel_error = rel_error,
-        .terms_used = terms_used};
+            RATIONAL_ARITHMETIC_REL_ERROR * magnitude * (1.0 + p.Delta / tau));
+    return {
+        .sigma = make_result(sigma0, sum, abs_error),
+        .dsigma_dT = dsigma_dT};
 }
 
 ComptonResult ComptonKernelRational::sigma_E(
@@ -339,7 +318,7 @@ ComptonResult ComptonKernelRational::sigma_E(
     double const xi,
     double const T) const
 {
-    return evaluate<false>(make_kernel_params<double>(E, E_prime, xi, T));
+    return evaluate(make_kernel_params<double>(E, E_prime, xi, T)).sigma;
 }
 
 ComptonResult ComptonKernelRational::dsigma_E_dT(
@@ -348,19 +327,7 @@ ComptonResult ComptonKernelRational::dsigma_E_dT(
     double const xi,
     double const T) const
 {
-    return evaluate<true>(make_kernel_params<double>(E, E_prime, xi, T));
-}
-
-ComptonResult ComptonKernelRational::sigma_E_from_params(
-    KernelParams<double> const& params) const
-{
-    return evaluate<false>(params);
-}
-
-ComptonResult ComptonKernelRational::dsigma_E_dT_from_params(
-    KernelParams<double> const& params) const
-{
-    return evaluate<true>(params);
+    return evaluate(make_kernel_params<double>(E, E_prime, xi, T)).dsigma_dT;
 }
 
 } // namespace compton

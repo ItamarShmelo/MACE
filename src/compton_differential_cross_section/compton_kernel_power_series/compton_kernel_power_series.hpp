@@ -27,11 +27,12 @@ class ComptonPowerSeries {
     /**
      * @param high_precision  When true, use double-double (~31 digits)
      *                        arithmetic; when false, use double (~15 digits).
-     * @param eps_rel  Relative convergence tolerance for both term-decay
-     *                 and difference-stability checks.
+     * @param eps_rel  The sum ends when several terms in a row change both
+     *                 Σ_E and ∂Σ_E/∂T by less than this relative amount.
      * @param n_min    Minimum number of terms before convergence is tested.
-     * @param n_max    Maximum number of terms; if reached without convergence
-     *                 a std::runtime_error is thrown.
+     * @param n_max    Maximum number of terms; if reached without convergence,
+     *                 sigma_E and dsigma_E_dT throw std::runtime_error and
+     *                 evaluate returns FAILED_RESULT.
      */
     ComptonPowerSeries(
         bool high_precision = false,
@@ -66,13 +67,15 @@ class ComptonPowerSeries {
     ComptonResult
     dsigma_E_dT(double E, double E_prime, double xi, double T) const;
 
-    /// sigma_E in double, from parameters computed by the caller.
-    [[nodiscard]] ComptonResult
-    sigma_E_from_params(KernelParams<double> const& params) const;
-
-    /// dsigma_E_dT in double, from parameters computed by the caller.
-    [[nodiscard]] ComptonResult
-    dsigma_E_dT_from_params(KernelParams<double> const& params) const;
+    /**
+     * @brief Σ_E and ∂Σ_E/∂T, from parameters computed by the caller.
+     *
+     * Costs about as much as the derivative alone, because the derivative
+     * needs the terms of Σ_E.  If the sum does not converge, both values are
+     * FAILED_RESULT.
+     */
+    [[nodiscard]] KernelResults
+    evaluate(KernelParams<double> const& params) const;
 
     /**
      * @brief Run both double and DD power series, return the relative error.
@@ -117,31 +120,22 @@ class ComptonPowerSeries {
      * coefficients) Ê_m(x) = eˣ · E_m(x)                              (scaled
      * exponential integral)
      *
+     * Derivative: the n-th contribution to ∂P₊/∂τ is
+     *   w_n · { [s/(τ²a²) − (ρ₊/τ² + n/τ) c_n⁺] Ê_{n+1}(x₊)
+     *         + (x₊/τ) c_n⁺ Ê_n(x₊) }
+     *
+     * where Ê_n is tracked alongside Ê_{n+1} via Ê₀(x) = 1/x, and
+     *   ∂Σ_E/∂τ = σ₀ · { 2γγ'/q + (∂P₊/∂τ − ∂P₋/∂τ)
+     *                  + [(λ₊−κ)/τ² − 3/τ] · (Ψ + P₊ − P₋) }
+     *
+     * The sum ends when both values have converged.
+     *
      * Template parameter T selects double (~15 digits) or
      * double-double (~31 digits) arithmetic.
      */
     template <typename T>
-    ComptonResult power_series(KernelParams<T> const& params) const;
-
-    /**
-     * @brief Power series temperature derivative of the normalized kernel.
-     *
-     * Computes both the series value (P₊ − P₋) and its τ-derivative
-     * (∂P₊/∂τ − ∂P₋/∂τ) simultaneously.
-     *
-     * Per-term derivative (n-th contribution to ∂P₊/∂τ):
-     *   w_n · { [s/(τ²a²) − (ρ₊/τ² + n/τ) L_n⁺] Ê_{n+1}(x₊)
-     *         + (x₊/τ) L_n⁺ Ê_n(x₊) }
-     *
-     * where L_n± = A± + 2n/a, and Ê_n is tracked alongside Ê_{n+1}
-     * via Ê₀(x) = 1/x as the base case.
-     *
-     * Full result (returned as d/dτ, without dτ/dT factor):
-     *   σ₀ · { 2γγ'/q + (∂P₊/∂τ − ∂P₋/∂τ)
-     *        + [(λ₊−κ)/τ² − 3/τ] · (Ψ + P₊ − P₋) }
-     */
-    template <typename T>
-    ComptonResult power_series_derivative(KernelParams<T> const& params) const;
+    [[nodiscard]] KernelResults
+    power_series(KernelParams<T> const& params) const;
 
     bool high_precision_;
     double eps_rel_;

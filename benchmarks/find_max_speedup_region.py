@@ -61,13 +61,13 @@ def time_pair(E_lo, E_hi, Ep_lo, Ep_hi, angle_bins, T, config, trials=3):
 
     for _ in range(trials):
         start = time.perf_counter()
-        ref_matrix = mg.compute_sigma_matrix(ref_solver, angle_bins, T)
+        ref_matrix = mg.compute_sigma_and_dsigma_dT(ref_solver, angle_bins, T)[0]
         elapsed = time.perf_counter() - start
         best_ref = min(best_ref, elapsed)
 
     for _ in range(trials):
         start = time.perf_counter()
-        approx_matrix = mg.compute_sigma_matrix(approx_solver, angle_bins, T)
+        approx_matrix = mg.compute_sigma_and_dsigma_dT(approx_solver, angle_bins, T)[0]
         elapsed = time.perf_counter() - start
         best_approx = min(best_approx, elapsed)
 
@@ -98,11 +98,11 @@ def main():
         best_full_approx = float("inf")
         for _ in range(3):
             start = time.perf_counter()
-            full_mg.compute_sigma_matrix(ref_solver, angle_bins, T)
+            full_mg.compute_sigma_and_dsigma_dT(ref_solver, angle_bins, T)[0]
             best_full_ref = min(best_full_ref, time.perf_counter() - start)
         for _ in range(3):
             start = time.perf_counter()
-            full_mg.compute_sigma_matrix(approx_solver, angle_bins, T)
+            full_mg.compute_sigma_and_dsigma_dT(approx_solver, angle_bins, T)[0]
             best_full_approx = min(best_full_approx, time.perf_counter() - start)
 
         full_speedup = (best_full_ref / best_full_approx) if best_full_approx > 0 else 0

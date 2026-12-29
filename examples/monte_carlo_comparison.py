@@ -37,7 +37,7 @@ def main() -> None:
         ),
     )
 
-    sigma_deterministic = deterministic.compute_sigma_matrix(
+    sigma_deterministic, _ = deterministic.compute_sigma_and_dsigma_dT(
         cds.ComptonKernelSolver(),
         T=temperature,
     )

@@ -50,23 +50,15 @@ class ComptonMultigroupKernel:
         Integrate sigma_E over E' range and xi bins for fixed E
         """
     @typing.overload
-    def compute_kernel_derivative_contribution(self, kernel: compton_matrix._compton_differential_cross_section.ComptonKernelSolver, num_angle_bins: typing.SupportsInt | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex, multiplier: KernelMultiplier = ...) -> numpy.typing.NDArray[numpy.float64]:
-        ...
+    def compute_sigma_and_dsigma_dT(self, kernel: compton_matrix._compton_differential_cross_section.ComptonKernelSolver, num_angle_bins: typing.SupportsInt | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex, multiplier: KernelMultiplier = ...) -> tuple[numpy.typing.NDArray[numpy.float64], numpy.typing.NDArray[numpy.float64]]:
+        """
+        Return (sigma, dsigma_dT)
+        """
     @typing.overload
-    def compute_kernel_derivative_contribution(self, kernel: compton_matrix._compton_differential_cross_section.ComptonKernelSolver, T: typing.SupportsFloat | typing.SupportsIndex, multiplier: KernelMultiplier = ...) -> numpy.typing.NDArray[numpy.float64]:
-        ...
-    @typing.overload
-    def compute_dsigma_dT_matrix(self, kernel: compton_matrix._compton_differential_cross_section.ComptonKernelSolver, num_angle_bins: typing.SupportsInt | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex, multiplier: KernelMultiplier = ...) -> numpy.typing.NDArray[numpy.float64]:
-        ...
-    @typing.overload
-    def compute_dsigma_dT_matrix(self, kernel: compton_matrix._compton_differential_cross_section.ComptonKernelSolver, T: typing.SupportsFloat | typing.SupportsIndex, multiplier: KernelMultiplier = ...) -> numpy.typing.NDArray[numpy.float64]:
-        ...
-    @typing.overload
-    def compute_sigma_matrix(self, kernel: compton_matrix._compton_differential_cross_section.ComptonKernelSolver, num_angle_bins: typing.SupportsInt | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex, multiplier: KernelMultiplier = ...) -> numpy.typing.NDArray[numpy.float64]:
-        ...
-    @typing.overload
-    def compute_sigma_matrix(self, kernel: compton_matrix._compton_differential_cross_section.ComptonKernelSolver, T: typing.SupportsFloat | typing.SupportsIndex, multiplier: KernelMultiplier = ...) -> numpy.typing.NDArray[numpy.float64]:
-        ...
+    def compute_sigma_and_dsigma_dT(self, kernel: compton_matrix._compton_differential_cross_section.ComptonKernelSolver, T: typing.SupportsFloat | typing.SupportsIndex, multiplier: KernelMultiplier = ...) -> tuple[numpy.typing.NDArray[numpy.float64], numpy.typing.NDArray[numpy.float64]]:
+        """
+        Return (sigma, dsigma_dT), integrated over all angles
+        """
     def compute_xi_integral_dsigma_dT(self, kernel: compton_matrix._compton_differential_cross_section.ComptonKernelSolver, E: typing.SupportsFloat | typing.SupportsIndex, Ep: typing.SupportsFloat | typing.SupportsIndex, num_xi_bins: typing.SupportsInt | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex, multiplier: KernelMultiplier = ...) -> numpy.typing.NDArray[numpy.float64]:
         """
         Integrate dsigma_E/dT over xi bins for fixed (E, E')

@@ -3,8 +3,8 @@
 #include "utilities/units.hpp"
 
 #include <algorithm>
+#include <exception>
 #include <print>
-#include <stdexcept>
 
 namespace compton {
 
@@ -29,95 +29,72 @@ ComptonKernelSolver::ComptonKernelSolver(
 
 namespace {
 
-template <ComptonKernelSolver::KernelOp Op, typename Solver>
-ComptonResult eval_kernel(Solver const& s, KernelParams<double> const& params)
-{
-    if constexpr (Op == ComptonKernelSolver::KernelOp::sigma) {
-        return s.sigma_E_from_params(params);
-    } else {
-        return s.dsigma_E_dT_from_params(params);
-    }
-}
-
-/// The double-double solvers compute their own double-double kinematics.
-template <ComptonKernelSolver::KernelOp Op, typename Solver>
 ComptonResult
-eval_kernel_dd(Solver const& s, KernelParams<double> const& params)
+fail_unless_below(double const tolerance, ComptonResult const& result)
 {
-    if constexpr (Op == ComptonKernelSolver::KernelOp::sigma) {
-        return s.sigma_E(params.E, params.E_prime, params.xi, params.T);
-    } else {
-        return s.dsigma_E_dT(params.E, params.E_prime, params.xi, params.T);
-    }
+    return result.estimated_rel_error < tolerance ? result : FAILED_RESULT;
 }
 
 } // namespace
 
-template <ComptonKernelSolver::KernelOp Op>
-ComptonResult
-ComptonKernelSolver::dispatch(KernelParams<double> const& params) const
+KernelResults
+ComptonKernelSolver::evaluate(KernelParams<double> const& params) const
 {
     double const tau_alpha_max = std::max(
         params.tau * params.kershaw.alpha_plus,
         params.tau * params.kershaw.alpha_minus);
+    bool const asymptotic = tau_alpha_max < asymp_tau_alpha_threshold_;
 
-    if (tau_alpha_max < asymp_tau_alpha_threshold_) {
-        // --- Asymptotic regime ---
-
-        // A1: double asymptotic (roundoff estimator flags cancellation)
-        try {
-            auto const r = eval_kernel<Op>(asymp_series_, params);
-            if (r.estimated_rel_error < asymp_self_tol_) {
-                return r;
-            }
-        } catch (...) { // NOLINT(bugprone-empty-catch) -- fallthrough to next
-                        // backend
-        }
-
-        // A2: DD asymptotic
-        try {
-            auto const r = eval_kernel_dd<Op>(asymp_series_dd_, params);
-            if (r.estimated_rel_error < dd_asymp_self_tol_) {
-                return r;
-            }
-        } catch (...) { // NOLINT(bugprone-empty-catch) -- fallthrough to next
-                        // backend
-        }
-    } else {
-        // --- Power series regime ---
-
-        // P1: double power series
-        try {
-            auto const r = eval_kernel<Op>(power_series_, params);
-            if (r.estimated_rel_error < power_series_self_tol_ &&
-                (Op == KernelOp::dsigma_dT || r.value >= 0.0)) {
-                return r;
-            }
-        } catch (...) { // NOLINT(bugprone-empty-catch) -- fallthrough to next
-                        // backend
-        }
-
-        // P2: DD power series
-        try {
-            auto const r = eval_kernel_dd<Op>(power_series_dd_, params);
-            if (r.estimated_rel_error < dd_power_series_self_tol_ &&
-                (Op == KernelOp::dsigma_dT || r.value >= 0.0)) {
-                return r;
-            }
-        } catch (...) { // NOLINT(bugprone-empty-catch) -- fallthrough to next
-                        // backend
-        }
+    // A1, P1: in double.
+    KernelResults const results = asymptotic ? asymp_series_.evaluate(params)
+                                             : power_series_.evaluate(params);
+    if (is_accurate(
+            results,
+            asymptotic ? asymp_self_tol_ : power_series_self_tol_)) {
+        return results;
     }
 
-    throw std::runtime_error("all kernel backends failed");
+    // A2, P2: in double-double.
+    KernelResults const results_dd = asymptotic
+                                         ? asymp_series_dd_.evaluate(params)
+                                         : power_series_dd_.evaluate(params);
+    double const tolerance_dd =
+        asymptotic ? dd_asymp_self_tol_ : dd_power_series_self_tol_;
+    return {
+        .sigma = fail_unless_below(tolerance_dd, results_dd.sigma),
+        .dsigma_dT = fail_unless_below(tolerance_dd, results_dd.dsigma_dT)};
 }
 
-template ComptonResult
-ComptonKernelSolver::dispatch<ComptonKernelSolver::KernelOp::sigma>(
-    KernelParams<double> const&) const;
-template ComptonResult
-ComptonKernelSolver::dispatch<ComptonKernelSolver::KernelOp::dsigma_dT>(
-    KernelParams<double> const&) const;
+KernelResults ComptonKernelSolver::sigma_E_and_dsigma_E_dT(
+    double const E,
+    double const E_prime,
+    double const xi,
+    double const T) const
+{
+    KernelResults results;
+    try {
+        results = evaluate(make_kernel_params<double>(E, E_prime, xi, T));
+    } catch (std::exception const&) { // NOLINT(bugprone-empty-catch)
+        // Invalid parameters: both values stay FAILED_RESULT.
+    }
+    // Rounding can make a tiny Σ_E negative.
+    results.sigma.value = std::max(results.sigma.value, 0.0);
+
+    if (verbose_ &&
+        (has_failed(results.sigma) || has_failed(results.dsigma_dT))) {
+        std::println(
+            stderr,
+            "WARNING no method succeeded, returning 0 for{}{}"
+            "  (gamma={:.6e}, gamma'={:.6e}, T={:.6e} keV, xi={:.6e})",
+            has_failed(results.sigma) ? " sigma_E" : "",
+            has_failed(results.dsigma_dT) ? " dsigma_E_dT" : "",
+            E / units::me_c2,
+            E_prime / units::me_c2,
+            T / units::kev_kelvin,
+            xi);
+    }
+    return results;
+}
 
 ComptonResult ComptonKernelSolver::sigma_E(
     double const E,
@@ -125,53 +102,7 @@ ComptonResult ComptonKernelSolver::sigma_E(
     double const xi,
     double const T) const
 {
-    try {
-        auto const params = make_kernel_params<double>(E, E_prime, xi, T);
-        return clamp_negative(dispatch<KernelOp::sigma>(params), params);
-    } catch (...) {
-        if (verbose_) {
-            double const gamma = E / units::me_c2;
-            double const gamma_p = E_prime / units::me_c2;
-            double const T_kev = T / units::kev_kelvin;
-            double const tau = T * units::k_boltz / units::me_c2;
-            std::println(
-                stderr,
-                "WARNING sigma_E: all backends failed, returning 0"
-                "  (gamma={:.6e}, gamma'={:.6e}, T={:.6e} keV, tau={:.6e}, "
-                "xi={:.6e})",
-                gamma,
-                gamma_p,
-                T_kev,
-                tau,
-                xi);
-        }
-        return FAILED_RESULT;
-    }
-}
-
-ComptonResult ComptonKernelSolver::clamp_negative(
-    ComptonResult result,
-    KernelParams<double> const& params) const
-{
-    if (result.value < 0.0) {
-        if (verbose_) {
-            std::println(
-                stderr,
-                "WARNING sigma_E: {:.6e} clamped to 0"
-                "  (gamma={:.6e}, gamma'={:.6e}, T={:.6e} keV, tau={:.6e}, "
-                "xi={:.6e}, "
-                "err={:.3e})",
-                result.value,
-                params.gamma,
-                params.gamma_p,
-                params.T / units::kev_kelvin,
-                params.tau,
-                params.xi,
-                result.estimated_rel_error);
-        }
-        result.value = 0.0;
-    }
-    return result;
+    return sigma_E_and_dsigma_E_dT(E, E_prime, xi, T).sigma;
 }
 
 ComptonResult ComptonKernelSolver::dsigma_E_dT(
@@ -180,28 +111,7 @@ ComptonResult ComptonKernelSolver::dsigma_E_dT(
     double const xi,
     double const T) const
 {
-    try {
-        return dispatch<KernelOp::dsigma_dT>(
-            make_kernel_params<double>(E, E_prime, xi, T));
-    } catch (...) {
-        if (verbose_) {
-            double const gamma = E / units::me_c2;
-            double const gamma_p = E_prime / units::me_c2;
-            double const T_kev = T / units::kev_kelvin;
-            double const tau = T * units::k_boltz / units::me_c2;
-            std::println(
-                stderr,
-                "WARNING dsigma_E_dT: all backends failed, returning 0"
-                "  (gamma={:.6e}, gamma'={:.6e}, T={:.6e} keV, tau={:.6e}, "
-                "xi={:.6e})",
-                gamma,
-                gamma_p,
-                T_kev,
-                tau,
-                xi);
-        }
-        return FAILED_RESULT;
-    }
+    return sigma_E_and_dsigma_E_dT(E, E_prime, xi, T).dsigma_dT;
 }
 
 } // namespace compton

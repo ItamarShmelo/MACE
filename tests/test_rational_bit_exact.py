@@ -227,8 +227,7 @@ def _matrices():
         kernel = cm.ComptonMultigroupKernel(bounds, weight, config)
         for kT_kev in [1.0, 25.0, 100.0]:
             T = kT_kev * cm.kev_kelvin
-            matrices.append(kernel.compute_sigma_matrix(HYBRID, num_angle_bins=2, T=T))
-            matrices.append(kernel.compute_dsigma_dT_matrix(HYBRID, num_angle_bins=2, T=T))
+            matrices.extend(kernel.compute_sigma_and_dsigma_dT(HYBRID, num_angle_bins=2, T=T))
     return np.stack(matrices)
 
 

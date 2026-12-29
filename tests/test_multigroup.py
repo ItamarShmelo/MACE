@@ -145,8 +145,8 @@ class TestAdaptiveConvergence:
             config=_config(8),
         )
 
-        S_loose = mg_loose.compute_sigma_matrix(KERNEL, T=T)
-        S_tight = mg_tight.compute_sigma_matrix(KERNEL, T=T)
+        S_loose = mg_loose.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
+        S_tight = mg_tight.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
 
         mask = np.abs(S_tight) > 1e-35
         if not np.any(mask):
@@ -231,8 +231,8 @@ class TestPeakAwareConsistency:
             energy_group_boundaries=bounds, weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0), config=_config(8)
         )
 
-        S_default = mg_default.compute_sigma_matrix(KERNEL, T=T)
-        S_cfg = mg_cfg.compute_sigma_matrix(KERNEL, T=T)
+        S_default = mg_default.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
+        S_cfg = mg_cfg.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
 
         mask = np.abs(S_default) > 1e-35
         if np.any(mask):
@@ -248,8 +248,8 @@ class TestPeakAwareConsistency:
             energy_group_boundaries=bounds, weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0), config=_config(8)
         )
 
-        S_integrated = mg.compute_sigma_matrix(KERNEL, T=T)
-        S_binned = mg.compute_sigma_matrix(KERNEL, num_angle_bins=1, T=T)
+        S_integrated = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
+        S_binned = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=1, T=T)[0]
         S_summed = S_binned.sum(axis=2)
 
         mask = np.abs(S_integrated) > 1e-35
@@ -275,7 +275,7 @@ class TestHardPhysicsRegression:
             energy_group_boundaries=bounds, weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0), config=_config(8)
         )
 
-        S = mg.compute_sigma_matrix(KERNEL, T=T)
+        S = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
         row_sums = S.sum(axis=1)
         assert np.all(row_sums >= 0), "negative row sums"
         assert np.any(row_sums > 0), "all row sums zero at cold T"
@@ -289,7 +289,7 @@ class TestHardPhysicsRegression:
             energy_group_boundaries=bounds, weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0), config=_config(8)
         )
 
-        S = mg.compute_sigma_matrix(KERNEL, num_angle_bins=4, T=T)
+        S = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=4, T=T)[0]
         assert S.shape == (2, 2, 4)
         row_sums = S.sum(axis=(1, 2))
         assert np.all(row_sums >= 0), "negative row sums"
@@ -328,8 +328,8 @@ class TestGroupCutoff:
         mg_default = self._make_mg(bounds)
         mg_explicit = self._make_mg(bounds, cutoff=1e-8)
 
-        S_default = mg_default.compute_sigma_matrix(KERNEL, T=T)
-        S_explicit = mg_explicit.compute_sigma_matrix(KERNEL, T=T)
+        S_default = mg_default.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
+        S_explicit = mg_explicit.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
 
         np.testing.assert_array_equal(S_default, S_explicit)
 
@@ -340,8 +340,8 @@ class TestGroupCutoff:
         mg_full = self._make_mg(BOUNDARIES_ERG, cutoff=1e-30)
         mg_cut = self._make_mg(BOUNDARIES_ERG, cutoff=1e-8)
 
-        S_full = mg_full.compute_sigma_matrix(KERNEL, T=T)
-        S_cut = mg_cut.compute_sigma_matrix(KERNEL, T=T)
+        S_full = mg_full.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
+        S_cut = mg_cut.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
 
         rs_full = S_full.sum(axis=1)
         rs_cut = S_cut.sum(axis=1)
@@ -360,8 +360,8 @@ class TestGroupCutoff:
         mg_full = self._make_mg(BOUNDARIES_ERG, cutoff=1e-30)
         mg_cut = self._make_mg(BOUNDARIES_ERG, cutoff=1e-8)
 
-        S_full = mg_full.compute_sigma_matrix(KERNEL, T=T)
-        S_cut = mg_cut.compute_sigma_matrix(KERNEL, T=T)
+        S_full = mg_full.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
+        S_cut = mg_cut.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
 
         nz_full = np.count_nonzero(S_full)
         nz_cut = np.count_nonzero(S_cut)
@@ -375,8 +375,8 @@ class TestGroupCutoff:
         mg_full = self._make_mg(bounds, cutoff=1e-30)
         mg_cut = self._make_mg(bounds, cutoff=1e-8)
 
-        S_full = mg_full.compute_sigma_matrix(KERNEL, num_angle_bins=4, T=T)
-        S_cut = mg_cut.compute_sigma_matrix(KERNEL, num_angle_bins=4, T=T)
+        S_full = mg_full.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=4, T=T)[0]
+        S_cut = mg_cut.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=4, T=T)[0]
 
         rs_full = S_full.sum(axis=(1, 2))
         rs_cut = S_cut.sum(axis=(1, 2))
@@ -387,6 +387,27 @@ class TestGroupCutoff:
 
         rel_err = np.abs(rs_full[mask] - rs_cut[mask]) / np.abs(rs_full[mask])
         assert np.max(rel_err) < 1e-7, f"multiangle cutoff row-sum max rel error = {np.max(rel_err):.2e}"
+
+    @pytest.mark.parametrize("T_kev", [1.0, 10.0, 100.0])
+    def test_cutoff_is_shared_by_both_matrices(self, T_kev):
+        """Both matrices skip the same groups, and the kept elements do not change."""
+        T = T_kev * kev_kelvin
+        bounds = np.geomspace(0.1, 1000.0, 17) * kev
+
+        full = self._make_mg(bounds, cutoff=None).compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=T)
+        cut = self._make_mg(bounds, cutoff=1e-8).compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=T)
+
+        # sigma[g, g'] of the outermost evaluated group is below the cutoff.
+        kept = full[0].sum(axis=2) >= 1e-8 * np.diagonal(full[0].sum(axis=2))[:, np.newaxis]
+        evaluated = kept.copy()
+        evaluated[:, 1:] |= kept[:, :-1]
+        evaluated[:, :-1] |= kept[:, 1:]
+        assert not evaluated.all()
+
+        for matrix_cut, matrix_full in zip(cut, full, strict=True):
+            np.testing.assert_array_equal(matrix_cut, np.where(evaluated[:, :, np.newaxis], matrix_full, 0.0))
+            lost = np.abs(matrix_full - matrix_cut).sum(axis=(1, 2))
+            assert np.all(lost < 1e-7 * np.abs(matrix_full).sum(axis=(1, 2)))
 
 
 # ---------------------------------------------------------------------------
@@ -466,7 +487,7 @@ class TestPanelOrderConvergence:
             mg = cm.ComptonMultigroupKernel(
                 energy_group_boundaries=bounds, weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0), config=cfg
             )
-            S = mg.compute_sigma_matrix(KERNEL, T=T)
+            S = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
             matrices.append(S)
 
         diffs = []
@@ -502,7 +523,7 @@ class TestPositivity:
             config=_config(24),
         )
 
-        S = mg.compute_sigma_matrix(KERNEL, num_angle_bins=4, T=T)
+        S = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=4, T=T)[0]
         assert np.all(S >= 0), f"negative entries found at T={T_kev} keV: min={S.min():.2e}"
 
 
@@ -528,8 +549,8 @@ class TestConservationSums:
             energy_group_boundaries=bounds, weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0), config=cfg_hi
         )
 
-        S_lo = mg_lo.compute_sigma_matrix(KERNEL, num_angle_bins=4, T=T)
-        S_hi = mg_hi.compute_sigma_matrix(KERNEL, num_angle_bins=4, T=T)
+        S_lo = mg_lo.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=4, T=T)[0]
+        S_hi = mg_hi.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=4, T=T)[0]
 
         rs_lo = S_lo.sum(axis=(1, 2))
         rs_hi = S_hi.sum(axis=(1, 2))
@@ -584,7 +605,7 @@ class TestNewConfigFields:
 
 
 class TestFullDerivative:
-    """Validate compute_dsigma_dT_matrix against central FD."""
+    """Validate dsigma_dT against central FD of sigma."""
 
     @pytest.mark.parametrize("T_kev", [1.0, 10.0, 100.0])
     @pytest.mark.parametrize(
@@ -606,12 +627,12 @@ class TestFullDerivative:
             config=cfg,
         )
 
-        deriv = mg.compute_dsigma_dT_matrix(KERNEL, T=T)
+        deriv = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T)[1]
 
         # A smaller step leaves mostly rounding noise where sigma barely depends on T.
         h = T * 3e-3
-        sigma_plus = mg.compute_sigma_matrix(KERNEL, T=T + h)
-        sigma_minus = mg.compute_sigma_matrix(KERNEL, T=T - h)
+        sigma_plus = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T + h)[0]
+        sigma_minus = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T - h)[0]
         fd = (sigma_plus - sigma_minus) / (2 * h)
 
         # Row-sum comparison: more robust than element-wise for small entries
@@ -641,44 +662,28 @@ class TestFullDerivative:
                 elem_err = np.abs(deriv[sig_mask] - fd[sig_mask]) / elem_denom
                 assert np.all(elem_err < 5e-3), f"T={T_kev} keV: max element rel error = {elem_err.max():.2e}"
 
-    def test_uniform_matches_kernel_only(self):
-        """For Uniform weight, full derivative == kernel-only derivative."""
-        T = 10.0 * kev_kelvin
+    @pytest.mark.parametrize("T_kev", [1.0, 10.0, 100.0])
+    def test_fd_uniform(self, T_kev):
+        """With a uniform weight only the kernel depends on T.
+
+        The rows are not compared: at 100 keV their sums nearly cancel.
+        """
+        T = T_kev * kev_kelvin
         bounds = [0.1 * kev, 1.0 * kev, 10.0 * kev, 50.0 * kev]
-        wf = cm.UniformWeightFunction()
-        cfg = _config(cutoff_ratio=None)
         mg = cm.ComptonMultigroupKernel(
             energy_group_boundaries=bounds,
-            weight_function=wf,
-            config=cfg,
-        )
-
-        full = mg.compute_dsigma_dT_matrix(KERNEL, T=T)
-        kernel_only = mg.compute_kernel_derivative_contribution(KERNEL, T=T)
-
-        np.testing.assert_allclose(full, kernel_only, rtol=1e-12, atol=0)
-
-    def test_cutoff_override_regression(self):
-        """Full derivative is identical regardless of configured cutoff_ratio."""
-        T = 10.0 * kev_kelvin
-        bounds = [0.1 * kev, 1.0 * kev, 10.0 * kev, 50.0 * kev]
-        wf = cm.CappedPlanckWeightFunction(cap_x=25.0)
-
-        mg_with = cm.ComptonMultigroupKernel(
-            energy_group_boundaries=bounds,
-            weight_function=wf,
-            config=_config(cutoff_ratio=1e-6),
-        )
-        mg_without = cm.ComptonMultigroupKernel(
-            energy_group_boundaries=bounds,
-            weight_function=wf,
+            weight_function=cm.UniformWeightFunction(),
             config=_config(cutoff_ratio=None),
         )
 
-        full_with = mg_with.compute_dsigma_dT_matrix(KERNEL, T=T)
-        full_without = mg_without.compute_dsigma_dT_matrix(KERNEL, T=T)
+        deriv = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T)[1]
+        h = T * 3e-3
+        sigma_plus = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T + h)[0]
+        sigma_minus = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T - h)[0]
+        fd = (sigma_plus - sigma_minus) / (2 * h)
 
-        np.testing.assert_allclose(full_with, full_without, rtol=1e-12, atol=0)
+        significant = np.abs(deriv) > 1e-3 * np.abs(deriv).max()
+        np.testing.assert_allclose(deriv[significant], fd[significant], rtol=5e-3)
 
 
 # ---------------------------------------------------------------------------
@@ -743,7 +748,7 @@ class TestShiftedWeightKernelMatrix:
             weight_function=wf,
             config=cfg,
         )
-        sigma = mg.compute_sigma_matrix(KERNEL, T=T)
+        sigma = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
         assert np.all(np.isfinite(sigma))
         assert np.all(np.diag(sigma) > 0)
 
@@ -757,7 +762,7 @@ class TestShiftedWeightKernelMatrix:
         ids=["Wien", "Planck"],
     )
     def test_dsigma_dT_vs_fd(self, T_kev, wf_factory):
-        """Compare compute_dsigma_dT_matrix against central FD."""
+        """Compare dsigma_dT against central FD of sigma."""
         T = T_kev * kev_kelvin
         wf = wf_factory(self.BOUNDS)
         cfg = _config(cutoff_ratio=None)
@@ -767,10 +772,12 @@ class TestShiftedWeightKernelMatrix:
             config=cfg,
         )
 
-        deriv = mg.compute_dsigma_dT_matrix(KERNEL, T=T)
+        deriv = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T)[1]
         # A smaller step leaves mostly rounding noise where sigma barely depends on T.
         h = T * 3e-3
-        fd = (mg.compute_sigma_matrix(KERNEL, T=T + h) - mg.compute_sigma_matrix(KERNEL, T=T - h)) / (2 * h)
+        fd = (
+            mg.compute_sigma_and_dsigma_dT(KERNEL, T=T + h)[0] - mg.compute_sigma_and_dsigma_dT(KERNEL, T=T - h)[0]
+        ) / (2 * h)
 
         row_d = deriv.sum(axis=1)
         row_fd = fd.sum(axis=1)

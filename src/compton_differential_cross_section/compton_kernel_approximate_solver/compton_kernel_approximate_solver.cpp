@@ -241,4 +241,15 @@ ComptonResult ComptonKernelApproximateSolver::dsigma_E_dT(
     }
 }
 
+KernelResults ComptonKernelApproximateSolver::sigma_E_and_dsigma_E_dT(
+    double const E,
+    double const E_prime,
+    double const xi,
+    double const T) const
+{
+    return {
+        .sigma = sigma_E(E, E_prime, xi, T),
+        .dsigma_dT = dsigma_E_dT(E, E_prime, xi, T)};
+}
+
 } // namespace compton

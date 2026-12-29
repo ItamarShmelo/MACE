@@ -54,6 +54,11 @@ class ComptonKernelApproximateSolver : public ComptonKernelSolver {
     [[nodiscard]] ComptonResult
     dsigma_E_dT(double E, double E_prime, double xi, double T) const override;
 
+    /// Calls the two functions above.
+    [[nodiscard]] KernelResults
+    sigma_E_and_dsigma_E_dT(double E, double E_prime, double xi, double T)
+        const override;
+
   private:
     bool verbose_;
     ComptonKernelApproximate approximate_;

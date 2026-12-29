@@ -196,8 +196,8 @@ class TestConservationComparison:
         mg_no = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config_no_tails)
         mg_yes = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config_tails)
 
-        m_no = mg_no.compute_sigma_matrix(KERNEL, num_angle_bins=8, T=T)
-        m_yes = mg_yes.compute_sigma_matrix(KERNEL, num_angle_bins=8, T=T)
+        m_no = mg_no.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=8, T=T)[0]
+        m_yes = mg_yes.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=8, T=T)[0]
 
         for g in range(m_no.shape[0]):
             diag_no = m_no[g, g].sum()
@@ -218,8 +218,8 @@ class TestConservationComparison:
         mg_no = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config_no)
         mg_yes = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config_yes)
 
-        m_no = mg_no.compute_sigma_matrix(KERNEL, num_angle_bins=2, T=T)
-        m_yes = mg_yes.compute_sigma_matrix(KERNEL, num_angle_bins=2, T=T)
+        m_no = mg_no.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=T)[0]
+        m_yes = mg_yes.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=T)[0]
 
         rows_no = m_no.sum(axis=(1, 2))
         rows_yes = m_yes.sum(axis=(1, 2))
@@ -237,7 +237,7 @@ class TestOverlapCollapse:
         T = 10.0 * kev_kelvin
         config = _config(16, ep_k_cut=5.0, ep_k_in=2.0)
         mg = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config)
-        m = mg.compute_sigma_matrix(KERNEL, num_angle_bins=32, T=T)
+        m = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=32, T=T)[0]
         assert np.all(np.isfinite(m))
         assert np.any(m != 0.0)
 
@@ -251,7 +251,7 @@ class TestFullyOutsideGroup:
         T = 1.0 * kev_kelvin
         config = _config(16, ep_k_cut=5.0)
         mg = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config)
-        m = mg.compute_sigma_matrix(KERNEL, num_angle_bins=2, T=T)
+        m = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=T)[0]
         assert m[0, 3, 0] == 0.0, "far above-ridge group should be exactly 0"
 
     def test_far_group_nonzero_with_tails(self):
@@ -259,7 +259,7 @@ class TestFullyOutsideGroup:
         T = 1.0 * kev_kelvin
         config = _config(16, ep_k_cut=5.0)
         mg = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config)
-        m = mg.compute_sigma_matrix(KERNEL, num_angle_bins=2, T=T)
+        m = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=T)[0]
         assert np.all(np.isfinite(m))
 
 
@@ -271,7 +271,7 @@ class TestZeroSigmaBehavior:
         T = 0.001 * kev_kelvin  # near-cold
         config = _config(16, ep_k_cut=5.0)
         mg = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config)
-        m = mg.compute_sigma_matrix(KERNEL, num_angle_bins=2, T=T)
+        m = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=T)[0]
         assert np.all(np.isfinite(m))
         assert np.any(m != 0.0)
 
@@ -284,7 +284,7 @@ class TestClippedRetainedInterval:
         T = 50.0 * kev_kelvin  # wide thermal width
         config = _config(16, ep_k_cut=6.0)
         mg = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config)
-        m = mg.compute_sigma_matrix(KERNEL, num_angle_bins=2, T=T)
+        m = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=T)[0]
         assert np.all(np.isfinite(m))
 
 
@@ -302,8 +302,8 @@ class TestDiagnosticTailEndToEnd:
         mg_off = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config_off)
         mg_on = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config_on)
 
-        m_off = mg_off.compute_sigma_matrix(KERNEL, num_angle_bins=2, T=T)
-        m_on = mg_on.compute_sigma_matrix(KERNEL, num_angle_bins=2, T=T)
+        m_off = mg_off.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=T)[0]
+        m_on = mg_on.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=T)[0]
 
         assert np.all(np.isfinite(m_off))
         assert np.all(np.isfinite(m_on))
@@ -321,7 +321,7 @@ class TestKcutConvergence:
         for k in [4.0, 5.0, 6.0]:
             config = _config(24, ep_k_cut=k)
             mg = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config)
-            matrices[k] = mg.compute_sigma_matrix(KERNEL, num_angle_bins=2, T=T)
+            matrices[k] = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=T)[0]
 
         diff_45 = np.max(np.abs(matrices[5.0] - matrices[4.0]))
         diff_56 = np.max(np.abs(matrices[6.0] - matrices[5.0]))

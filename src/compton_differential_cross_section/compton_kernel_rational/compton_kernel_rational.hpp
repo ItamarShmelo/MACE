@@ -51,9 +51,8 @@ class ComptonKernelRational {
      *
      *   τ dEhat_m(x)/dτ = 1 − (x + m − 1) Ehat_m(x).
      *
-     * dsigma_E_dT adds τ ∂ln σ₀/∂τ times the value sum to the derivative sum
-     * and multiplies by σ₀/T, since ∂/∂T = (τ/T) ∂/∂τ.  The derivative
-     * members are zero unless the derivative was requested.
+     * evaluate() adds τ ∂ln σ₀/∂τ times the value sum to the derivative sum
+     * and multiplies by σ₀/T, since ∂/∂T = (τ/T) ∂/∂τ.
      */
     struct PoleTerms {
         std::complex<double> S_pole;
@@ -93,13 +92,15 @@ class ComptonKernelRational {
     [[nodiscard]] ComptonResult
     dsigma_E_dT(double E, double E_prime, double xi, double T) const;
 
-    /// sigma_E from parameters computed by the caller.
-    [[nodiscard]] ComptonResult
-    sigma_E_from_params(KernelParams<double> const& params) const;
-
-    /// dsigma_E_dT from parameters computed by the caller.
-    [[nodiscard]] ComptonResult
-    dsigma_E_dT_from_params(KernelParams<double> const& params) const;
+    /**
+     * @brief Σ_E and ∂Σ_E/∂T by Eq. (38) with error estimates, from parameters
+     *        computed by the caller.
+     *
+     * Value sum:      Σ_E / Σ₀ (see the file comment)
+     * Derivative sum: τ ∂(Σ_E/Σ₀)/∂τ + [(λ₊ − κ)/τ − 3] Σ_E/Σ₀, times σ₀/T
+     */
+    [[nodiscard]] KernelResults
+    evaluate(KernelParams<double> const& params) const;
 
     /**
      * @brief Upper-half-plane poles z_k of the order-15 fit (Eqs. 26 and 30,
@@ -121,7 +122,6 @@ class ComptonKernelRational {
      * @param epsilon  ε = (γ + γ')/2
      * @param tau      Dimensionless temperature kT / m_e c²
      */
-    template <bool Derivative>
     [[nodiscard]] static PoleTerms
     pole_closed_form(std::complex<double> zeta, double epsilon, double tau);
 
@@ -131,7 +131,6 @@ class ComptonKernelRational {
      * Throws std::runtime_error when |ε/ζ|² > 0.01.  Arguments as in
      * pole_closed_form.
      */
-    template <bool Derivative>
     [[nodiscard]] static PoleTerms
     pole_taylor_series(std::complex<double> zeta, double epsilon, double tau);
 
@@ -139,20 +138,8 @@ class ComptonKernelRational {
      * @brief S, T, U for one pole: the Taylor series for |ε/ζ| ≤ 1/32 or when
      *        the closed form cancels, otherwise the closed form.
      */
-    template <bool Derivative>
     [[nodiscard]] static PoleTerms
     pole_terms(std::complex<double> zeta, double epsilon, double tau);
-
-  private:
-    /**
-     * @brief Eq. (38) and its error estimate at precomputed kinematics.
-     *
-     * Value sum:      Σ_E / Σ₀ (see the file comment)
-     * Derivative sum: τ ∂(Σ_E/Σ₀)/∂τ + [(λ₊ − κ)/τ − 3] Σ_E/Σ₀, times σ₀/T
-     */
-    template <bool Derivative>
-    [[nodiscard]] ComptonResult
-    evaluate(KernelParams<double> const& params) const;
 };
 
 } // namespace compton

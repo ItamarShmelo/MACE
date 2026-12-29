@@ -38,7 +38,7 @@ WORKER_DETERMINISTIC = textwrap.dedent("""\
             e_panel_order=8))
 
     T = 10.0 * kev_kelvin
-    S = mg.compute_sigma_matrix(kernel=kernel, num_angle_bins=2, T=T)
+    S = mg.compute_sigma_and_dsigma_dT(kernel=kernel, num_angle_bins=2, T=T)
     np.save(sys.argv[1], S)
 """)
 

@@ -336,7 +336,7 @@ class TestShiftedWeightMC:
             config=cm.MGIntegrationConfig(cutoff_ratio=None),
         )
         kernel = ComptonKernelSolver()
-        det_sigma = det_mg.compute_sigma_matrix(kernel, T=T)
+        det_sigma = det_mg.compute_sigma_and_dsigma_dT(kernel, T=T)[0]
 
         mc_mg = _make_mc(
             self.BOUNDS,

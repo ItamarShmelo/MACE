@@ -13,6 +13,7 @@
 #include <random>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #ifdef _OPENMP
@@ -327,16 +328,14 @@ void matrix_benchmark(
     compton::ComptonKernelHybridSolver const hybrid;
     double const T = kT_kev * units::kev_kelvin;
     auto const compute = [&](compton::ComptonKernelSolver const& kernel) {
-        return derivative ? multigroup.compute_dsigma_dT_matrix(
-                                kernel,
-                                4,
-                                T,
-                                compton::ConstantMultiplier{})
-                          : multigroup.compute_sigma_matrix(
-                                kernel,
-                                4,
-                                T,
-                                compton::ConstantMultiplier{});
+        compton::MultigroupMatrices matrices =
+            multigroup.compute_sigma_and_dsigma_dT(
+                kernel,
+                4,
+                T,
+                compton::ConstantMultiplier{});
+        return derivative ? std::move(matrices.dsigma_dT)
+                          : std::move(matrices.sigma);
     };
     // Force DD in the power-series regime only. Keep the cold branch
     // and all matrix quadrature nodes unchanged for the comparison.

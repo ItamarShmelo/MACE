@@ -140,13 +140,13 @@ def main():
             )
 
             start = time.perf_counter()
-            ref_matrix = mg.compute_sigma_matrix(
+            ref_matrix, _ = mg.compute_sigma_and_dsigma_dT(
                 reference_solver, scenario["angle_bins"], T
             )
             ref_ms = (time.perf_counter() - start) * 1000.0
 
             start = time.perf_counter()
-            cand_matrix = mg.compute_sigma_matrix(
+            cand_matrix, _ = mg.compute_sigma_and_dsigma_dT(
                 candidate_solver, scenario["angle_bins"], T
             )
             cand_ms = (time.perf_counter() - start) * 1000.0

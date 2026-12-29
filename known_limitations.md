@@ -144,9 +144,11 @@ As documented in `compton_kernel_solver.hpp`: for tau·alpha_max between about
 0.025 and the series threshold, about 0.1% of `dsigma_E_dT` points carry
 errors up to ~5e-3, reported in `estimated_rel_error`. The effect on group
 matrices is at most ~1e-7 of the row maximum. This applies to
-`ComptonKernelSolver`. `ComptonKernelHybridSolver` replaces such values by
-Eq. (38) when both energies are below $m_ec^2$ and Eq. (38) reports an error
-below 1e-7. Above $m_ec^2$ the limitation remains.
+`ComptonKernelSolver`. `ComptonKernelHybridSolver` replaces such values by Eq.
+(38) when both energies are below $m_ec^2$ and Eq. (38) reports a smaller error.
+Before, Eq. (38) also had to report an error below 1e-7, which kept
+`dsigma_E_dT` values of the series with errors up to 1.1e-5. Above $m_ec^2$ the
+limitation remains.
 
 ## Accepted double power series
 
@@ -156,7 +158,10 @@ P₊ − P₋ cancels. Among 10,000 random points of the
 [performance study](benchmarks/PERFORMANCE_REPORT_STEPS.md), compared with
 50-digit integrals, 18 `sigma_E` and 52 `dsigma_E_dT` values were off by more
 than 1e-7 (at most 1.4e-6), and 17 and 46 of them reported less.
-`ComptonKernelHybridSolver` had 0 and 9 such points (at most 8.2e-7).
+`ComptonKernelHybridSolver` had 0 and 9 such points (at most 8.2e-7). These
+numbers are from before both values were computed together. Now a double
+result is accepted only if both values report an error below 1e-7, so
+`sigma_E` goes to double-double more often.
 
 The cancellation also magnifies last-digit changes in the inputs of the
 series. A code change that is neutral on average therefore still moves
@@ -171,18 +176,20 @@ derivative can have a large relative error even when the cross section
 is well resolved.
 
 For matrix calculations, `ComptonKernelHybridSolver` retains the standard
-asymptotic series below $\tau\max(\alpha_+,\alpha_-)=0.035$, except where
-that series reports a relative error of $10^{-7}$ or more and Eq. (38) does
-not. At hotter points it selects between the double power series and Eq. (38). Outside
-the fit's energy range only the double power series is available there.
-The solver returns the final error estimate without a double-double
-power-series retry. Check `estimated_rel_error` near derivative zeros.
-In a seeded sample one of 64,522 hot derivatives had a relative error
-above $10^{-7}$. Its error was $1.91\times10^{-7}$ relative to the
-derivative and $9.15\times10^{-12}$ relative to $\Sigma_E/T$.
-The cold derivative and matrix quadrature limitations above still apply.
-See the
-[Section 5 validation report](benchmarks/COMPTON_KERNEL_RATIONAL_REPORT.md).
+asymptotic series below $\tau\max(\alpha_+,\alpha_-)=0.035$, except where that
+series reports a relative error of $10^{-7}$ or more and Eq. (38) a smaller one.
+At hotter points it selects between the double power series and Eq. (38), always
+the same one for $\Sigma_E$ and $\partial\Sigma_E/\partial T$. There it does not
+compare the reported errors: where P₊ − P₋ cancels the power series reports too
+small an error, and choosing by it gave derivatives that were off by up to 3e-6.
+Outside the fit's energy range only the double power series is available there.
+The solver returns the final error estimate without a double-double power-series
+retry. Check `estimated_rel_error` near derivative zeros. In a seeded sample one
+of 64,522 hot derivatives had a relative error above $10^{-7}$. Its error was
+$1.91\times10^{-7}$ relative to the derivative and $9.15\times10^{-12}$ relative
+to $\Sigma_E/T$. The cold derivative and matrix quadrature limitations above
+still apply. See the [Section 5 validation
+report](benchmarks/COMPTON_KERNEL_RATIONAL_REPORT.md).
 
 ## Monte Carlo derivatives
 
@@ -202,12 +209,22 @@ failed at the fixed sample counts. Treat it as unvalidated.
 
 ## Cost and runtime behaviour
 
-- `compute_dsigma_dT_matrix` runs two full passes (kernel derivative, weight
-  derivative) with the cutoff disabled. On 16 cores, 128 groups by 100 bins,
-  the hottest Wien/Planck temperatures took about a day each at
-  `e_panel_order=64`, when it still ran three passes on slower kernels. For
-  uniform weights, `compute_kernel_derivative_contribution` with
-  `cutoff_ratio=None` gives the same result in one pass.
+- `compute_sigma_and_dsigma_dT` always computes both matrices. A caller who
+  needs only sigma pays 1.2 to 1.5 times the time of a sigma-only sweep. On 16
+  cores, 128 groups by 100 bins, the hottest Wien/Planck temperatures took
+  about a day each at `e_panel_order=64`. That was with three sweeps without a
+  cutoff, on slower kernels.
+- **The cutoff of dsigma/dT.** `cutoff_ratio` (default 1e-8) skips the same
+  groups in both matrices. Going outward from the diagonal, a direction ends
+  after the first group whose sigma, summed over angles, is below
+  `cutoff_ratio` times the diagonal. The former `compute_dsigma_dT_matrix` had
+  no cutoff and computed every group. The test uses sigma because sigma has no
+  sign changes and falls steadily away from the diagonal, while dsigma/dT
+  crosses zero, so one small element does not mean that the next ones are
+  small. For 32 groups at 0.1 to 500 keV the skipped part is at most 4e-9 of
+  the sum of |dsigma/dT| over a row (1e-8 for 96 groups), and at most 4e-7
+  within one angle bin. Single skipped elements are exactly zero, so use
+  `cutoff_ratio=None` where their relative accuracy matters.
 - The bindings do not release the GIL, so run parallel computations as
   separate processes.
 - Every matrix call appends to `compton_multigroup_<pid>.log` in the current

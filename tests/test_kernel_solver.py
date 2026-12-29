@@ -10,7 +10,9 @@ import compton_matrix._compton_differential_cross_section as cq
 import numpy as np
 import pytest
 from compton_matrix._compton_differential_cross_section import (
+    ComptonKernelApproximateSolver,
     ComptonKernelAsymptoticSeries,
+    ComptonKernelHybridSolver,
     ComptonKernelSolver,
     ComptonPowerSeries,
 )
@@ -432,3 +434,26 @@ class TestVecMethods:
             scalar = kernel.dsigma_E_dT(E, float(Ep), xi, T)
             assert values[i] == pytest.approx(scalar.value, rel=0, abs=0), f"value mismatch at i={i}"
             assert errors[i] == pytest.approx(scalar.estimated_abs_error, rel=0, abs=0), f"error mismatch at i={i}"
+
+
+# ---------------------------------------------------------------------------
+# Both values together
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "solver",
+    [ComptonKernelSolver(), ComptonKernelHybridSolver(), ComptonKernelApproximateSolver()],
+    ids=["standard", "hybrid", "approximate"],
+)
+def test_both_values_equal_separate_calls(solver):
+    """sigma_E and dsigma_E_dT return the values of sigma_E_and_dsigma_E_dT."""
+    rng = np.random.default_rng(1)
+    for _ in range(1000):
+        T = 10.0 ** rng.uniform(-2, 3) * kev_kelvin
+        E = 10.0 ** rng.uniform(-1, 3) * kev
+        E_prime = E * 10.0 ** rng.uniform(-1, 1)
+        args = E, E_prime, rng.uniform(-1, 1), T
+        sigma, dsigma_dT = solver.sigma_E_and_dsigma_E_dT(*args)
+        assert sigma.value == solver.sigma_E(*args).value
+        assert dsigma_dT.value == solver.dsigma_E_dT(*args).value

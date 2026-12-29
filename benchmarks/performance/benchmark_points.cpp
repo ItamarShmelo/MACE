@@ -66,6 +66,7 @@ namespace {
 
 using compton::ComptonKernelSolver;
 using compton::ComptonResult;
+using compton::KernelResults;
 
 struct Record {
     double E;
@@ -149,48 +150,28 @@ class RecordingSolver : public ComptonKernelSolver {
           stride_(stride)
     {}
 
-    ComptonResult sigma_E(
+    KernelResults sigma_E_and_dsigma_E_dT(
         double const E,
         double const E_prime,
         double const xi,
         double const T) const override
     {
-        keep(E, E_prime, xi, T, 0);
-        return inner_.sigma_E(E, E_prime, xi, T);
-    }
-
-    ComptonResult dsigma_E_dT(
-        double const E,
-        double const E_prime,
-        double const xi,
-        double const T) const override
-    {
-        keep(E, E_prime, xi, T, 1);
-        return inner_.dsigma_E_dT(E, E_prime, xi, T);
+        if (calls_ == next_) {
+            records_.push_back({E, E_prime, xi, T, 0.0});
+            next_ += stride_;
+        }
+        ++calls_;
+        return inner_.sigma_E_and_dsigma_E_dT(E, E_prime, xi, T);
     }
 
     std::vector<Record> const& records() const { return records_; }
-    std::array<std::uint64_t, 2> const& counts() const { return counts_; }
+    std::uint64_t calls() const { return calls_; }
 
   private:
-    void keep(
-        double const E,
-        double const E_prime,
-        double const xi,
-        double const T,
-        int const op) const
-    {
-        if (counts_[0] + counts_[1] == next_) {
-            records_.push_back({E, E_prime, xi, T, static_cast<double>(op)});
-            next_ += stride_;
-        }
-        ++counts_[op];
-    }
-
     ComptonKernelSolver const& inner_;
     std::uint64_t stride_;
     mutable std::uint64_t next_ = 0;
-    mutable std::array<std::uint64_t, 2> counts_{};
+    mutable std::uint64_t calls_ = 0;
     mutable std::vector<Record> records_;
 };
 
@@ -218,26 +199,15 @@ class TracingSolver : public ComptonKernelSolver {
           segments_(threads)
     {}
 
-    ComptonResult sigma_E(
+    KernelResults sigma_E_and_dsigma_E_dT(
         double const E,
         double const E_prime,
         double const xi,
         double const T) const override
     {
         double const start = now();
-        ComptonResult const result = inner_.sigma_E(E, E_prime, xi, T);
-        keep(E, E_prime, xi, start);
-        return result;
-    }
-
-    ComptonResult dsigma_E_dT(
-        double const E,
-        double const E_prime,
-        double const xi,
-        double const T) const override
-    {
-        double const start = now();
-        ComptonResult const result = inner_.dsigma_E_dT(E, E_prime, xi, T);
+        KernelResults const result =
+            inner_.sigma_E_and_dsigma_E_dT(E, E_prime, xi, T);
         keep(E, E_prime, xi, start);
         return result;
     }
@@ -359,7 +329,6 @@ struct MatrixCase {
     compton::MGIntegrationConfig config;
     int angle_bins;
     double T;
-    bool full_derivative;
 };
 
 compton::MGIntegrationConfig m1_config(bool const full_order)
@@ -377,7 +346,8 @@ compton::MGIntegrationConfig m1_config(bool const full_order)
         8);
 }
 
-/// Mirrors benchmarks/performance/bench_matrix.py.
+/// Mirrors benchmarks/performance/bench_matrix.py.  Every case computes sigma
+/// and dsigma/dT.
 MatrixCase make_case(std::string const& name)
 {
     auto const last = name.rfind('_');
@@ -390,18 +360,15 @@ MatrixCase make_case(std::string const& name)
         }
         auto const uniform = std::make_shared<compton::UniformWeightFunction>();
         if (name.rfind("m1_uniform_", 0) == 0) {
-            return {edges, uniform, m1_config(false), 4, T, false};
+            return {edges, uniform, m1_config(false), 4, T};
         }
         if (name.rfind("m1_full_", 0) == 0) {
-            return {edges, uniform, m1_config(true), 4, T, false};
+            return {edges, uniform, m1_config(true), 4, T};
         }
         auto const planck =
             std::make_shared<compton::PlanckWeightFunction>(25.0, edges);
-        if (name.rfind("m1_planck_dT_", 0) == 0) {
-            return {edges, planck, m1_config(false), 4, T, true};
-        }
         if (name.rfind("m1_planck_", 0) == 0) {
-            return {edges, planck, m1_config(false), 4, T, false};
+            return {edges, planck, m1_config(false), 4, T};
         }
     }
     if (name.rfind("m2g", 0) == 0) {
@@ -414,14 +381,7 @@ MatrixCase make_case(std::string const& name)
         }
         auto const planck =
             std::make_shared<compton::PlanckWeightFunction>(25.0, edges);
-        bool const derivative = name.find("_dT_") != std::string::npos;
-        return {
-            edges,
-            planck,
-            compton::MGIntegrationConfig(),
-            8,
-            T,
-            derivative};
+        return {edges, planck, compton::MGIntegrationConfig(), 8, T};
     }
     throw std::invalid_argument("unknown case " + name);
 }
@@ -627,17 +587,14 @@ int cmd_record(std::map<std::string, std::string> const& args)
     compton::ComptonMultigroupKernel const mg(c.edges, c.weight, c.config);
     compton::ConstantMultiplier const one;
     auto const start = std::chrono::steady_clock::now();
-    auto const matrix =
-        c.full_derivative
-            ? mg.compute_dsigma_dT_matrix(recorder, c.angle_bins, c.T, one)
-            : mg.compute_sigma_matrix(recorder, c.angle_bins, c.T, one);
+    compton::MultigroupMatrices const matrices =
+        mg.compute_sigma_and_dsigma_dT(recorder, c.angle_bins, c.T, one);
     std::chrono::duration<double> const elapsed =
         std::chrono::steady_clock::now() - start;
     write_records(get(args, "out"), recorder.records());
-    std::cout << name << " calls_sigma " << recorder.counts()[0]
-              << " calls_dsigma " << recorder.counts()[1] << " kept "
+    std::cout << name << " calls " << recorder.calls() << " kept "
               << recorder.records().size() << " seconds " << elapsed.count()
-              << " entries " << matrix.size() << '\n';
+              << " entries " << matrices.sigma.size() << '\n';
     return 0;
 }
 
@@ -725,9 +682,7 @@ int cmd_trace(std::map<std::string, std::string> const& args)
     compton::ComptonMultigroupKernel const mg(c.edges, c.weight, c.config);
     compton::ConstantMultiplier const one;
     auto const run = [&](ComptonKernelSolver const& solver) {
-        return c.full_derivative
-                   ? mg.compute_dsigma_dT_matrix(solver, c.angle_bins, c.T, one)
-                   : mg.compute_sigma_matrix(solver, c.angle_bins, c.T, one);
+        return mg.compute_sigma_and_dsigma_dT(solver, c.angle_bins, c.T, one);
     };
     run(*inner.solver); // warm-up
     TracingSolver const tracer(*inner.solver, c.edges, c.angle_bins, threads);

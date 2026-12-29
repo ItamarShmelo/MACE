@@ -52,18 +52,7 @@ def _hot_sigma():
         weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0),
         config=_low_order_config(),
     )
-    return mg.compute_sigma_matrix(KERNEL, num_angle_bins=4, T=T)
-
-
-def _hot_dsigma():
-    bounds = [0.1 * kev, 0.5 * kev, 1.0 * kev, 5.0 * kev, 10.0 * kev, 50.0 * kev]
-    T = 10.0 * kev_kelvin
-    mg = cm.ComptonMultigroupKernel(
-        energy_group_boundaries=bounds,
-        weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0),
-        config=_low_order_config(),
-    )
-    return mg.compute_kernel_derivative_contribution(KERNEL, num_angle_bins=4, T=T)
+    return mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=4, T=T)[0]
 
 
 def _cold_sigma():
@@ -74,7 +63,7 @@ def _cold_sigma():
         weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0),
         config=_low_order_config(),
     )
-    return mg.compute_sigma_matrix(KERNEL, num_angle_bins=2, T=T)
+    return mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=T)[0]
 
 
 def _single_bin_sigma():
@@ -85,7 +74,7 @@ def _single_bin_sigma():
         weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0),
         config=_low_order_config(),
     )
-    return mg.compute_sigma_matrix(KERNEL, T=T)
+    return mg.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
 
 
 def _wien_sigma():
@@ -96,12 +85,11 @@ def _wien_sigma():
         weight_function=cm.CappedWienWeightFunction(cap_x=25.0),
         config=_low_order_config(),
     )
-    return mg.compute_sigma_matrix(KERNEL, num_angle_bins=2, T=T)
+    return mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=T)[0]
 
 
 SCENARIOS = {
     "hot_sigma": _hot_sigma,
-    "hot_dsigma": _hot_dsigma,
     "cold_sigma": _cold_sigma,
     "single_bin_sigma": _single_bin_sigma,
     "wien_sigma": _wien_sigma,

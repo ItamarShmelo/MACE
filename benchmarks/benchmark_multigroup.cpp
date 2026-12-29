@@ -32,11 +32,13 @@ Measurement measure(
     std::vector<double> best_matrix;
     for (int trial = 0; trial < 3; ++trial) {
         auto const start = std::chrono::steady_clock::now();
-        auto matrix = multigroup.compute_sigma_matrix(
-            kernel,
-            angle_bins,
-            T,
-            compton::ConstantMultiplier{});
+        auto matrix = multigroup
+                          .compute_sigma_and_dsigma_dT(
+                              kernel,
+                              angle_bins,
+                              T,
+                              compton::ConstantMultiplier{})
+                          .sigma;
         auto const stop = std::chrono::steady_clock::now();
         double const milliseconds =
             std::chrono::duration<double, std::milli>(stop - start).count();

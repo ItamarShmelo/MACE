@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace py = pybind11;
@@ -21,6 +22,23 @@ using compton::bind::flat_to_numpy_2d;
 using compton::bind::flat_to_numpy_3d;
 using compton::bind::rule_to_numpy;
 using compton::bind::to_numpy;
+
+namespace {
+
+/// One of the two values of every element.
+py::array_t<double> select(
+    std::vector<KernelValues> const& values,
+    double KernelValues::* const member)
+{
+    std::vector<double> selected;
+    selected.reserve(values.size());
+    for (KernelValues const& value : values) {
+        selected.push_back(value.*member);
+    }
+    return to_numpy(selected);
+}
+
+} // namespace
 
 PYBIND11_MODULE(_compton_multigroup, m)
 {
@@ -111,111 +129,50 @@ PYBIND11_MODULE(_compton_multigroup, m)
             })
 
         .def(
-            "compute_sigma_matrix",
+            "compute_sigma_and_dsigma_dT",
             [](ComptonMultigroupKernel const& self,
                ComptonKernelSolver const& kernel,
                int num_angle_bins,
                double T,
                KernelMultiplier const& multiplier) {
-                return flat_to_numpy_3d(self.num_groups(), num_angle_bins, [&] {
-                    return self.compute_sigma_matrix(
+                int const G = self.num_groups();
+                MultigroupMatrices const matrices =
+                    self.compute_sigma_and_dsigma_dT(
                         kernel,
                         num_angle_bins,
                         T,
                         multiplier);
-                });
+                return std::pair{
+                    py::array_t<double>(
+                        {G, G, num_angle_bins},
+                        matrices.sigma.data()),
+                    py::array_t<double>(
+                        {G, G, num_angle_bins},
+                        matrices.dsigma_dT.data())};
             },
             "kernel"_a,
             "num_angle_bins"_a,
             "T"_a,
-            "multiplier"_a = ConstantMultiplier())
+            "multiplier"_a = ConstantMultiplier(),
+            "Return (sigma, dsigma_dT)")
 
         .def(
-            "compute_kernel_derivative_contribution",
-            [](ComptonMultigroupKernel const& self,
-               ComptonKernelSolver const& kernel,
-               int num_angle_bins,
-               double T,
-               KernelMultiplier const& multiplier) {
-                return flat_to_numpy_3d(self.num_groups(), num_angle_bins, [&] {
-                    return self.compute_kernel_derivative_contribution(
-                        kernel,
-                        num_angle_bins,
-                        T,
-                        multiplier);
-                });
-            },
-            "kernel"_a,
-            "num_angle_bins"_a,
-            "T"_a,
-            "multiplier"_a = ConstantMultiplier())
-
-        .def(
-            "compute_sigma_matrix",
+            "compute_sigma_and_dsigma_dT",
             [](ComptonMultigroupKernel const& self,
                ComptonKernelSolver const& kernel,
                double T,
                KernelMultiplier const& multiplier) {
-                return flat_to_numpy_2d(self.num_groups(), [&] {
-                    return self.compute_sigma_matrix(kernel, 1, T, multiplier);
-                });
+                int const G = self.num_groups();
+                MultigroupMatrices const matrices =
+                    self.compute_sigma_and_dsigma_dT(kernel, 1, T, multiplier);
+                return std::pair{
+                    py::array_t<double>({G, G}, matrices.sigma.data()),
+                    py::array_t<double>({G, G}, matrices.dsigma_dT.data())};
             },
             "kernel"_a,
             "T"_a,
-            "multiplier"_a = ConstantMultiplier())
-
-        .def(
-            "compute_kernel_derivative_contribution",
-            [](ComptonMultigroupKernel const& self,
-               ComptonKernelSolver const& kernel,
-               double T,
-               KernelMultiplier const& multiplier) {
-                return flat_to_numpy_2d(self.num_groups(), [&] {
-                    return self.compute_kernel_derivative_contribution(
-                        kernel,
-                        1,
-                        T,
-                        multiplier);
-                });
-            },
-            "kernel"_a,
-            "T"_a,
-            "multiplier"_a = ConstantMultiplier())
-
-        .def(
-            "compute_dsigma_dT_matrix",
-            [](ComptonMultigroupKernel const& self,
-               ComptonKernelSolver const& kernel,
-               int num_angle_bins,
-               double T,
-               KernelMultiplier const& multiplier) {
-                return flat_to_numpy_3d(self.num_groups(), num_angle_bins, [&] {
-                    return self.compute_dsigma_dT_matrix(
-                        kernel,
-                        num_angle_bins,
-                        T,
-                        multiplier);
-                });
-            },
-            "kernel"_a,
-            "num_angle_bins"_a,
-            "T"_a,
-            "multiplier"_a = ConstantMultiplier())
-
-        .def(
-            "compute_dsigma_dT_matrix",
-            [](ComptonMultigroupKernel const& self,
-               ComptonKernelSolver const& kernel,
-               double T,
-               KernelMultiplier const& multiplier) {
-                return flat_to_numpy_2d(self.num_groups(), [&] {
-                    return self
-                        .compute_dsigma_dT_matrix(kernel, 1, T, multiplier);
-                });
-            },
-            "kernel"_a,
-            "T"_a,
-            "multiplier"_a = ConstantMultiplier())
+            "multiplier"_a = ConstantMultiplier(),
+            "Return (sigma, dsigma_dT), integrated over all angles")
 
         .def(
             "compute_xi_integral_sigma",
@@ -226,15 +183,15 @@ PYBIND11_MODULE(_compton_multigroup, m)
                int num_xi_bins,
                double T,
                KernelMultiplier const& multiplier) {
-                auto v = self.compute_xi_integral_impl(
-                    kernel,
-                    &ComptonKernelSolver::sigma_E,
-                    E,
-                    Ep,
-                    num_xi_bins,
-                    T,
-                    multiplier);
-                return to_numpy(v);
+                return select(
+                    self.compute_xi_integral(
+                        kernel,
+                        E,
+                        Ep,
+                        num_xi_bins,
+                        T,
+                        multiplier),
+                    &KernelValues::sigma);
             },
             "kernel"_a,
             "E"_a,
@@ -253,15 +210,15 @@ PYBIND11_MODULE(_compton_multigroup, m)
                int num_xi_bins,
                double T,
                KernelMultiplier const& multiplier) {
-                auto v = self.compute_xi_integral_impl(
-                    kernel,
-                    &ComptonKernelSolver::dsigma_E_dT,
-                    E,
-                    Ep,
-                    num_xi_bins,
-                    T,
-                    multiplier);
-                return to_numpy(v);
+                return select(
+                    self.compute_xi_integral(
+                        kernel,
+                        E,
+                        Ep,
+                        num_xi_bins,
+                        T,
+                        multiplier),
+                    &KernelValues::dsigma_dT);
             },
             "kernel"_a,
             "E"_a,
@@ -281,16 +238,16 @@ PYBIND11_MODULE(_compton_multigroup, m)
                int num_xi_bins,
                double T,
                KernelMultiplier const& multiplier) {
-                auto v = self.compute_Ep_xi_integral_impl(
-                    kernel,
-                    &ComptonKernelSolver::sigma_E,
-                    E,
-                    Ep_lo,
-                    Ep_hi,
-                    num_xi_bins,
-                    T,
-                    multiplier);
-                return to_numpy(v);
+                return select(
+                    self.compute_Ep_xi_integral(
+                        kernel,
+                        E,
+                        Ep_lo,
+                        Ep_hi,
+                        num_xi_bins,
+                        T,
+                        multiplier),
+                    &KernelValues::sigma);
             },
             "kernel"_a,
             "E"_a,
@@ -311,16 +268,16 @@ PYBIND11_MODULE(_compton_multigroup, m)
                int num_xi_bins,
                double T,
                KernelMultiplier const& multiplier) {
-                auto v = self.compute_Ep_xi_integral_impl(
-                    kernel,
-                    &ComptonKernelSolver::dsigma_E_dT,
-                    E,
-                    Ep_lo,
-                    Ep_hi,
-                    num_xi_bins,
-                    T,
-                    multiplier);
-                return to_numpy(v);
+                return select(
+                    self.compute_Ep_xi_integral(
+                        kernel,
+                        E,
+                        Ep_lo,
+                        Ep_hi,
+                        num_xi_bins,
+                        T,
+                        multiplier),
+                    &KernelValues::dsigma_dT);
             },
             "kernel"_a,
             "E"_a,

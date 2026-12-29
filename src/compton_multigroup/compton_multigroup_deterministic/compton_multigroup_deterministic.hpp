@@ -40,11 +40,10 @@
  * electron).
  * - Angle-integrated overloads (no num_angle_bins) integrate ξ over [−1,1].
  *
- * The dsigma_dT variants plug the derivative kernel ∂Σ_E/∂T into the same
- * weighted-integral formula.  They are NOT the full ∂σ/∂T of the multigroup
- * cross section (which would need quotient-rule terms).  Use
- * compute_dsigma_dT_matrix for the complete derivative including
- * weight-function and denominator temperature dependence.
+ * compute_sigma_and_dsigma_dT returns σ and its full derivative dσ/dT, which
+ * includes the temperature dependence of the weight and of the denominator.
+ * compute_xi_integral and compute_Ep_xi_integral integrate Σ_E and ∂Σ_E/∂T
+ * alone, without a weight.
  *
  * ─────────────────────────────────────────────────────────────────────────
  * REFERENCE
@@ -98,8 +97,9 @@ struct MGIntegrationConfig {
      * @brief Construct with validated defaults.
      *
      * @param cutoff_ratio            Outward-from-peak early-termination ratio
-     *                                 (must be > 0 when provided; nullopt
-     *                                 disables cutoff).
+     *                                 of σ, applied to σ and dσ/dT (must be
+     *                                 > 0 when provided; nullopt disables
+     *                                 cutoff).
      * @param xi_order                GL order for the ξ peak core (defaults to
      * 48).
      * @param xi_peak_k               Half-width of the ξ peak window in sigma
@@ -189,21 +189,45 @@ class ConstantMultiplier : public KernelMultiplier {
     }
 };
 
-/// A kernel method, such as &ComptonKernelSolver::sigma_E.
-using KernelMethod = ComptonResult (ComptonKernelSolver::*)(
-    double E,
-    double E_prime,
-    double xi,
-    double T) const;
+/// Σ_E and ∂Σ_E/∂T at a point, or an integral of both.
+struct KernelValues {
+    double sigma = 0.0;
+    double dsigma_dT = 0.0;
+
+    KernelValues& operator+=(KernelValues const& other)
+    {
+        sigma += other.sigma;
+        dsigma_dT += other.dsigma_dT;
+        return *this;
+    }
+};
+
+inline KernelValues operator*(double const factor, KernelValues const& values)
+{
+    return {
+        .sigma = factor * values.sigma,
+        .dsigma_dT = factor * values.dsigma_dT};
+}
+
+inline KernelValues operator*(KernelValues const& values, double const factor)
+{
+    return factor * values;
+}
+
+/// σ and dσ/dT, each a flat vector of size G×G×N_angles, row-major
+/// [g][g'][angle].
+struct MultigroupMatrices {
+    std::vector<double> sigma;
+    std::vector<double> dsigma_dT;
+};
 
 /**
  * @brief Computes the weighted multigroup-multiangle Compton scattering
  *        matrix by fixed-order Gauss-Legendre quadrature.
  *
  * Construct once with the energy group structure, weight function,
- * and quadrature configuration; then call compute_sigma_matrix /
- * compute_kernel_derivative_contribution at any temperature and angular
- * resolution.
+ * and quadrature configuration; then call compute_sigma_and_dsigma_dT at any
+ * temperature and angular resolution.
  */
 class ComptonMultigroupKernel {
   public:
@@ -238,116 +262,55 @@ class ComptonMultigroupKernel {
     // ── Multigroup-multiangle (3D: G × G × N_angles) ────────────────────
 
     /**
-     * @brief Compute the multigroup-multiangle σ matrix.
+     * @brief Compute the multigroup-multiangle σ matrix and its full
+     *        temperature derivative in one sweep.
+     *
+     * With the normalized weight p = w/D, where D = ∫ w dE over the incoming
+     * group:
+     *
+     *     σ     = 2π ∫ p Σ_E
+     *     dσ/dT = 2π ∫ (p ∂Σ_E/∂T + ∂p/∂T Σ_E)
+     *     ∂p/∂T = p (∂ln w/∂T − (dD/dT)/D)
+     *
+     * so both need only Σ_E and ∂Σ_E/∂T at the same quadrature points.  The
+     * multiplier is not differentiated with respect to T.
+     *
+     * For each incoming group the target groups are visited outward from the
+     * diagonal.  With a cutoff_ratio, a direction ends after the first group
+     * whose angle-summed σ is below cutoff_ratio × the diagonal one.  The
+     * remaining groups are zero in both matrices.
      *
      * @param kernel          Point-wise kernel evaluator.
      * @param num_angle_bins  Number of equal-width bins on [−1, 1].
      * @param T               Electron temperature [K].
      * @param multiplier      Pointwise kernel multiplier applied before
      * integration.
-     * @return Flat vector of size G×G×N_angles, row-major [g][g'][angle].
      */
-    std::vector<double> compute_sigma_matrix(
-        ComptonKernelSolver const& kernel,
-        int num_angle_bins,
-        double T,
-        KernelMultiplier const& multiplier) const;
-
-    /**
-     * @brief Compute the multigroup-multiangle ∂σ/∂T matrix.
-     *
-     * @param kernel          Point-wise kernel evaluator.
-     * @param num_angle_bins  Number of equal-width bins on [−1, 1].
-     * @param T               Electron temperature [K].
-     * @param multiplier      Pointwise kernel multiplier applied before
-     * integration.
-     * @return Flat vector of size G×G×N_angles, row-major [g][g'][angle].
-     */
-    std::vector<double> compute_kernel_derivative_contribution(
-        ComptonKernelSolver const& kernel,
-        int num_angle_bins,
-        double T,
-        KernelMultiplier const& multiplier) const;
-
-    /**
-     * @brief Compute the full d/dT of the multigroup cross section.
-     *
-     * Unlike compute_kernel_derivative_contribution (which only differentiates
-     * the kernel), this method also differentiates the normalized weight
-     * p = w/D, where D is the integral of w over the incoming group:
-     *
-     *     d sigma / dT = 2pi * integral of (p * dSigma_E/dT + dp/dT * Sigma_E)
-     *     dp/dT = p * (d ln w/dT - (dD/dT) / D)
-     *
-     * dp/dT depends on E alone, so each term is one matrix computation.
-     *
-     * The user-provided multiplier is NOT differentiated with respect to T.
-     * Group cutoff is disabled (all G^2 pairs evaluated).
-     *
-     * @param kernel          Point-wise kernel evaluator.
-     * @param num_angle_bins  Number of equal-width bins on [-1, 1].
-     * @param T               Electron temperature [K].
-     * @param multiplier      Pointwise kernel multiplier.
-     * @return Flat vector of size G*G*N_angles, row-major [g][g'][angle].
-     */
-    std::vector<double> compute_dsigma_dT_matrix(
+    MultigroupMatrices compute_sigma_and_dsigma_dT(
         ComptonKernelSolver const& kernel,
         int num_angle_bins,
         double T,
         KernelMultiplier const& multiplier) const;
 
   private:
-    /// &weight_at_E_nodes or &weight_derivative_at_E_nodes.
-    using EWeightMethod = std::vector<double> (ComptonMultigroupKernel::*)(
-        std::vector<double> const& E_nodes,
-        int g,
-        double T) const;
+    /// The E nodes of an incoming group and the weight at each of them.
+    struct WeightedENodes {
+        std::vector<double> E;
+        std::vector<double> weight;            ///< w(E,T)
+        std::vector<double> weight_derivative; ///< D · d(w/D)/dT
+        double inv_denom = 0.0;                ///< 1/D, D = ∫ w(E,T) dE
+    };
 
     /**
-     * @brief Core driver: assemble the full G×G×num_angle_bins scattering
-     * matrix.
-     *
-     * Orchestrates the multigroup integration for every incoming group g.
-     * For each g the method starts at the peak target group (the one
-     * containing the geometric-mean energy of g) and expands outward.
-     * When group_cutoff_ratio_ is set, expansion stops in each direction
-     * once the angle-summed magnitude drops below its value × peak_value;
-     * otherwise all target groups are evaluated.
-     *
-     * Each selected group pair is evaluated by compute_group_pair().
-     *
-     * @param kernel         Point-wise kernel evaluator.
-     * @param eval           Pointer-to-member: sigma_E or dsigma_E_dT.
-     * @param eval_E_weights Pointer-to-member: weight_at_E_nodes or
-     * weight_derivative_at_E_nodes.
-     * @param num_angle_bins Number of equal-width ξ bins on [−1, 1].
-     * @param T              Electron temperature [K].
-     * @param multiplier     Optional pointwise factor applied inside the
-     * integrand.
-     * @return Flat row-major vector of size G×G×num_angle_bins,
-     *         indexed as result[g * G * num_angle_bins + gp * num_angle_bins +
-     * a].
-     */
-    std::vector<double> compute_matrix_impl(
-        ComptonKernelSolver const& kernel,
-        KernelMethod eval,
-        EWeightMethod eval_E_weights,
-        int num_angle_bins,
-        double T,
-        KernelMultiplier const& multiplier,
-        std::optional<double> effective_cutoff) const;
-
-    /**
-     * @brief Integrate the kernel over a single ξ bin for fixed (E, E').
+     * @brief Integrate Σ_E and ∂Σ_E/∂T over a single ξ bin for fixed (E, E').
      *
      * Performs peak-focused GL quadrature with four branches:
      * endpoint-localized rlog, peak-left, peak-right, three-region split.
      *
-     * @return ∫_{xi_lo}^{xi_hi} multiplier · kernel dξ
+     * @return ∫_{xi_lo}^{xi_hi} multiplier · kernel dξ, for both values
      */
-    double integrate_xi_bin(
+    KernelValues integrate_xi_bin(
         ComptonKernelSolver const& kernel,
-        KernelMethod eval,
         double E,
         double Ep,
         double xi_lo,
@@ -356,16 +319,16 @@ class ComptonMultigroupKernel {
         KernelMultiplier const& multiplier) const;
 
     /**
-     * @brief Integrate the kernel over E' and a single ξ bin for fixed E.
+     * @brief Integrate Σ_E and ∂Σ_E/∂T over E' and a single ξ bin for fixed E.
      *
      * Computes ridge bounds then dispatches to integrate_Ep_ridge,
      * calling integrate_xi_bin at each E' node.
      *
-     * @return ∫_{Ep_lo}^{Ep_hi} [∫_{xi_lo}^{xi_hi} multiplier · kernel dξ] dE'
+     * @return ∫_{Ep_lo}^{Ep_hi} [∫_{xi_lo}^{xi_hi} multiplier · kernel dξ] dE',
+     * for both values
      */
-    double integrate_Ep_xi_bin(
+    KernelValues integrate_Ep_xi_bin(
         ComptonKernelSolver const& kernel,
-        KernelMethod eval,
         double E,
         double Ep_lo,
         double Ep_hi,
@@ -380,22 +343,13 @@ class ComptonMultigroupKernel {
      * Uses feature-aware E-axis panels computed on demand for g.  The nodes
      * and their order depend only on g and T, never on the values of f.
      */
-    template <typename F> double integrate_E(F const& f, int g, double T) const;
+    template <typename F>
+    KernelValues integrate_E(F const& f, int g, double T) const;
 
     /** @brief The E nodes of integrate_E(), in the order it visits them. */
     std::vector<double> determine_E_nodes(int g, double T) const;
 
-    /** @brief w(E,T) at each E node. */
-    std::vector<double> weight_at_E_nodes(
-        std::vector<double> const& E_nodes,
-        int g,
-        double T) const;
-
-    /** @brief D * d(w/D)/dT at each E node, where D = ∫ w(E,T) dE over g. */
-    std::vector<double> weight_derivative_at_E_nodes(
-        std::vector<double> const& E_nodes,
-        int g,
-        double T) const;
+    WeightedENodes weighted_E_nodes(int g, double T) const;
 
     /**
      * @brief integrate_E() of a function known only by its values at the nodes.
@@ -403,24 +357,21 @@ class ComptonMultigroupKernel {
      * @param node_values f(E) at each node of determine_E_nodes(g, T), in
      * order.
      */
-    double integrate_E_from_node_values(
-        std::span<double const> node_values,
+    KernelValues integrate_E_from_node_values(
+        std::span<KernelValues const> node_values,
         int g,
         double T) const;
 
     /**
-     * @brief The integrand of the E integral, E_weights *
-     * integrate_Ep_xi_bin(), for every angle bin at every E node.
+     * @brief integrate_Ep_xi_bin() for every angle bin at every E node.
      *
      * Each (angle bin, E node) pair is one OpenMP task.
      *
      * @return Flat vector indexed as node_values[a * E_nodes.size() + node].
      */
-    std::vector<double> evaluate_integrand_at_E_nodes(
+    std::vector<KernelValues> integrate_kernel_at_E_nodes(
         ComptonKernelSolver const& kernel,
-        KernelMethod eval,
         std::vector<double> const& E_nodes,
-        std::vector<double> const& E_weights,
         int gp,
         int num_angle_bins,
         double T,
@@ -429,39 +380,34 @@ class ComptonMultigroupKernel {
     /**
      * @brief Compute the matrix elements of one group pair (g, gp).
      *
-     * @param E_nodes    determine_E_nodes(g, T).
-     * @param E_weights  The weight at each E node.
-     * @param inv_denom  1 / ∫ w(E,T) dE over g.
-     * @param angle_bins Output: one matrix element per angle bin.
-     * @return Σ |angle_bins|, for the cutoff test.
+     * @param E_nodes        weighted_E_nodes(g, T).
+     * @param sigma_bins     Output: σ for each angle bin.
+     * @param dsigma_dT_bins Output: dσ/dT for each angle bin.
+     * @return Σ |sigma_bins|, for the cutoff test.
      */
     double compute_group_pair(
         ComptonKernelSolver const& kernel,
-        KernelMethod eval,
         int g,
         int gp,
-        std::vector<double> const& E_nodes,
-        std::vector<double> const& E_weights,
-        double inv_denom,
+        WeightedENodes const& E_nodes,
         double T,
         KernelMultiplier const& multiplier,
-        std::span<double> angle_bins) const;
+        std::span<double> sigma_bins,
+        std::span<double> dsigma_dT_bins) const;
 
   public:
-    /** @brief Integrate the kernel over ξ bins for fixed (E, E'). */
-    std::vector<double> compute_xi_integral_impl(
+    /** @brief Integrate Σ_E and ∂Σ_E/∂T over ξ bins for fixed (E, E'). */
+    std::vector<KernelValues> compute_xi_integral(
         ComptonKernelSolver const& kernel,
-        KernelMethod eval,
         double E,
         double Ep,
         int num_xi_bins,
         double T,
         KernelMultiplier const& multiplier) const;
 
-    /** @brief Integrate the kernel over E' and ξ bins for fixed E. */
-    std::vector<double> compute_Ep_xi_integral_impl(
+    /** @brief Integrate Σ_E and ∂Σ_E/∂T over E' and ξ bins for fixed E. */
+    std::vector<KernelValues> compute_Ep_xi_integral(
         ComptonKernelSolver const& kernel,
-        KernelMethod eval,
         double E,
         double Ep_lo,
         double Ep_hi,

@@ -39,9 +39,6 @@ Planned work, roughly in order of value. Most items address an entry in
 
 ## Performance
 
-- [ ] Compute sigma and dsigma/dT in one pass that shares kernel
-  evaluations, instead of the two passes in `compute_dsigma_dT_matrix`. This
-  needs a kernel call that returns both values.
 - [ ] Release the GIL during matrix computations.
 - [ ] Allow turning off the `compton_multigroup_<pid>.log` files, or choosing
   where they are written.

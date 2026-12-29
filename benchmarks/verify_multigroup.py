@@ -50,7 +50,7 @@ def measure(mg, kernel, angle_bins, T, trials=3):
     best_matrix = None
     for _ in range(trials):
         start = time.perf_counter()
-        matrix = mg.compute_sigma_matrix(kernel, angle_bins, T)
+        matrix = mg.compute_sigma_and_dsigma_dT(kernel, angle_bins, T)[0]
         elapsed_ms = (time.perf_counter() - start) * 1000.0
         if elapsed_ms < best_ms:
             best_ms = elapsed_ms

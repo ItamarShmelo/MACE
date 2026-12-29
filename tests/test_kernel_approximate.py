@@ -101,7 +101,7 @@ def test_approximate_solver_is_accepted_by_multigroup_binding():
         mace.UniformWeightFunction(),
         config,
     )
-    matrix = multigroup.compute_sigma_matrix(
+    matrix, _ = multigroup.compute_sigma_and_dsigma_dT(
         mace.ComptonKernelApproximateSolver(),
         num_angle_bins=2,
         T=5.0 * mace.kev_kelvin,

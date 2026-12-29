@@ -33,25 +33,28 @@ The baseline is commit `e66b4f5`.
 | 11 | OpenMP: smaller tasks, no idle waiting | 5, simpler | done |
 | 12 | Compile for the local CPU by default | 6, simpler | done, changes values |
 | 13 | Two passes instead of three for the full dσ/dT | S13, simpler | done |
-| 14 | Release the Python GIL | – | |
-| 15 | Quadrature defaults | 7 | changes values |
+| 14 | σ and dσ/dT in one sweep, with the cutoff | – | done, changes values and the interface |
+| 15 | Release the Python GIL | – | next |
+| 16 | Quadrature defaults | 7 | changes values |
 
 ### Matrix times so far
 
 Serial, in milliseconds. A column is added when a step changes the times. From
 step 12 on the times are for the native build. Matrices marked "–" were not timed
 again because their code path did not change.
+From step 14 on every matrix is σ and dσ/dT together, so compare that column with
+the sum of the σ and dσ/dT columns before it.
 
-| Matrix | Hybrid: baseline | step 2 | step 3 | step 4 | step 6 | step 7 | step 9 | step 10 | step 12 | step 13 | Standard: baseline | step 2 | step 3 | step 4 | step 6 | step 7 | step 9 | step 10 | step 12 | step 13 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `m1_uniform_0.01` | 53.7 | 52.4 | 30.2 | 29.3 | 24.8 | 24.8 | 25.0 | 24.7 | 24.2 | – | 52.9 | 52.2 | 29.7 | 28.6 | 24.9 | 24.8 | 24.8 | 24.7 | 24.4 | – |
-| `m1_uniform_1` | 68.3 | 66.3 | 32.6 | 31.2 | 27.7 | 27.5 | 27.6 | 27.7 | 25.9 | 25.8 | 67.5 | 65.7 | 31.9 | 30.6 | 27.8 | 27.7 | 27.7 | 27.6 | 26.1 | 26.0 |
-| `m1_uniform_25` | 59.3 | 41.5 | 25.8 | 24.9 | 22.5 | 22.3 | 21.6 | 20.0 | 18.5 | – | 71.2 | 53.3 | 28.8 | 28.1 | 26.9 | 26.7 | 26.8 | 22.3 | 20.2 | – |
-| `m1_uniform_100` | 55.5 | 39.3 | 32.8 | 32.5 | 31.5 | 29.7 | 27.0 | 24.0 | 22.7 | – | 137.6 | 119.3 | 61.7 | 61.5 | 60.0 | 60.2 | 60.4 | 39.8 | 34.9 | – |
-| `m1_uniform_200` | 42.8 | 32.2 | 28.4 | 28.2 | 27.8 | 25.4 | 22.3 | 21.1 | 19.8 | – | 139.6 | 126.5 | 61.4 | 61.2 | 60.5 | 60.9 | 60.4 | 41.1 | 35.5 | – |
-| `m1_planck_100` | 53.9 | 37.6 | 32.0 | 31.8 | 30.7 | 29.0 | 26.7 | 23.3 | 22.0 | 21.9 | 123.5 | 105.5 | 55.8 | 55.7 | 54.7 | 54.5 | 54.5 | 36.0 | 31.9 | 31.8 |
-| `m1_planck_dT_100` | 190.6 | 121.2 | 102.3 | 102.3 | 98.3 | 93.3 | 85.9 | 75.8 | 72.1 | 49.5 | 437.6 | 359.0 | 185.6 | 184.6 | 181.1 | 180.9 | 181.1 | 124.4 | 107.9 | 75.7 |
-| `m1_full_100` | 449.9 | 311.5 | 268.3 | 266.2 | 258.2 | 242.6 | 218.6 | 193.9 | 180.2 | – | 1182.3 | 1023.7 | 521.9 | 519.3 | 509.8 | 510.0 | 511.2 | 331.7 | 286.8 | – |
+| Matrix | Hybrid: baseline | step 2 | step 3 | step 4 | step 6 | step 7 | step 9 | step 10 | step 12 | step 13 | step 14 | Standard: baseline | step 2 | step 3 | step 4 | step 6 | step 7 | step 9 | step 10 | step 12 | step 13 | step 14 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `m1_uniform_0.01` | 53.7 | 52.4 | 30.2 | 29.3 | 24.8 | 24.8 | 25.0 | 24.7 | 24.2 | – | 31.0 | 52.9 | 52.2 | 29.7 | 28.6 | 24.9 | 24.8 | 24.8 | 24.7 | 24.4 | – | 31.1 |
+| `m1_uniform_1` | 68.3 | 66.3 | 32.6 | 31.2 | 27.7 | 27.5 | 27.6 | 27.7 | 25.9 | 25.8 | 32.9 | 67.5 | 65.7 | 31.9 | 30.6 | 27.8 | 27.7 | 27.7 | 27.6 | 26.1 | 26.0 | 32.8 |
+| `m1_uniform_25` | 59.3 | 41.5 | 25.8 | 24.9 | 22.5 | 22.3 | 21.6 | 20.0 | 18.5 | – | 25.2 | 71.2 | 53.3 | 28.8 | 28.1 | 26.9 | 26.7 | 26.8 | 22.3 | 20.2 | – | 27.8 |
+| `m1_uniform_100` | 55.5 | 39.3 | 32.8 | 32.5 | 31.5 | 29.7 | 27.0 | 24.0 | 22.7 | – | 29.3 | 137.6 | 119.3 | 61.7 | 61.5 | 60.0 | 60.2 | 60.4 | 39.8 | 34.9 | – | 49.5 |
+| `m1_uniform_200` | 42.8 | 32.2 | 28.4 | 28.2 | 27.8 | 25.4 | 22.3 | 21.1 | 19.8 | – | 25.5 | 139.6 | 126.5 | 61.4 | 61.2 | 60.5 | 60.9 | 60.4 | 41.1 | 35.5 | – | 51.3 |
+| `m1_planck_100` | 53.9 | 37.6 | 32.0 | 31.8 | 30.7 | 29.0 | 26.7 | 23.3 | 22.0 | 21.9 | 28.8 | 123.5 | 105.5 | 55.8 | 55.7 | 54.7 | 54.5 | 54.5 | 36.0 | 31.9 | 31.8 | 45.4 |
+| `m1_planck_dT_100` | 190.6 | 121.2 | 102.3 | 102.3 | 98.3 | 93.3 | 85.9 | 75.8 | 72.1 | 49.5 | 28.8 | 437.6 | 359.0 | 185.6 | 184.6 | 181.1 | 180.9 | 181.1 | 124.4 | 107.9 | 75.7 | 45.4 |
+| `m1_full_100` | 449.9 | 311.5 | 268.3 | 266.2 | 258.2 | 242.6 | 218.6 | 193.9 | 180.2 | – | 236.4 | 1182.3 | 1023.7 | 521.9 | 519.3 | 509.8 | 510.0 | 511.2 | 331.7 | 286.8 | – | 416.0 |
 
 ## Step 1. Measurement tools and baseline
 
@@ -1533,3 +1536,201 @@ skipped, native 1,097 passed and 58 skipped, 3 OpenMP tests each. These include
 the finite-difference tests of the full dσ/dT from step 12. `clang-tidy` has no
 findings. Of the 24 snapshot tests 23 pass. The other one contains full dσ/dT
 matrices, where 50 numbers changed by at most 9e-15.
+
+## Step 14. σ and dσ/dT in one sweep, with the cutoff
+
+### 14.1 Problem
+
+After step 13 the full dσ/dT takes two sweeps over the quadrature points, one
+with ∂Σ_E/∂T and one with Σ_E. A caller who also needs σ pays for a third one.
+All three visit the same points. Calls counted with `callgrind` for σ and dσ/dT
+of the `m1_planck` matrix at 100 keV (portable build):
+
+| Function | Calls | Distinct points | Instructions, hybrid | Instructions, standard |
+|---|---:|---:|---:|---:|
+| `sigma_E` | 133,632 | 66,816 | 615 M | 1028 M |
+| `dsigma_E_dT` | 66,816 | 66,816 | 400 M | 757 M |
+
+Every method for ∂Σ_E/∂T already sums the series of Σ_E on the way. For example,
+term n of the asymptotic series for ∂Σ_E/∂T is term n of Σ_E times
+(λ₊ − κ)/τ² + (n − 2)/τ. So one evaluation can return both values.
+
+`compute_dsigma_dT_matrix` also had no cutoff and computed every pair of groups.
+
+### 14.2 Change
+
+One function replaces `compute_sigma_matrix`, `compute_dsigma_dT_matrix` and
+`compute_kernel_derivative_contribution` of `ComptonMultigroupKernel`:
+
+```python
+sigma, dsigma_dT = multigroup.compute_sigma_and_dsigma_dT(kernel, num_angle_bins=4, T=T)
+```
+
+**Matrices.** With the kernel K integrated over E′ and ξ, and p = w/D,
+
+σ = 2π ∫ p K dE
+
+dσ/dT = 2π ∫ (p · ∂K/∂T + ∂p/∂T · K) dE
+
+The integrals over ξ, E′ and E now sum the pair (Σ_E, ∂Σ_E/∂T). The nodes depend
+only on E, T and the group, not on the integrand, so both values can share them.
+At each E node K and ∂K/∂T are combined with the two weights of step 13.
+
+**Kernels.** The solvers have a new function `sigma_E_and_dsigma_E_dT`. The
+rational kernel and both series each had one loop for Σ_E and a second one for
+∂Σ_E/∂T. Each now has one loop that always computes both. `sigma_E` and
+`dsigma_E_dT` still exist and return one of the two values.
+
+The solvers choose the method once for both values. A series in double precision is
+accepted only if both reported errors are below the tolerance. Otherwise both
+values go to the next method: double-double in the standard solver, Eq. (38) in
+the hybrid one. The one exception is the asymptotic series of the hybrid solver.
+If it misses its tolerance, Eq. (38) is evaluated too, and each value is taken from
+the method that reports the smaller error.
+
+**Cutoff.** `cutoff_ratio` (default 1e-8) now applies to both matrices. Going
+outward from the diagonal, a direction ends after the first group whose σ, summed
+over angles, is below `cutoff_ratio` times the diagonal. The test uses σ because
+dσ/dT changes sign: one small element does not mean that the next ones are small.
+
+### 14.3 What the cutoff loses
+
+Measured before the change with 32 groups from 0.1 to 1000 keV, Planck and uniform
+weights. In all ten matrices σ falls steadily away from the diagonal once it is
+below 1e-3 of it.
+
+| T (keV) | 0.1 | 1 | 10 | 100 | 500 |
+|---|---:|---:|---:|---:|---:|
+| Group pairs computed | 16–17% | 21–22% | 38% | 73% | 92% |
+
+The skipped part of dσ/dT is at most 4e-9 of the sum of |dσ/dT| over the row (1e-8
+for 96 groups), and at most 4e-7 within one angle bin. The goal for matrices is
+1e-4.
+
+### 14.4 Result
+
+Native build, 16 threads, 8 angle bins, default quadrature orders, median of three
+alternating rounds, in milliseconds. "Before" is commit `d30d381`, where σ uses
+the cutoff and dσ/dT does not.
+
+| Groups | T (keV) | Solver | Before: σ | Before: dσ/dT | Now: both | Both, faster by | Only dσ/dT needed, faster by | Only σ needed, slower by |
+|---:|---:|---|---:|---:|---:|---:|---:|---:|
+| 16 | 1 | hybrid | 255 | 994 | 332 | 3.8× | 3.0× | 1.30× |
+| |  | standard | 255 | 968 | 331 | 3.7× | 2.9× | 1.30× |
+| 16 | 10 | hybrid | 330 | 1024 | 442 | 3.1× | 2.3× | 1.34× |
+| |  | standard | 348 | 1028 | 441 | 3.1× | 2.3× | 1.27× |
+| 16 | 100 | hybrid | 821 | 2062 | 1087 | 2.7× | 1.9× | 1.32× |
+| |  | standard | 1503 | 3826 | 2237 | 2.4× | 1.7× | 1.49× |
+| 32 | 1 | hybrid | 576 | 3024 | 722 | 5.0× | 4.2× | 1.25× |
+| |  | standard | 586 | 3073 | 733 | 5.0× | 4.2× | 1.25× |
+| 32 | 10 | hybrid | 947 | 3546 | 1295 | 3.5× | 2.7× | 1.37× |
+| |  | standard | 955 | 3563 | 1271 | 3.6× | 2.8× | 1.33× |
+| 32 | 100 | hybrid | 2978 | 7722 | 3953 | 2.7× | 2.0× | 1.33× |
+| |  | standard | 5598 | 14564 | 8355 | 2.4× | 1.7× | 1.49× |
+
+The single sweep alone, with `cutoff_ratio=None` in both versions, gives 2.2–2.5×
+in all of these cases (one round for the new version). The rest is the cutoff, which
+helps most in cold matrices.
+
+On one thread (`m1_planck`, no cutoff):
+
+| T (keV) | Solver | Before: σ | Before: dσ/dT | Now: both | Faster by |
+|---:|---|---:|---:|---:|---:|
+| 1 | hybrid | 27.3 | 56.6 | 35.0 | 2.40× |
+| | standard | 27.6 | 56.9 | 34.8 | 2.43× |
+| 100 | hybrid | 21.9 | 49.5 | 28.8 | 2.48× |
+| | standard | 31.6 | 75.6 | 45.4 | 2.36× |
+
+`callgrind` after the change: 66,816 kernel calls with 422 M instructions (hybrid)
+and 800 M (standard). That is 5–6% more than `dsigma_E_dT` alone, and 42% (hybrid)
+and 45% (standard) of the three sweeps before.
+
+Time per point on one core for the points of `m1_planck_100`, portable build:
+
+| Solver | Before: `sigma_E` (ns) | Before: `dsigma_E_dT` (ns) | Before: both (ns) | Now: any of the three (ns) |
+|---|---:|---:|---:|---:|
+| hybrid | 327 | 407 | 733 | 418 |
+| standard | 521 | 748 | 1269 | 779 |
+
+A caller who only needs `sigma_E` pays for both values: 1.3× (hybrid) and 1.5×
+(standard) of the time before.
+
+### 14.5 What went wrong on the way
+
+**Order of the panels.** The first version gave wrong matrices although all
+kernel values were right. `integrate_E` added its panels as `left + middle +
+right`, and the integral over stored node values relies on the panels being
+visited in this order. C++ does not fix the order in which the operands of `+`
+are evaluated. For `double`, GCC went from left to right. For the pair type,
+whose `+` is a function call, it went from right to left. The panels are now
+added in separate statements, so the order no longer depends on the compiler.
+
+**Too much bookkeeping.** An earlier version could compute Σ_E, ∂Σ_E/∂T or both,
+and ended, accepted and retried each value on its own. That kept all values
+bit-identical to step 13 and single `sigma_E` calls cheap. But the matrices always need
+both values, and they are not faster with it. It was removed.
+
+**Choosing by the reported error at hot points.** For the hot points, too, we tried
+to take each value from the method with the smaller reported error. This gave 22
+derivatives with errors above 1e-7, up to 3e-6, because the power series reports too
+small an error where P₊ − P₋ cancels. At hot points both values therefore come from
+the same method.
+
+### 14.6 Accuracy
+
+Values are no longer bit-identical to step 13, because the method is now chosen for
+both values together, and so is the number of terms in the power series. At the
+643,024 accuracy points (portable build):
+
+| Solver | Value | Bit-identical | Moved by more than 1e-10 |
+|---|---|---:|---:|
+| hybrid | Σ_E | 582,250 | 656 |
+| | ∂Σ_E/∂T | 643,001 | 23 |
+| standard | Σ_E | 488,797 | 36,580 |
+| | ∂Σ_E/∂T | 643,016 | 8 |
+
+The moved points were compared with 50-digit integrals, all of them except for Σ_E
+of the standard solver, where 699 were sampled:
+
+| Solver | Value | Points checked | Largest error before | Largest error now |
+|---|---|---:|---:|---:|
+| hybrid | Σ_E | 643 | 7.5e-8 | 4.9e-9 |
+| | ∂Σ_E/∂T | 23 | 1.1e-5 | 1.3e-8 |
+| standard | Σ_E | 699 | 2.3e-6 | 6.5e-8 |
+| | ∂Σ_E/∂T | 8 | 7.6e-8 | 2.8e-10 |
+
+So no checked point has an error above 1e-7 now. In the standard solver 13 sampled
+points became slightly worse, up to 6.5e-8. The first row leaves out 13 values
+between 1e-305 and 1e-290, next to the underflow limit, whose errors fell from at
+most 3e-4 to 5e-12.
+
+The accuracy check reports 5 new points outside the tolerance, all ∂Σ_E/∂T of the
+hybrid solver. Its reference there is the old value, and the old value was wrong:
+the errors against the 50-digit integrals fell from up to 9.3e-6 to below 5e-9. For Σ_E of
+the standard solver the number of points outside fell from 669 to 53.
+
+**Matrices.** The largest change of any element above 1e-3 of the matrix maximum is
+1.7e-8. For 7 groups from 0.1 to 300 keV, 4 angle bins, five weight functions,
+T = 0.1, 1, 10 and 100 keV and no cutoff, σ changes by at most 8.8e-9 and dσ/dT by
+at most 5.4e-9. The goal for matrices is 1e-4.
+
+### 14.7 Checks
+
+All tests pass: portable 1,094 passed and 66 skipped, native 1,102 passed and 58
+skipped, 3 OpenMP tests each. The OpenMP test now compares both matrices on 1 and 4
+threads, bit by bit. `clang-tidy` has no findings.
+
+New tests check that the joint kernel call returns the values of the separate
+calls, that both matrices skip the same groups, that the computed elements do not
+change with the cutoff, and that less than 1e-7 of a row is lost. The test that
+compared the full derivative with `compute_kernel_derivative_contribution` for a
+uniform weight now compares it with a finite difference of σ. The test that dσ/dT
+ignores the cutoff is gone, and so is the snapshot of
+`compute_kernel_derivative_contribution`. The test that a rejected power series sends
+one value to Eq. (38) now expects both values to go there.
+
+Of the remaining 23 snapshot tests 15 pass. The other 8 compare matrices and
+hybrid kernel results bit by bit with step 10. Their matrix elements differ by
+at most 1e-8 and their Σ_E values by at most 2.4e-8. Of the 11,097 ∂Σ_E/∂T
+values 5 differ, by at most 8.9e-7. That one had an error of 8.9e-7 before and
+has 1e-11 now.
