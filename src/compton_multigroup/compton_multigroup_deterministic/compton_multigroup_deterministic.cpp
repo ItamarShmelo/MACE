@@ -14,6 +14,7 @@
 #include <memory>
 #include <numbers>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -257,9 +258,7 @@ double integrate_Ep_ridge(
 
 double ComptonMultigroupKernel::integrate_xi_bin(
     ComptonKernelSolver const& kernel,
-    ComptonResult (
-        ComptonKernelSolver::*eval)(double, double, double, double)
-        const,
+    KernelMethod const eval,
     double const E,
     double const Ep,
     double const xi_lo,
@@ -338,9 +337,7 @@ double ComptonMultigroupKernel::integrate_xi_bin(
 
 double ComptonMultigroupKernel::integrate_Ep_xi_bin(
     ComptonKernelSolver const& kernel,
-    ComptonResult (
-        ComptonKernelSolver::*eval)(double, double, double, double)
-        const,
+    KernelMethod const eval,
     double const E,
     double const Ep_lo,
     double const Ep_hi,
@@ -375,49 +372,25 @@ double ComptonMultigroupKernel::integrate_Ep_xi_bin(
         ep_elastic_core_rule_);
 }
 
-double ComptonMultigroupKernel::integrate_E_Ep_xi_bin(
-    ComptonKernelSolver const& kernel,
-    ComptonResult (
-        ComptonKernelSolver::*eval)(double, double, double, double)
-        const,
-    int const g,
-    int const gp,
-    double const xi_lo,
-    double const xi_hi,
-    double const T,
-    KernelMultiplier const& multiplier) const
+template <typename F>
+double
+ComptonMultigroupKernel::integrate_E(F const& f, int const g, double const T)
+    const
 {
     double const E_lo = group_boundaries_[g];
     double const E_hi = group_boundaries_[g + 1];
-    double const Ep_lo = group_boundaries_[gp];
-    double const Ep_hi = group_boundaries_[gp + 1];
-
-    auto E_integrand = [&](double const E) {
-        double const w = weight_func_->weight(E, T);
-        double const inner = integrate_Ep_xi_bin(
-            kernel,
-            eval,
-            E,
-            Ep_lo,
-            Ep_hi,
-            xi_lo,
-            xi_hi,
-            T,
-            multiplier);
-        return w * inner;
-    };
 
     auto integrate_sub = [&](double const a, double const b) -> double {
         if (!(b > a)) {
             return 0.0;
         }
         if (b / a <= log_e_panel_ratio_) {
-            return legendre_integrate(E_integrand, e_panel_rule_, a, b);
+            return legendre_integrate(f, e_panel_rule_, a, b);
         }
         if (weight_func_->weight(a, T) >= weight_func_->weight(b, T)) {
-            return log_legendre_integrate(E_integrand, e_panel_rule_, a, b);
+            return log_legendre_integrate(f, e_panel_rule_, a, b);
         }
-        return rlog_legendre_integrate(E_integrand, e_panel_rule_, a, b);
+        return rlog_legendre_integrate(f, e_panel_rule_, a, b);
     };
 
     auto integrate_middle = [&](double const a, double const b) -> double {
@@ -440,11 +413,106 @@ double ComptonMultigroupKernel::integrate_E_Ep_xi_bin(
     return integrate_middle(E_lo, E_hi);
 }
 
+std::vector<double>
+ComptonMultigroupKernel::determine_E_nodes(int const g, double const T) const
+{
+    std::vector<double> E_nodes;
+    integrate_E(
+        [&](double const E) {
+            E_nodes.push_back(E);
+            return 0.0;
+        },
+        g,
+        T);
+    return E_nodes;
+}
+
+double ComptonMultigroupKernel::integrate_E_from_node_values(
+    std::span<double const> const node_values,
+    int const g,
+    double const T) const
+{
+    std::size_t next = 0;
+    return integrate_E([&](double) { return node_values[next++]; }, g, T);
+}
+
+// One flat loop over (angle bin, E node): with GCC's runtime, a thread that
+// waits at the end of a taskloop only runs tasks of that loop, so a further
+// level of nesting would leave threads idle.
+// default(shared): otherwise GCC makes the reference `multiplier` firstprivate,
+// copying it as the abstract KernelMultiplier.
+std::vector<double> ComptonMultigroupKernel::evaluate_integrand_at_E_nodes(
+    ComptonKernelSolver const& kernel,
+    KernelMethod const eval,
+    std::vector<double> const& E_nodes,
+    int const gp,
+    int const num_angle_bins,
+    double const T,
+    KernelMultiplier const& multiplier) const
+{
+    double const dxi = 2.0 / static_cast<double>(num_angle_bins);
+    std::size_t const num_nodes = E_nodes.size();
+
+    std::vector<double> node_values(num_angle_bins * num_nodes);
+#pragma omp taskloop grainsize(1) collapse(2) default(shared)
+    for (int a = 0; a < num_angle_bins; ++a) {
+        for (std::size_t i = 0; i < num_nodes; ++i) {
+            double const xi_lo = -1.0 + a * dxi;
+            double const xi_hi =
+                std::min(-1.0 + (a + 1) * dxi, 1.0 - constants::XI_UPPER_EPS);
+            double const w = weight_func_->weight(E_nodes[i], T);
+            double const inner = integrate_Ep_xi_bin(
+                kernel,
+                eval,
+                E_nodes[i],
+                group_boundaries_[gp],
+                group_boundaries_[gp + 1],
+                xi_lo,
+                xi_hi,
+                T,
+                multiplier);
+            node_values[a * num_nodes + i] = w * inner;
+        }
+    }
+    return node_values;
+}
+
+double ComptonMultigroupKernel::compute_group_pair(
+    ComptonKernelSolver const& kernel,
+    KernelMethod const eval,
+    int const g,
+    int const gp,
+    std::vector<double> const& E_nodes,
+    double const inv_denom,
+    double const T,
+    KernelMultiplier const& multiplier,
+    std::span<double> const angle_bins) const
+{
+    std::vector<double> const node_values = evaluate_integrand_at_E_nodes(
+        kernel,
+        eval,
+        E_nodes,
+        gp,
+        static_cast<int>(angle_bins.size()),
+        T,
+        multiplier);
+
+    std::size_t const num_nodes = E_nodes.size();
+    double magnitude = 0.0;
+    for (std::size_t a = 0; a < angle_bins.size(); ++a) {
+        double const numerator = integrate_E_from_node_values(
+            std::span(node_values).subspan(a * num_nodes, num_nodes),
+            g,
+            T);
+        angle_bins[a] = 2.0 * std::numbers::pi * numerator * inv_denom;
+        magnitude += std::abs(angle_bins[a]);
+    }
+    return magnitude;
+}
+
 std::vector<double> ComptonMultigroupKernel::compute_xi_integral_impl(
     ComptonKernelSolver const& kernel,
-    ComptonResult (
-        ComptonKernelSolver::*eval)(double, double, double, double)
-        const,
+    KernelMethod const eval,
     double const E,
     double const Ep,
     int const num_xi_bins,
@@ -483,9 +551,7 @@ std::vector<double> ComptonMultigroupKernel::compute_xi_integral_impl(
 
 std::vector<double> ComptonMultigroupKernel::compute_Ep_xi_integral_impl(
     ComptonKernelSolver const& kernel,
-    ComptonResult (
-        ComptonKernelSolver::*eval)(double, double, double, double)
-        const,
+    KernelMethod const eval,
     double const E,
     double const Ep_lo,
     double const Ep_hi,
@@ -554,24 +620,21 @@ std::vector<double> ComptonMultigroupKernel::compute_Ep_xi_integral_impl(
 //      most of the scattered energy stays near the incoming energy,
 //      so distant target groups contribute negligibly.
 //
-//   3. Each selected (g, gp, angle) bin is evaluated by
-//   integrate_E_Ep_xi_bin().
+//   3. Each selected group pair is evaluated by compute_group_pair().
 //
-// OpenMP: each incoming group g is a task, and each angle bin of a
-// (g, gp) pair is a nested task, so idle threads take angle bins from any g.
-// A flat parallel loop over g caps the speedup at G and at the cost of the
-// slowest group, and a parallel loop over angle bins alone leaves the
-// angle-integrated matrix (num_angle_bins = 1) serial.  The gp traversal
-// stays serial within g because each cutoff test needs the previous gp.
+// OpenMP: threads take one incoming group g at a time.  Its E nodes are tasks
+// (see evaluate_integrand_at_E_nodes()), which threads that find no further g
+// run at the end of the loop.  The gp traversal stays serial within g because
+// each cutoff test needs the previous gp.  The loop over g is not a taskloop:
+// with more than 64 groups per thread, GCC's runtime would run it on a single
+// thread.
 //
 // E' uses fixed-order GL via integrate_Ep_ridge (no adaptive refinement).
 // Convergence is controlled by ep_edge_order and ep_interior_order.
 
 std::vector<double> ComptonMultigroupKernel::compute_matrix_impl(
     ComptonKernelSolver const& kernel,
-    ComptonResult (
-        ComptonKernelSolver::*eval)(double, double, double, double)
-        const,
+    KernelMethod const eval,
     int const num_angle_bins,
     double const T,
     KernelMultiplier const& multiplier,
@@ -589,9 +652,6 @@ std::vector<double> ComptonMultigroupKernel::compute_matrix_impl(
         static_cast<std::size_t>(G) * G * num_angle_bins,
         0.0);
 
-    // Uniform angle-bin width: ξ ∈ [-1, 1] split into num_angle_bins slices.
-    double const dxi = 2.0 / static_cast<double>(num_angle_bins);
-
     ComputeLogger logger(
         "deterministic",
         std::format(
@@ -601,11 +661,7 @@ std::vector<double> ComptonMultigroupKernel::compute_matrix_impl(
             T / units::kev_kelvin));
 
 // --- Main loop over incoming groups g ---
-// default(shared) on both taskloops: otherwise GCC makes the reference
-// `multiplier` firstprivate, copying it as the abstract KernelMultiplier.
-#pragma omp parallel
-#pragma omp single
-#pragma omp taskloop grainsize(1) default(shared)
+#pragma omp parallel for schedule(dynamic, 1)
     for (int g = 0; g < G; ++g) {
         double const denom = weight_func_->compute_denominator(
             group_boundaries_[g],
@@ -613,68 +669,51 @@ std::vector<double> ComptonMultigroupKernel::compute_matrix_impl(
             T);
         double const inv_denom = 1.0 / denom;
 
-        auto do_group = [&](int const gp) {
-            std::size_t const base =
-                static_cast<std::size_t>(g) * G * num_angle_bins +
-                static_cast<std::size_t>(gp) * num_angle_bins;
+        // The E nodes are the same for every target group and angle bin.
+        std::vector<double> const E_nodes = determine_E_nodes(g, T);
 
-#pragma omp taskloop grainsize(1) default(shared)
-            for (int a = 0; a < num_angle_bins; ++a) {
-                double const xi_lo = -1.0 + a * dxi;
-                double const xi_hi = std::min(
-                    -1.0 + (a + 1) * dxi,
-                    1.0 - constants::XI_UPPER_EPS);
-
-                double const numerator = integrate_E_Ep_xi_bin(
-                    kernel,
-                    eval,
-                    g,
-                    gp,
-                    xi_lo,
-                    xi_hi,
-                    T,
-                    multiplier);
-
-                result[base + static_cast<std::size_t>(a)] =
-                    2.0 * std::numbers::pi * numerator * inv_denom;
-            }
-
-            // Summed in a fixed order after the taskloop so that the cutoff
-            // decision does not depend on the thread count.
-            double group_sum = 0.0;
-            for (int a = 0; a < num_angle_bins; ++a) {
-                group_sum +=
-                    std::abs(result[base + static_cast<std::size_t>(a)]);
-            }
-            return group_sum;
+        // Fills the angle bins of (g, gp) and returns their summed magnitude.
+        auto const compute_target_group = [&](int const gp) {
+            std::size_t const first_bin =
+                (static_cast<std::size_t>(g) * G + gp) * num_angle_bins;
+            return compute_group_pair(
+                kernel,
+                eval,
+                g,
+                gp,
+                E_nodes,
+                inv_denom,
+                T,
+                multiplier,
+                std::span(result).subspan(first_bin, num_angle_bins));
         };
 
         // --- Outward-from-peak target-group traversal ---
         int const gp_peak = g;
 
-        double const peak_sum = do_group(gp_peak);
+        double const peak_sum = compute_target_group(gp_peak);
 
         if (effective_cutoff.has_value()) {
             double const cutoff = effective_cutoff.value() * peak_sum;
 
             // Expand rightward (higher E' groups) until below cutoff.
             for (int gp = gp_peak + 1; gp < G; ++gp) {
-                if (do_group(gp) < cutoff) {
+                if (compute_target_group(gp) < cutoff) {
                     break;
                 }
             }
             // Expand leftward (lower E' groups) until below cutoff.
             for (int gp = gp_peak - 1; gp >= 0; --gp) {
-                if (do_group(gp) < cutoff) {
+                if (compute_target_group(gp) < cutoff) {
                     break;
                 }
             }
         } else {
             for (int gp = gp_peak + 1; gp < G; ++gp) {
-                do_group(gp);
+                compute_target_group(gp);
             }
             for (int gp = gp_peak - 1; gp >= 0; --gp) {
-                do_group(gp);
+                compute_target_group(gp);
             }
         }
     }

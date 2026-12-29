@@ -65,6 +65,7 @@
 #include <memory>
 #include <numbers>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -192,6 +193,13 @@ class ConstantMultiplier : public KernelMultiplier {
     }
 };
 
+/// A kernel method, such as &ComptonKernelSolver::sigma_E.
+using KernelMethod = ComptonResult (ComptonKernelSolver::*)(
+    double E,
+    double E_prime,
+    double xi,
+    double T) const;
+
 /**
  * @brief Computes the weighted multigroup-multiangle Compton scattering
  *        matrix by fixed-order Gauss-Legendre quadrature.
@@ -300,7 +308,7 @@ class ComptonMultigroupKernel {
      * once the angle-summed magnitude drops below its value × peak_value;
      * otherwise all target groups are evaluated.
      *
-     * Each selected (g, gp, angle) bin is evaluated by integrate_E_Ep_xi_bin().
+     * Each selected group pair is evaluated by compute_group_pair().
      *
      * @param kernel         Point-wise kernel evaluator.
      * @param eval           Pointer-to-member: sigma_E or dsigma_E_dT.
@@ -314,9 +322,7 @@ class ComptonMultigroupKernel {
      */
     std::vector<double> compute_matrix_impl(
         ComptonKernelSolver const& kernel,
-        ComptonResult (
-            ComptonKernelSolver::*eval)(double, double, double, double)
-            const,
+        KernelMethod eval,
         int num_angle_bins,
         double T,
         KernelMultiplier const& multiplier,
@@ -332,9 +338,7 @@ class ComptonMultigroupKernel {
      */
     double integrate_xi_bin(
         ComptonKernelSolver const& kernel,
-        ComptonResult (
-            ComptonKernelSolver::*eval)(double, double, double, double)
-            const,
+        KernelMethod eval,
         double E,
         double Ep,
         double xi_lo,
@@ -352,9 +356,7 @@ class ComptonMultigroupKernel {
      */
     double integrate_Ep_xi_bin(
         ComptonKernelSolver const& kernel,
-        ComptonResult (
-            ComptonKernelSolver::*eval)(double, double, double, double)
-            const,
+        KernelMethod eval,
         double E,
         double Ep_lo,
         double Ep_hi,
@@ -364,33 +366,67 @@ class ComptonMultigroupKernel {
         KernelMultiplier const& multiplier) const;
 
     /**
-     * @brief Integrate over E, E', and a single ξ bin for one group pair.
+     * @brief ∫ f(E) dE over the incoming group g.
      *
-     * Integrates w(E,T) * integrate_Ep_xi_bin over the incoming E group
-     * using feature-aware E-axis panels computed on demand for g.
-     *
-     * @return ∫_{E_lo}^{E_hi} w(E,T) ∫_{Ep_lo}^{Ep_hi} ∫_{xi_lo}^{xi_hi}
-     *         multiplier · kernel dξ dE' dE
+     * Uses feature-aware E-axis panels computed on demand for g.  The nodes
+     * and their order depend only on g and T, never on the values of f.
      */
-    double integrate_E_Ep_xi_bin(
-        ComptonKernelSolver const& kernel,
-        ComptonResult (
-            ComptonKernelSolver::*eval)(double, double, double, double)
-            const,
+    template <typename F> double integrate_E(F const& f, int g, double T) const;
+
+    /** @brief The E nodes of integrate_E(), in the order it visits them. */
+    std::vector<double> determine_E_nodes(int g, double T) const;
+
+    /**
+     * @brief integrate_E() of a function known only by its values at the nodes.
+     *
+     * @param node_values f(E) at each node of determine_E_nodes(g, T), in order.
+     */
+    double integrate_E_from_node_values(
+        std::span<double const> node_values,
         int g,
+        double T) const;
+
+    /**
+     * @brief The integrand of the E integral, w(E,T) * integrate_Ep_xi_bin(),
+     * for every angle bin at every E node.
+     *
+     * Each (angle bin, E node) pair is one OpenMP task.
+     *
+     * @return Flat vector indexed as node_values[a * E_nodes.size() + node].
+     */
+    std::vector<double> evaluate_integrand_at_E_nodes(
+        ComptonKernelSolver const& kernel,
+        KernelMethod eval,
+        std::vector<double> const& E_nodes,
         int gp,
-        double xi_lo,
-        double xi_hi,
+        int num_angle_bins,
         double T,
         KernelMultiplier const& multiplier) const;
+
+    /**
+     * @brief Compute the matrix elements of one group pair (g, gp).
+     *
+     * @param E_nodes    determine_E_nodes(g, T).
+     * @param inv_denom  1 / ∫ w(E,T) dE over g.
+     * @param angle_bins Output: one matrix element per angle bin.
+     * @return Σ |angle_bins|, for the cutoff test.
+     */
+    double compute_group_pair(
+        ComptonKernelSolver const& kernel,
+        KernelMethod eval,
+        int g,
+        int gp,
+        std::vector<double> const& E_nodes,
+        double inv_denom,
+        double T,
+        KernelMultiplier const& multiplier,
+        std::span<double> angle_bins) const;
 
   public:
     /** @brief Integrate the kernel over ξ bins for fixed (E, E'). */
     std::vector<double> compute_xi_integral_impl(
         ComptonKernelSolver const& kernel,
-        ComptonResult (
-            ComptonKernelSolver::*eval)(double, double, double, double)
-            const,
+        KernelMethod eval,
         double E,
         double Ep,
         int num_xi_bins,
@@ -400,9 +436,7 @@ class ComptonMultigroupKernel {
     /** @brief Integrate the kernel over E' and ξ bins for fixed E. */
     std::vector<double> compute_Ep_xi_integral_impl(
         ComptonKernelSolver const& kernel,
-        ComptonResult (
-            ComptonKernelSolver::*eval)(double, double, double, double)
-            const,
+        KernelMethod eval,
         double E,
         double Ep_lo,
         double Ep_hi,

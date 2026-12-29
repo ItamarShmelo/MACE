@@ -30,8 +30,8 @@ The baseline is commit `e66b4f5`.
 | 8 | Eq. (38) where the asymptotic series is inaccurate (accuracy, not speed) | S8, reduced | done, changes values |
 | 9 | Inline the Taylor series into the pole loop | S9, simpler | done |
 | 10 | Ê by convergents | S10 | done, changes values |
-| 11 | OpenMP: task trace, then the three scheduling changes | 5 | next |
-| 12 | Optional target architecture | 6 | |
+| 11 | OpenMP: smaller tasks, no idle waiting | 5, simpler | done |
+| 12 | Optional target architecture | 6 | next |
 | 13 | Two passes instead of three for the full dσ/dT | S13 | |
 | 14 | Release the Python GIL | – | |
 | 15 | Quadrature defaults | 7 | changes values |
@@ -1042,3 +1042,206 @@ step, but it was not documented; `known_limitations.md` now says so.
 All 1,089 tests pass, and the three OpenMP tests. Five of the 24 snapshot
 tests compare hybrid values bit by bit and differ, as expected. With this
 step accepted, the new values become the reference for later steps.
+
+## Step 11. OpenMP: smaller tasks, no idle waiting
+
+*Original report: section 5 (O1–O3), replaced by one simpler change. Values:
+bit-identical, for every number of threads.*
+
+### 11.1 Problem
+
+Time of `m1_full_100` on more threads, before this step:
+
+| Threads | 1 | 2 | 4 | 8 | 12 | 16 |
+|---|---:|---:|---:|---:|---:|---:|
+| Hybrid (ms) | 193.7 | 98.2 | 51.4 | 28.6 | 22.4 | 21.6 |
+| Standard (ms) | 331.9 | 167.0 | 105.5 | 59.8 | 49.4 | 49.5 |
+
+Sixteen threads give a speedup of only 9.0 and 6.7, and the last four threads
+add almost nothing.
+
+To see why, the benchmark program got a `trace` command. It wraps the solver
+and records which thread evaluates which part of the matrix, and when. The
+library itself is not changed for this. `trace_summary.py` at 16 threads:
+
+```text
+                                       hybrid      standard
+total time                             24.7 ms     50.1 ms
+work, summed over the threads         216.0 ms    359.6 ms
+threads busy on average                 8.8         7.2
+serial chain of the slowest group      24.6 ms     50.0 ms
+largest bin (g, g', angle)             14.4 ms     27.3 ms
+largest E node of a bin                 1.2 ms      4.5 ms
+```
+
+There are two separate causes.
+
+**1. A chain of large tasks.** The smallest task was one bin (g, g′, angle).
+For each incoming group g, the target groups g′ are done one after another,
+because the cutoff may stop the sequence. Each g′ waits for its slowest angle
+bin, and the sum of these waits is the "serial chain". The matrix took exactly
+as long as the longest chain. More threads cannot shorten that.
+
+**2. Threads that wait instead of working.** The timeline of eight threads
+(standard solver; one character is 1.5 ms, the digit is the incoming group, a
+dot is idle):
+
+```text
+before                                              after
+0  ......................................    0%     000000000011111300000000311111.   100%
+1  222222222222222222333333311311111111..   96%     000000000000111300000000311111.   100%
+2  00000000000033333233000000000000.00...   91%     11111111111111111111111111111..    96%
+3  11111111111111111111111111111111111...   94%     222222222222222222222003311111.   100%
+4  0000000000000000000000000000.....00...   80%     000000000001111300000000311110.   100%
+5  00000000000033332330000000000011111111  100%     333333333333333333333333333333.    99%
+6  0000000000000111111100000000000000000.   98%     0000000000..000000000000000000.    91%
+7  3333333333333....33..3333333311111111.   80%     000000000000111300000000311111.   100%
+```
+
+Thread 0 did nothing at all. With GCC's OpenMP runtime, a thread that waits at
+the end of a `taskloop` only runs tasks of that same loop (`GOMP_taskgroup_end`
+in `libgomp/task.c`), while a thread at a barrier runs any task. Thread 0 creates the tasks for the groups
+and then waits at the end of that loop. Once all groups had started, it had
+nothing left that it was allowed to run. Threads 4 and 7 lose time in the same
+way, waiting at the end of the loop over angle bins.
+
+### 11.2 Change
+
+* **Smaller tasks.** A bin is an integral over E, and its E nodes are
+  independent. Each (angle bin, E node) pair is now a task. The largest one
+  takes 1.2 ms (hybrid) or 4.5 ms (standard), instead of 14 and 27 ms, so
+  the chain of target groups is short.
+* **One flat loop.** The E nodes are the same for every angle bin, so one loop
+  covers angle bins and nodes together. A thread that waits for the target
+  group can now help with any of its nodes.
+* **`parallel for schedule(dynamic, 1)`** for the loop over incoming groups,
+  instead of a `taskloop`. No thread creates these groups as tasks and waits
+  for them. A thread that finds no further group goes to the barrier at the end
+  of the loop, where it may run any task.
+
+The first version kept the `taskloop` and added `nogroup`, which also lets the
+creating thread go to the barrier. It is as fast, but it fails with few
+threads: GCC runs a whole `taskloop` on one thread if it would bring the queue
+above 64 tasks per thread. With more groups than that, and an inner loop that
+is also over the limit, nothing ran in parallel. Two threads, 16 angle bins,
+low orders (seconds):
+
+| Groups | Step 10 | `taskloop nogroup` | `parallel for` (this step) |
+|---:|---:|---:|---:|
+| 120 | 0.92 | 0.91 | 0.92 |
+| 136 | 1.20 | 2.54 | 1.13 |
+
+A `parallel for` does not queue the groups, so the limit does not apply to
+them.
+
+The E quadrature chooses its nodes from the group edges and the temperature,
+never from the values of the integrand. So the code runs the quadrature once
+to collect the nodes, evaluates them in parallel, and runs it again with the
+computed values. The sums are formed in the same order as before, and the
+result does not depend on the number of threads.
+
+In the code: `determine_E_nodes` collects the nodes,
+`evaluate_integrand_at_E_nodes` is the parallel loop, and
+`integrate_E_from_node_values` is the quadrature of the computed values.
+`compute_group_pair` combines them for one (g, g′).
+`compute_matrix_impl` keeps the loop over g and the walk over the target
+groups.
+
+### 11.3 Result
+
+`m1_full_100`, median of three alternating rounds:
+
+| Threads | Hybrid: before | after | speedup over 1 thread | Standard: before | after | speedup over 1 thread |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 193.7 | 193.8 | 1.0 | 331.9 | 331.6 | 1.0 |
+| 2 | 98.2 | 97.6 | 2.0 | 167.0 | 166.7 | 2.0 |
+| 4 | 51.4 | 49.5 | 3.9 | 105.5 | 84.9 | 3.9 |
+| 8 | 28.6 | 25.5 | 7.6 | 59.8 | 43.7 | 7.6 |
+| 12 | 22.4 | 17.4 | 11.1 | 49.4 | 29.6 | 11.2 |
+| 16 | 21.6 | 13.3 | 14.6 | 49.5 | 22.5 | 14.7 |
+
+In the trace, 15.5 (hybrid) and 15.4 (standard) of the 16 threads are now
+busy on average.
+
+Other small matrices at 16 threads (ms):
+
+| Matrix | Solver | Before | After | Faster by |
+|---|---|---:|---:|---:|
+| `m1_uniform_1` | hybrid | 4.8 | 3.0 | 1.6× |
+| `m1_uniform_100` | hybrid | 3.4 | 2.3 | 1.5× |
+| `m1_uniform_100` | standard | 6.4 | 3.4 | 1.9× |
+| `m1_planck_dT_100` | hybrid | 10.6 | 7.1 | 1.5× |
+| `m1_planck_dT_100` | standard | 22.3 | 10.4 | 2.1× |
+
+Matrices with 16 or 32 groups and 8 angle bins, at 16 threads (seconds; best of
+two runs, the original code ran once):
+
+| Matrix | Solver | Original code | Step 10 | Step 11 | This step | All steps |
+|---|---|---:|---:|---:|---:|---:|
+| `m2g32_sigma_1` | hybrid | 1.73 | 0.640 | 0.609 | 1.05× | 2.8× |
+| | standard | 1.71 | 0.637 | 0.608 | 1.05× | 2.8× |
+| `m2g32_sigma_100` | hybrid | 7.23 | 3.34 | 3.28 | 1.02× | 2.2× |
+| | standard | 25.0 | 6.71 | 6.67 | 1.01× | 3.8× |
+| `m2g16_dT_100` | hybrid | 8.36 | 3.43 | 3.19 | 1.07× | 2.6× |
+| | standard | 27.0 | 7.20 | 6.47 | 1.11× | 4.2× |
+
+With this many groups there were already enough tasks, so this step adds
+little. The gain comes from the faster kernels of the earlier steps.
+
+Still larger matrices do not change (seconds, 16 threads):
+
+| Matrix | Solver | Step 10 | Step 11 |
+|---|---|---:|---:|
+| `m2g64_sigma_1` | hybrid | 1.50 | 1.48 |
+| `m2g64_sigma_100` | hybrid | 12.51 | 12.42 |
+| | standard | 25.67 | 25.75 |
+| `m2g64_dT_100` | hybrid | 47.41 | 46.95 |
+| `m2g128_sigma_1` | hybrid | 4.54 | 4.52 |
+| `m2g128_sigma_100` | hybrid | 48.44 | 48.21 |
+| | standard | 100.39 | 100.33 |
+| `m2g256_sigma_1` | hybrid | 15.20 | 15.19 |
+| `m2g256_sigma_100` | hybrid | 190.8 | 190.5 |
+
+`m2g64_sigma_100` (hybrid) takes 198.1 s on one thread, so 16 threads are
+15.9× faster.
+
+How much each of the two changes gives, measured with the `nogroup` version
+(ms; two values are two rounds that differed):
+
+| Matrix | Threads | Solver | Before | Only `nogroup` | Only E-node tasks | Both |
+|---|---:|---|---:|---:|---:|---:|
+| `m1_full_100` | 16 | hybrid | 21.5 | 21.5 | 14.0 | 13.2 |
+| | 16 | standard | 49.4 | 49.4 | 23.9 | 22.3 |
+| | 8 | hybrid | 28.3–30.5 | 28.2 | 26.0 | 25.5 |
+| | 8 | standard | 54.2 | 50.2 | 45.5–48.9 | 43.7 |
+| `m2g16_dT_100` | 16 | standard | 7,217 | 6,827 | 6,880 | 6,493 |
+
+On 16 threads the small matrix gains about 90% or more from the E-node tasks.
+`nogroup` alone frees a thread, but there is no task for it: at most
+4 groups × 4 angle bins = 16 tasks exist at a time, and each g′ waits for its
+slowest one.
+
+The original report used three changes. All variants were timed here, for
+`m1_full_100` at 16 threads (ms):
+
+| Version | Hybrid | Standard |
+|---|---:|---:|
+| Before | 21.6 | 49.5 |
+| O1: all bins of a group in one loop when there is no cutoff | 18.7 | 34.1 |
+| O1, O2 and O3 (the original) | 14.5 | 26.0 |
+| O3 alone: E nodes as tasks inside each bin | 15.1 | 25.9 |
+| O3 alone, with `nogroup` | 14.6 | 24.9 |
+| Flat loop with `nogroup` | 13.3 | 22.5 |
+| Flat loop with `parallel for` over the groups (this step) | 13.2 | 22.3 |
+
+Once the tasks are small, O1 and O2 are not needed. With all three,
+`m2g32_sigma_1` was also 6–7% slower than before. The version kept here is
+faster than the original.
+
+### 11.4 Checks
+
+Accuracy check: all 643,024 points and all 16 matrices bit-identical to
+step 10. All matrices timed above have the same checksum for every version
+and number of threads. The 24 snapshot tests and all other tests pass,
+including the one that compares the matrix for 1 and 4 threads bit by bit.
+Serial times are unchanged, so the table at the top gets no new column.

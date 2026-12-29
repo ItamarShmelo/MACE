@@ -20,6 +20,9 @@
  *            S in hybrid, standard, dd_power, dd_asym, quad256, rational;
  *            writes 8 doubles per point: value, abs_err, rel_err, terms
  *            for sigma_E then dsigma_E_dT (NaN value on exception)
+ *   trace    --case C --solver S --threads N --out F
+ *            which thread evaluated which bin, and when: CSV rows
+ *            g, gp, angle, E, thread, start [s], end [s], one per E node
  *   classify --in F --out F2
  *            dispatch branch of both solvers for both operations
  *            (int32 x4 per point: hybrid sigma, hybrid dsigma,
@@ -189,6 +192,102 @@ class RecordingSolver : public ComptonKernelSolver {
     mutable std::uint64_t next_ = 0;
     mutable std::array<std::uint64_t, 2> counts_{};
     mutable std::vector<Record> records_;
+};
+
+/// A stretch of consecutive kernel calls of one thread at one E node of a bin.
+struct Segment {
+    int g;
+    int gp;
+    int angle;
+    double E;
+    double start;
+    double end;
+};
+
+/// Records on which thread and when each bin is evaluated.
+class TracingSolver : public ComptonKernelSolver {
+  public:
+    TracingSolver(
+        ComptonKernelSolver const& inner,
+        std::vector<double> const& edges,
+        int const angle_bins,
+        int const threads)
+        : inner_(inner),
+          edges_(edges),
+          angle_bins_(angle_bins),
+          segments_(threads)
+    {}
+
+    ComptonResult sigma_E(
+        double const E,
+        double const E_prime,
+        double const xi,
+        double const T) const override
+    {
+        double const start = now();
+        ComptonResult const result = inner_.sigma_E(E, E_prime, xi, T);
+        keep(E, E_prime, xi, start);
+        return result;
+    }
+
+    ComptonResult dsigma_E_dT(
+        double const E,
+        double const E_prime,
+        double const xi,
+        double const T) const override
+    {
+        double const start = now();
+        ComptonResult const result = inner_.dsigma_E_dT(E, E_prime, xi, T);
+        keep(E, E_prime, xi, start);
+        return result;
+    }
+
+    double now() const
+    {
+        std::chrono::duration<double> const elapsed =
+            std::chrono::steady_clock::now() - origin_;
+        return elapsed.count();
+    }
+
+    std::vector<std::vector<Segment>> const& segments() const
+    {
+        return segments_;
+    }
+
+  private:
+    int group(double const E) const
+    {
+        auto const upper = std::upper_bound(edges_.begin(), edges_.end(), E);
+        return static_cast<int>(upper - edges_.begin()) - 1;
+    }
+
+    void keep(
+        double const E,
+        double const E_prime,
+        double const xi,
+        double const start) const
+    {
+#ifdef _OPENMP
+        int const thread = omp_get_thread_num();
+#else
+        int const thread = 0;
+#endif
+        auto& own = segments_[thread];
+        int const gp = group(E_prime);
+        int const angle = static_cast<int>((xi + 1.0) / 2.0 * angle_bins_);
+        if (own.empty() || own.back().E != E || own.back().gp != gp ||
+            own.back().angle != angle) {
+            own.push_back({group(E), gp, angle, E, start, start});
+        }
+        own.back().end = now();
+    }
+
+    ComptonKernelSolver const& inner_;
+    std::vector<double> edges_;
+    int angle_bins_;
+    std::chrono::steady_clock::time_point origin_ =
+        std::chrono::steady_clock::now();
+    mutable std::vector<std::vector<Segment>> segments_;
 };
 
 /// Hides the dynamic type so that calls stay virtual, as from the driver.
@@ -601,6 +700,38 @@ int cmd_eval(std::map<std::string, std::string> const& args)
     return 0;
 }
 
+int cmd_trace(std::map<std::string, std::string> const& args)
+{
+    int const threads = std::stoi(get(args, "threads", "1"));
+#ifdef _OPENMP
+    omp_set_num_threads(threads);
+#endif
+    Evaluator const inner(get(args, "solver"));
+    MatrixCase const c = make_case(get(args, "case"));
+    compton::ComptonMultigroupKernel const mg(c.edges, c.weight, c.config);
+    compton::ConstantMultiplier const one;
+    auto const run = [&](ComptonKernelSolver const& solver) {
+        return c.full_derivative
+                   ? mg.compute_dsigma_dT_matrix(solver, c.angle_bins, c.T, one)
+                   : mg.compute_sigma_matrix(solver, c.angle_bins, c.T, one);
+    };
+    run(*inner.solver); // warm-up
+    TracingSolver const tracer(*inner.solver, c.edges, c.angle_bins, threads);
+    run(tracer);
+    double const wall = tracer.now();
+    std::ofstream out(get(args, "out"));
+    out.precision(9);
+    out << "g,gp,angle,E,thread,start,end\n";
+    for (int thread = 0; thread < threads; ++thread) {
+        for (Segment const& s : tracer.segments()[thread]) {
+            out << s.g << ',' << s.gp << ',' << s.angle << ',' << s.E << ','
+                << thread << ',' << s.start << ',' << s.end << '\n';
+        }
+    }
+    std::cout << "wall " << wall << '\n';
+    return 0;
+}
+
 int cmd_classify(std::map<std::string, std::string> const& args)
 {
     auto const points = read_records(get(args, "in"));
@@ -624,7 +755,7 @@ int cmd_classify(std::map<std::string, std::string> const& args)
 int main(int argc, char** argv)
 {
     if (argc < 2) {
-        std::cerr << "usage: compton_points gen|record|time|eval|classify ...\n";
+        std::cerr << "usage: compton_points gen|record|time|eval|trace|classify ...\n";
         return 2;
     }
     try {
@@ -641,6 +772,9 @@ int main(int argc, char** argv)
         }
         if (command == "eval") {
             return cmd_eval(args);
+        }
+        if (command == "trace") {
+            return cmd_trace(args);
         }
         if (command == "classify") {
             return cmd_classify(args);
