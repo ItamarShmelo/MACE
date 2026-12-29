@@ -32,24 +32,26 @@ The baseline is commit `e66b4f5`.
 | 10 | Ê by convergents | S10 | done, changes values |
 | 11 | OpenMP: smaller tasks, no idle waiting | 5, simpler | done |
 | 12 | Compile for the local CPU by default | 6, simpler | done, changes values |
-| 13 | Two passes instead of three for the full dσ/dT | S13 | next |
+| 13 | Two passes instead of three for the full dσ/dT | S13, simpler | done |
 | 14 | Release the Python GIL | – | |
 | 15 | Quadrature defaults | 7 | changes values |
 
 ### Matrix times so far
 
-Serial, in milliseconds. A column is added when a step changes the times.
+Serial, in milliseconds. A column is added when a step changes the times. From
+step 12 on the times are for the native build. Matrices marked "–" were not timed
+again because their code path did not change.
 
-| Matrix | Hybrid: baseline | step 2 | step 3 | step 4 | step 6 | step 7 | step 9 | step 10 | Standard: baseline | step 2 | step 3 | step 4 | step 6 | step 7 | step 9 | step 10 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `m1_uniform_0.01` | 53.7 | 52.4 | 30.2 | 29.3 | 24.8 | 24.8 | 25.0 | 24.7 | 52.9 | 52.2 | 29.7 | 28.6 | 24.9 | 24.8 | 24.8 | 24.7 |
-| `m1_uniform_1` | 68.3 | 66.3 | 32.6 | 31.2 | 27.7 | 27.5 | 27.6 | 27.7 | 67.5 | 65.7 | 31.9 | 30.6 | 27.8 | 27.7 | 27.7 | 27.6 |
-| `m1_uniform_25` | 59.3 | 41.5 | 25.8 | 24.9 | 22.5 | 22.3 | 21.6 | 20.0 | 71.2 | 53.3 | 28.8 | 28.1 | 26.9 | 26.7 | 26.8 | 22.3 |
-| `m1_uniform_100` | 55.5 | 39.3 | 32.8 | 32.5 | 31.5 | 29.7 | 27.0 | 24.0 | 137.6 | 119.3 | 61.7 | 61.5 | 60.0 | 60.2 | 60.4 | 39.8 |
-| `m1_uniform_200` | 42.8 | 32.2 | 28.4 | 28.2 | 27.8 | 25.4 | 22.3 | 21.1 | 139.6 | 126.5 | 61.4 | 61.2 | 60.5 | 60.9 | 60.4 | 41.1 |
-| `m1_planck_100` | 53.9 | 37.6 | 32.0 | 31.8 | 30.7 | 29.0 | 26.7 | 23.3 | 123.5 | 105.5 | 55.8 | 55.7 | 54.7 | 54.5 | 54.5 | 36.0 |
-| `m1_planck_dT_100` | 190.6 | 121.2 | 102.3 | 102.3 | 98.3 | 93.3 | 85.9 | 75.8 | 437.6 | 359.0 | 185.6 | 184.6 | 181.1 | 180.9 | 181.1 | 124.4 |
-| `m1_full_100` | 449.9 | 311.5 | 268.3 | 266.2 | 258.2 | 242.6 | 218.6 | 193.9 | 1182.3 | 1023.7 | 521.9 | 519.3 | 509.8 | 510.0 | 511.2 | 331.7 |
+| Matrix | Hybrid: baseline | step 2 | step 3 | step 4 | step 6 | step 7 | step 9 | step 10 | step 12 | step 13 | Standard: baseline | step 2 | step 3 | step 4 | step 6 | step 7 | step 9 | step 10 | step 12 | step 13 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `m1_uniform_0.01` | 53.7 | 52.4 | 30.2 | 29.3 | 24.8 | 24.8 | 25.0 | 24.7 | 24.2 | – | 52.9 | 52.2 | 29.7 | 28.6 | 24.9 | 24.8 | 24.8 | 24.7 | 24.4 | – |
+| `m1_uniform_1` | 68.3 | 66.3 | 32.6 | 31.2 | 27.7 | 27.5 | 27.6 | 27.7 | 25.9 | 25.8 | 67.5 | 65.7 | 31.9 | 30.6 | 27.8 | 27.7 | 27.7 | 27.6 | 26.1 | 26.0 |
+| `m1_uniform_25` | 59.3 | 41.5 | 25.8 | 24.9 | 22.5 | 22.3 | 21.6 | 20.0 | 18.5 | – | 71.2 | 53.3 | 28.8 | 28.1 | 26.9 | 26.7 | 26.8 | 22.3 | 20.2 | – |
+| `m1_uniform_100` | 55.5 | 39.3 | 32.8 | 32.5 | 31.5 | 29.7 | 27.0 | 24.0 | 22.7 | – | 137.6 | 119.3 | 61.7 | 61.5 | 60.0 | 60.2 | 60.4 | 39.8 | 34.9 | – |
+| `m1_uniform_200` | 42.8 | 32.2 | 28.4 | 28.2 | 27.8 | 25.4 | 22.3 | 21.1 | 19.8 | – | 139.6 | 126.5 | 61.4 | 61.2 | 60.5 | 60.9 | 60.4 | 41.1 | 35.5 | – |
+| `m1_planck_100` | 53.9 | 37.6 | 32.0 | 31.8 | 30.7 | 29.0 | 26.7 | 23.3 | 22.0 | 21.9 | 123.5 | 105.5 | 55.8 | 55.7 | 54.7 | 54.5 | 54.5 | 36.0 | 31.9 | 31.8 |
+| `m1_planck_dT_100` | 190.6 | 121.2 | 102.3 | 102.3 | 98.3 | 93.3 | 85.9 | 75.8 | 72.1 | 49.5 | 437.6 | 359.0 | 185.6 | 184.6 | 181.1 | 180.9 | 181.1 | 124.4 | 107.9 | 75.7 |
+| `m1_full_100` | 449.9 | 311.5 | 268.3 | 266.2 | 258.2 | 242.6 | 218.6 | 193.9 | 180.2 | – | 1182.3 | 1023.7 | 521.9 | 519.3 | 509.8 | 510.0 | 511.2 | 331.7 | 286.8 | – |
 
 ## Step 1. Measurement tools and baseline
 
@@ -1438,3 +1440,96 @@ them these tests are skipped. For a native build they have to be written again.
 
 The tests of the native build were run on two builds: one made on the benchmark
 node with `-mno-avx512fp16` and one made on the login node with the defaults.
+
+## Step 13. Two passes instead of three for the full dσ/dT
+
+### 13.1 Problem
+
+`compute_dsigma_dT_matrix` differentiates
+
+σ = (2π/D) ∫ w(E,T) K(E,T) dE, with D = ∫ w(E,T) dE,
+
+where K is the kernel integrated over E′ and ξ. It computed three matrices, one
+for each term of the quotient rule:
+
+1. ∂K/∂T with the weight w,
+2. K with the weight w · ∂ln w/∂T,
+3. K with the weight w, which is then multiplied by (dD/dT)/D.
+
+Terms 2 and 3 evaluate the same K at the same points. Calls counted with
+`callgrind` for one `m1_planck_dT_100`:
+
+| Function | Calls | Distinct points | Instructions, hybrid | Instructions, standard |
+|---|---:|---:|---:|---:|
+| `sigma_E` | 133,632 | 66,816 | 615 M | 1028 M |
+| `dsigma_E_dT` | 66,816 | 66,816 | 400 M | 757 M |
+
+One of the two `sigma_E` passes is 30% (hybrid) and 28% (standard) of the whole
+computation, so removing it should give a factor of about 1.4.
+
+### 13.2 Change
+
+Write σ with the normalized weight p = w/D. The product rule has two terms:
+
+σ = 2π ∫ p K dE
+
+dσ/dT = 2π ∫ (p · ∂K/∂T + ∂p/∂T · K) dE, with
+∂p/∂T = p · (∂ln w/∂T − (dD/dT)/D)
+
+∂p/∂T depends only on E and the group. The second term is therefore an ordinary
+σ matrix with another weight, and terms 2 and 3 become one pass.
+
+In the code, `compute_matrix_impl` now takes the weight as an argument, in the
+same way as it takes the kernel function: `weight_at_E_nodes` or
+`weight_derivative_at_E_nodes`. The weights are computed once per group. Before,
+∂ln w/∂T was evaluated at every (E, E′, ξ) point, 66,816 times instead of 48.
+The class `WeightDerivMultiplier` and the loop that combined the three matrices
+are gone.
+
+The original kept terms 2 and 3 apart and let one pass return two matrices
+through an optional output argument in three functions.
+
+### 13.3 Result
+
+One thread and 16 threads, median of three rounds (`m2g16_dT_100`: two):
+
+| Matrix | Build | Threads | Hybrid: before (ms) | after (ms) | Faster by | Standard: before (ms) | after (ms) | Faster by |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `m1_planck_dT_100` | native | 1 | 72.1 | 49.5 | 1.46× | 107.9 | 75.7 | 1.43× |
+| | portable | 1 | 76.3 | 52.5 | 1.45× | 124.4 | 87.7 | 1.42× |
+| | native | 16 | 6.8 | 4.6 | 1.48× | 9.2 | 6.4 | 1.44× |
+| | portable | 16 | 7.1 | 4.8 | 1.47× | 10.3 | 7.1 | 1.44× |
+| `m2g16_dT_100` | portable | 16 | 3235 | 2199 | 1.47× | 6465 | 4590 | 1.41× |
+
+`callgrind` after the change: 66,816 calls of `sigma_E` and 66,816 of
+`dsigma_E_dT`. σ matrices do not change in time.
+
+One pass is possible in principle, because `sigma_E` and `dsigma_E_dT` share
+much of their work. It needs a kernel function that returns both, which is a
+larger change in every solver. It stays in `todo.md`.
+
+### 13.4 Accuracy
+
+The kernels and all σ matrices are bit-identical to step 12. The full dσ/dT
+changes by rounding, because the sums are formed in another order. Largest
+relative change of an element larger than 1e-3 of the matrix maximum, for 7
+groups from 0.1 to 300 keV, 4 angle bins and T = 0.1, 1, 10 and 100 keV:
+
+| Weight | Hybrid | Standard |
+|---|---:|---:|
+| uniform | 0 | 0 |
+| capped Planck | 1.0e-13 | 1.4e-13 |
+| capped Wien | 2.1e-13 | 2.1e-13 |
+| Planck | 4.1e-13 | 4.1e-13 |
+| Wien | 4.1e-13 | 4.1e-13 |
+
+Over all elements, the change is at most 1.2e-14 of the sum of the absolute
+values in its row.
+
+### 13.5 Checks
+
+The accuracy check passes, and so do all tests: portable 1,089 passed and 66
+skipped, native 1,097 passed and 58 skipped, 3 OpenMP tests each. These include
+the finite-difference tests of the full dσ/dT from step 12. `clang-tidy` has no
+findings. Of the 24 snapshot tests 23 pass. The other one contains full dσ/dT
+matrices, where 50 numbers changed by at most 9e-15.

@@ -273,10 +273,13 @@ class ComptonMultigroupKernel {
      * @brief Compute the full d/dT of the multigroup cross section.
      *
      * Unlike compute_kernel_derivative_contribution (which only differentiates
-     * the kernel), this method applies the quotient rule to account for the
-     * temperature dependence of the weight function and its denominator:
+     * the kernel), this method also differentiates the normalized weight
+     * p = w/D, where D is the integral of w over the incoming group:
      *
-     *     d sigma / dT = (2pi/D)(dN_kd/dT + dN_wd/dT) - sigma * (dD/dT) / D
+     *     d sigma / dT = 2pi * integral of (p * dSigma_E/dT + dp/dT * Sigma_E)
+     *     dp/dT = p * (d ln w/dT - (dD/dT) / D)
+     *
+     * dp/dT depends on E alone, so each term is one matrix computation.
      *
      * The user-provided multiplier is NOT differentiated with respect to T.
      * Group cutoff is disabled (all G^2 pairs evaluated).
@@ -294,6 +297,12 @@ class ComptonMultigroupKernel {
         KernelMultiplier const& multiplier) const;
 
   private:
+    /// &weight_at_E_nodes or &weight_derivative_at_E_nodes.
+    using EWeightMethod = std::vector<double> (ComptonMultigroupKernel::*)(
+        std::vector<double> const& E_nodes,
+        int g,
+        double T) const;
+
     /**
      * @brief Core driver: assemble the full G×G×num_angle_bins scattering
      * matrix.
@@ -309,6 +318,8 @@ class ComptonMultigroupKernel {
      *
      * @param kernel         Point-wise kernel evaluator.
      * @param eval           Pointer-to-member: sigma_E or dsigma_E_dT.
+     * @param eval_E_weights Pointer-to-member: weight_at_E_nodes or
+     * weight_derivative_at_E_nodes.
      * @param num_angle_bins Number of equal-width ξ bins on [−1, 1].
      * @param T              Electron temperature [K].
      * @param multiplier     Optional pointwise factor applied inside the
@@ -320,6 +331,7 @@ class ComptonMultigroupKernel {
     std::vector<double> compute_matrix_impl(
         ComptonKernelSolver const& kernel,
         KernelMethod eval,
+        EWeightMethod eval_E_weights,
         int num_angle_bins,
         double T,
         KernelMultiplier const& multiplier,
@@ -373,6 +385,18 @@ class ComptonMultigroupKernel {
     /** @brief The E nodes of integrate_E(), in the order it visits them. */
     std::vector<double> determine_E_nodes(int g, double T) const;
 
+    /** @brief w(E,T) at each E node. */
+    std::vector<double> weight_at_E_nodes(
+        std::vector<double> const& E_nodes,
+        int g,
+        double T) const;
+
+    /** @brief D * d(w/D)/dT at each E node, where D = ∫ w(E,T) dE over g. */
+    std::vector<double> weight_derivative_at_E_nodes(
+        std::vector<double> const& E_nodes,
+        int g,
+        double T) const;
+
     /**
      * @brief integrate_E() of a function known only by its values at the nodes.
      *
@@ -385,8 +409,8 @@ class ComptonMultigroupKernel {
         double T) const;
 
     /**
-     * @brief The integrand of the E integral, w(E,T) * integrate_Ep_xi_bin(),
-     * for every angle bin at every E node.
+     * @brief The integrand of the E integral, E_weights *
+     * integrate_Ep_xi_bin(), for every angle bin at every E node.
      *
      * Each (angle bin, E node) pair is one OpenMP task.
      *
@@ -396,6 +420,7 @@ class ComptonMultigroupKernel {
         ComptonKernelSolver const& kernel,
         KernelMethod eval,
         std::vector<double> const& E_nodes,
+        std::vector<double> const& E_weights,
         int gp,
         int num_angle_bins,
         double T,
@@ -405,6 +430,7 @@ class ComptonMultigroupKernel {
      * @brief Compute the matrix elements of one group pair (g, gp).
      *
      * @param E_nodes    determine_E_nodes(g, T).
+     * @param E_weights  The weight at each E node.
      * @param inv_denom  1 / ∫ w(E,T) dE over g.
      * @param angle_bins Output: one matrix element per angle bin.
      * @return Σ |angle_bins|, for the cutoff test.
@@ -415,6 +441,7 @@ class ComptonMultigroupKernel {
         int g,
         int gp,
         std::vector<double> const& E_nodes,
+        std::vector<double> const& E_weights,
         double inv_denom,
         double T,
         KernelMultiplier const& multiplier,

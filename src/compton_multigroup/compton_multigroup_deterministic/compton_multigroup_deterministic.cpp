@@ -425,6 +425,38 @@ ComptonMultigroupKernel::determine_E_nodes(int const g, double const T) const
     return E_nodes;
 }
 
+std::vector<double> ComptonMultigroupKernel::weight_at_E_nodes(
+    std::vector<double> const& E_nodes,
+    int const /*g*/,
+    double const T) const
+{
+    std::vector<double> weights;
+    weights.reserve(E_nodes.size());
+    for (double const E : E_nodes) {
+        weights.push_back(weight_func_->weight(E, T));
+    }
+    return weights;
+}
+
+std::vector<double> ComptonMultigroupKernel::weight_derivative_at_E_nodes(
+    std::vector<double> const& E_nodes,
+    int const g,
+    double const T) const
+{
+    double const E_lo = group_boundaries_[g];
+    double const E_hi = group_boundaries_[g + 1];
+    double const d_log_denom_dT =
+        weight_func_->d_denominator_dT(E_lo, E_hi, T) /
+        weight_func_->compute_denominator(E_lo, E_hi, T);
+
+    std::vector<double> weights = weight_at_E_nodes(E_nodes, g, T);
+    for (std::size_t i = 0; i < E_nodes.size(); ++i) {
+        weights[i] *=
+            weight_func_->d_log_weight_dT(E_nodes[i], T) - d_log_denom_dT;
+    }
+    return weights;
+}
+
 double ComptonMultigroupKernel::integrate_E_from_node_values(
     std::span<double const> const node_values,
     int const g,
@@ -443,6 +475,7 @@ std::vector<double> ComptonMultigroupKernel::evaluate_integrand_at_E_nodes(
     ComptonKernelSolver const& kernel,
     KernelMethod const eval,
     std::vector<double> const& E_nodes,
+    std::vector<double> const& E_weights,
     int const gp,
     int const num_angle_bins,
     double const T,
@@ -458,7 +491,6 @@ std::vector<double> ComptonMultigroupKernel::evaluate_integrand_at_E_nodes(
             double const xi_lo = -1.0 + a * dxi;
             double const xi_hi =
                 std::min(-1.0 + (a + 1) * dxi, 1.0 - constants::XI_UPPER_EPS);
-            double const w = weight_func_->weight(E_nodes[i], T);
             double const inner = integrate_Ep_xi_bin(
                 kernel,
                 eval,
@@ -469,7 +501,7 @@ std::vector<double> ComptonMultigroupKernel::evaluate_integrand_at_E_nodes(
                 xi_hi,
                 T,
                 multiplier);
-            node_values[a * num_nodes + i] = w * inner;
+            node_values[a * num_nodes + i] = E_weights[i] * inner;
         }
     }
     return node_values;
@@ -481,6 +513,7 @@ double ComptonMultigroupKernel::compute_group_pair(
     int const g,
     int const gp,
     std::vector<double> const& E_nodes,
+    std::vector<double> const& E_weights,
     double const inv_denom,
     double const T,
     KernelMultiplier const& multiplier,
@@ -490,6 +523,7 @@ double ComptonMultigroupKernel::compute_group_pair(
         kernel,
         eval,
         E_nodes,
+        E_weights,
         gp,
         static_cast<int>(angle_bins.size()),
         T,
@@ -626,6 +660,7 @@ std::vector<double> ComptonMultigroupKernel::compute_Ep_xi_integral_impl(
 std::vector<double> ComptonMultigroupKernel::compute_matrix_impl(
     ComptonKernelSolver const& kernel,
     KernelMethod const eval,
+    EWeightMethod const eval_E_weights,
     int const num_angle_bins,
     double const T,
     KernelMultiplier const& multiplier,
@@ -660,8 +695,10 @@ std::vector<double> ComptonMultigroupKernel::compute_matrix_impl(
             T);
         double const inv_denom = 1.0 / denom;
 
-        // The E nodes are the same for every target group and angle bin.
+        // The same for every target group and angle bin.
         std::vector<double> const E_nodes = determine_E_nodes(g, T);
+        std::vector<double> const E_weights =
+            (this->*eval_E_weights)(E_nodes, g, T);
 
         // Fills the angle bins of (g, gp) and returns their summed magnitude.
         auto const compute_target_group = [&](int const gp) {
@@ -673,6 +710,7 @@ std::vector<double> ComptonMultigroupKernel::compute_matrix_impl(
                 g,
                 gp,
                 E_nodes,
+                E_weights,
                 inv_denom,
                 T,
                 multiplier,
@@ -723,6 +761,7 @@ std::vector<double> ComptonMultigroupKernel::compute_sigma_matrix(
     return compute_matrix_impl(
         kernel,
         &ComptonKernelSolver::sigma_E,
+        &ComptonMultigroupKernel::weight_at_E_nodes,
         num_angle_bins,
         T,
         multiplier,
@@ -739,39 +778,12 @@ ComptonMultigroupKernel::compute_kernel_derivative_contribution(
     return compute_matrix_impl(
         kernel,
         &ComptonKernelSolver::dsigma_E_dT,
+        &ComptonMultigroupKernel::weight_at_E_nodes,
         num_angle_bins,
         T,
         multiplier,
         group_cutoff_ratio_);
 }
-
-namespace {
-
-class WeightDerivMultiplier : public KernelMultiplier {
-    // NOLINTBEGIN(cppcoreguidelines-avoid-const-or-ref-data-members)
-    WeightFunction const& wf_;
-    KernelMultiplier const& inner_;
-    // NOLINTEND(cppcoreguidelines-avoid-const-or-ref-data-members)
-    double T_;
-
-  public:
-    WeightDerivMultiplier(
-        WeightFunction const& wf,
-        KernelMultiplier const& inner,
-        double T)
-        : wf_(wf),
-          inner_(inner),
-          T_(T)
-    {}
-
-    double
-    operator()(double const E, double const Ep, double const xi) const override
-    {
-        return inner_(E, Ep, xi) * wf_.d_log_weight_dT(E, T_);
-    }
-};
-
-} // anonymous namespace
 
 std::vector<double> ComptonMultigroupKernel::compute_dsigma_dT_matrix(
     ComptonKernelSolver const& kernel,
@@ -781,56 +793,26 @@ std::vector<double> ComptonMultigroupKernel::compute_dsigma_dT_matrix(
 {
     std::optional<double> const no_cutoff = std::nullopt;
 
-    // Term 1: kernel derivative
-    auto result = compute_matrix_impl(
+    // Product rule for the integrand (w/D) * sigma_E, one matrix per term.
+    std::vector<double> result = compute_matrix_impl(
         kernel,
         &ComptonKernelSolver::dsigma_E_dT,
+        &ComptonMultigroupKernel::weight_at_E_nodes,
+        num_angle_bins,
+        T,
+        multiplier,
+        no_cutoff);
+    std::vector<double> const weight_term = compute_matrix_impl(
+        kernel,
+        &ComptonKernelSolver::sigma_E,
+        &ComptonMultigroupKernel::weight_derivative_at_E_nodes,
         num_angle_bins,
         T,
         multiplier,
         no_cutoff);
 
-    // Term 2: weight derivative via dlnw/dT multiplier
-    WeightDerivMultiplier const wd_mult(*weight_func_, multiplier, T);
-    auto const weight_deriv = compute_matrix_impl(
-        kernel,
-        &ComptonKernelSolver::sigma_E,
-        num_angle_bins,
-        T,
-        wd_mult,
-        no_cutoff);
-
-    // Term 3: sigma for denominator correction
-    auto const sigma = compute_matrix_impl(
-        kernel,
-        &ComptonKernelSolver::sigma_E,
-        num_angle_bins,
-        T,
-        multiplier,
-        no_cutoff);
-
-    // Combine: full = (term1 + term2) - sigma * dWg/dT / Wg
-    int const G = num_groups();
-    for (int g = 0; g < G; ++g) {
-        double const D = weight_func_->compute_denominator(
-            group_boundaries_[g],
-            group_boundaries_[g + 1],
-            T);
-        double const dD_dT = weight_func_->d_denominator_dT(
-            group_boundaries_[g],
-            group_boundaries_[g + 1],
-            T);
-        double const dD_over_D = dD_dT / D;
-
-        for (int gp = 0; gp < G; ++gp) {
-            for (int a = 0; a < num_angle_bins; ++a) {
-                auto const idx =
-                    static_cast<std::size_t>(g) * G * num_angle_bins +
-                    static_cast<std::size_t>(gp) * num_angle_bins +
-                    static_cast<std::size_t>(a);
-                result[idx] += weight_deriv[idx] - sigma[idx] * dD_over_D;
-            }
-        }
+    for (std::size_t i = 0; i < result.size(); ++i) {
+        result[i] += weight_term[i];
     }
     return result;
 }

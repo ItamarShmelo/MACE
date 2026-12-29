@@ -202,12 +202,12 @@ failed at the fixed sample counts. Treat it as unvalidated.
 
 ## Cost and runtime behaviour
 
-- `compute_dsigma_dT_matrix` runs three full passes (kernel derivative, weight
-  derivative, sigma) with the cutoff disabled. On 16 cores, 128 groups by 100
-  bins, the hottest Wien/Planck temperatures take about a day each at
-  `e_panel_order=64`. For uniform weights,
-  `compute_kernel_derivative_contribution` with `cutoff_ratio=None` gives the
-  same result in one pass.
+- `compute_dsigma_dT_matrix` runs two full passes (kernel derivative, weight
+  derivative) with the cutoff disabled. On 16 cores, 128 groups by 100 bins,
+  the hottest Wien/Planck temperatures took about a day each at
+  `e_panel_order=64`, when it still ran three passes on slower kernels. For
+  uniform weights, `compute_kernel_derivative_contribution` with
+  `cutoff_ratio=None` gives the same result in one pass.
 - The bindings do not release the GIL, so run parallel computations as
   separate processes.
 - Every matrix call appends to `compton_multigroup_<pid>.log` in the current
