@@ -608,7 +608,8 @@ class TestFullDerivative:
 
         deriv = mg.compute_dsigma_dT_matrix(KERNEL, T=T)
 
-        h = T * 1e-5
+        # A smaller step leaves mostly rounding noise where sigma barely depends on T.
+        h = T * 3e-3
         sigma_plus = mg.compute_sigma_matrix(KERNEL, T=T + h)
         sigma_minus = mg.compute_sigma_matrix(KERNEL, T=T - h)
         fd = (sigma_plus - sigma_minus) / (2 * h)
@@ -616,7 +617,7 @@ class TestFullDerivative:
         # Row-sum comparison: more robust than element-wise for small entries
         row_deriv = deriv.sum(axis=1)
         row_fd = fd.sum(axis=1)
-        floor = 1e-35
+        floor = 1e-40
         mask = np.maximum(np.abs(row_fd), np.abs(row_deriv)) > floor
         if not np.any(mask):
             return
@@ -767,12 +768,13 @@ class TestShiftedWeightKernelMatrix:
         )
 
         deriv = mg.compute_dsigma_dT_matrix(KERNEL, T=T)
-        h = T * 1e-5
+        # A smaller step leaves mostly rounding noise where sigma barely depends on T.
+        h = T * 3e-3
         fd = (mg.compute_sigma_matrix(KERNEL, T=T + h) - mg.compute_sigma_matrix(KERNEL, T=T - h)) / (2 * h)
 
         row_d = deriv.sum(axis=1)
         row_fd = fd.sum(axis=1)
-        floor = 1e-35
+        floor = 1e-40
         mask = np.maximum(np.abs(row_fd), np.abs(row_d)) > floor
         if not np.any(mask):
             return

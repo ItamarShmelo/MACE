@@ -56,6 +56,22 @@ uv pip install -e .
 The `planck_integral` build dependency is fetched over SSH, so the current
 build configuration requires GitHub SSH access to that repository.
 
+The modules are compiled for the CPU of the machine that builds them and may not
+run on a different type of CPU. For a build that runs on any x86-64 CPU, for
+example a wheel to share, turn this off:
+
+```bash
+uv pip install -e . -C cmake.define.COMPTON_NATIVE=OFF
+```
+
+The native build is up to 15% faster. Results differ between the two by
+rounding, at most about 1e-7 in a matrix element. See Step 12 of the
+[performance report](benchmarks/PERFORMANCE_REPORT_STEPS.md).
+
+If a native build stops with `no such instruction: vmovw`, the assembler is
+older than the CPU. Use a newer one (binutils 2.38 or later), or add
+`-C cmake.define.CMAKE_CXX_FLAGS=-mno-avx512fp16`.
+
 ## Quick start
 
 ```python

@@ -31,8 +31,8 @@ The baseline is commit `e66b4f5`.
 | 9 | Inline the Taylor series into the pole loop | S9, simpler | done |
 | 10 | Ê by convergents | S10 | done, changes values |
 | 11 | OpenMP: smaller tasks, no idle waiting | 5, simpler | done |
-| 12 | Optional target architecture | 6 | next |
-| 13 | Two passes instead of three for the full dσ/dT | S13 | |
+| 12 | Compile for the local CPU by default | 6, simpler | done, changes values |
+| 13 | Two passes instead of three for the full dσ/dT | S13 | next |
 | 14 | Release the Python GIL | – | |
 | 15 | Quadrature defaults | 7 | changes values |
 
@@ -1245,3 +1245,196 @@ step 10. All matrices timed above have the same checksum for every version
 and number of threads. The 24 snapshot tests and all other tests pass,
 including the one that compares the matrix for 1 and 4 threads bit by bit.
 Serial times are unchanged, so the table at the top gets no new column.
+
+## Step 12. Compile for the local CPU by default
+
+This step changes no code in `src/`, only the compiler flags. It also repairs
+two tests that the new flag exposed.
+
+### 12.1 Problem
+
+Until now the build ran on any x86-64 CPU, so the compiler could only use
+instructions from 2003. A fused multiply-add, `x*y + z` with one rounding, is
+not among them. The double-double product needs it to get the rounding error
+of `x*y`:
+
+```cpp
+r = x * y;
+e = std::fma(x, y, -r);
+```
+
+In that portable build every `std::fma` is a call to the C library. The call
+stub alone takes (`perf record`, one thread):
+
+| Matrix | Solver | `fma@plt` |
+|---|---|---:|
+| `m1_uniform_1` | hybrid | 4.3% |
+| `m1_uniform_100` | hybrid | 0.9% |
+| `m1_uniform_100` | standard | 5.6% |
+
+The binary has 325 such calls. The time inside the library function comes on
+top of this.
+
+### 12.2 Change
+
+With `-march=native` the compiler may use every instruction of the CPU it runs
+on, including FMA. `CMakeLists.txt` now sets it by default:
+
+```cmake
+option(COMPTON_NATIVE "Compile for the CPU of this machine" ON)
+if(COMPTON_NATIVE)
+    add_compile_options(-march=native)
+endif()
+```
+
+The binary then has no call to `fma` and about 1,400 FMA instructions.
+`-C cmake.define.COMPTON_NATIVE=OFF` gives the portable build of before.
+
+- **The build belongs to one type of CPU.** A build made on a newer node can
+  stop with an illegal instruction on an older one.
+- **It does not build on the benchmark node with the system assembler.** There
+  `native` means `sapphirerapids`, and GCC 15.1 emits half-precision
+  instructions (`vmovw`) that binutils 2.35.2 does not know. It needs a newer
+  assembler or `-C cmake.define.CMAKE_CXX_FLAGS=-mno-avx512fp16`. On the login
+  node (`icelake-server`) it builds without any extra flag.
+- `benchmarks/performance/build_tree.sh` uses `COMPTON_NATIVE=OFF`. The
+  reference values of the accuracy check come from a portable build, so later
+  steps can still be compared bit by bit.
+
+The original kept the portable build as the default and added an option
+`COMPTON_TARGET_ARCH` together with `-ffp-contract=off`, see 12.4.
+
+### 12.3 Result
+
+The times were measured on the benchmark node, so all `native` columns are with
+`-mno-avx512fp16`.
+
+One thread, median of three rounds. Repeated runs differ by up to 2.5%:
+
+| Matrix | Hybrid: portable (ms) | native (ms) | Change | Standard: portable (ms) | native (ms) | Change |
+|---|---:|---:|---:|---:|---:|---:|
+| `m1_uniform_0.01` | 25.0 | 24.2 | −3% | 25.0 | 24.4 | −2% |
+| `m1_uniform_1` | 27.7 | 25.9 | −6% | 27.7 | 26.1 | −6% |
+| `m1_uniform_25` | 20.1 | 18.5 | −8% | 22.3 | 20.2 | −10% |
+| `m1_uniform_100` | 24.2 | 22.7 | −6% | 39.9 | 34.9 | −13% |
+| `m1_uniform_200` | 21.2 | 19.8 | −6% | 41.3 | 35.5 | −14% |
+| `m1_planck_100` | 23.4 | 22.0 | −6% | 36.3 | 31.9 | −12% |
+| `m1_planck_dT_100` | 76.5 | 72.1 | −6% | 124.6 | 107.9 | −13% |
+| `m1_full_100` | 193.6 | 180.2 | −7% | 331.8 | 286.8 | −14% |
+
+At 16 threads:
+
+| Matrix | Hybrid: portable (ms) | native (ms) | Change | Standard: portable (ms) | native (ms) | Change |
+|---|---:|---:|---:|---:|---:|---:|
+| `m2g32_sigma_1` | 608 | 577 | −5% | 619 | 584 | −6% |
+| `m2g16_sigma_100` | 903 | 821 | −9% | 1789 | 1520 | −15% |
+
+`perf stat`, cycles and instructions in units of 10⁹:
+
+| Matrix | Solver | Cycles: portable | native | Instructions: portable | native |
+|---|---|---:|---:|---:|---:|
+| `m1_uniform_1` | hybrid | 6.91 | 6.44 | 22.77 | 14.72 |
+| `m1_uniform_100` | hybrid | 6.03 | 5.62 | 19.61 | 14.43 |
+| `m1_uniform_100` | standard | 6.73 | 5.87 | 23.36 | 13.78 |
+
+Other targets, change from the portable build on one thread:
+
+| Matrix | Solver | native | native without AVX-512 | `x86-64-v3` | `x86-64-v4` |
+|---|---|---:|---:|---:|---:|
+| `m1_uniform_1` | hybrid | −7% | −4% | −14% | −5% |
+| | standard | −6% | −4% | −14% | −5% |
+| `m1_uniform_25` | hybrid | −8% | −4% | −11% | +3% |
+| | standard | −9% | −8% | −13% | −8% |
+| `m1_uniform_100` | hybrid | −6% | −6% | −8% | +24% |
+| | standard | −13% | −11% | −14% | −12% |
+| `m1_uniform_200` | hybrid | −6% | −6% | −8% | +29% |
+| | standard | −14% | −12% | −15% | −14% |
+| `m1_full_100` | hybrid | −7% | −7% | −9% | +24% |
+| | standard | −14% | −11% | −15% | −13% |
+
+- **`x86-64-v3`** (AVX2 and FMA, no AVX-512) is 1–8 percentage points faster
+  than `native` on this node, and runs on every CPU since about 2015.
+  `native` was chosen because the difference is small and it adapts to the
+  CPU by itself.
+- **`x86-64-v4`** (AVX-512) slows the hybrid solver down by about 25% at
+  100–200 keV. It executes fewer instructions but needs more cycles. The extra
+  time is in the rational approximation and in the complex Ê. I did not find
+  the reason. `native` does not have this problem.
+
+`-ffast-math` stays excluded. It allows the compiler to reorder sums, which
+destroys the double-double arithmetic, and `double_double.hpp` refuses to
+compile with it.
+
+### 12.4 Accuracy
+
+In the native build the compiler also turns
+ordinary `x*y + z` expressions into one FMA (contraction). This saves a
+rounding, so results change in the last digits. `-ffp-contract=off` forbids it
+and gives results bit-identical to the portable build, but then the hybrid
+solver gains nothing at 100–200 keV (−1% to +3%).
+
+For the native build the accuracy check passes.
+Compared with the portable build, over 643,024 points per solver and operation:
+
+| Solver | Operation | Points that moved by more than 1e-10 | Largest change | Points outside the tolerance: portable | native |
+|---|---|---:|---:|---:|---:|
+| hybrid | σ | 9,082 | 8.6e-8 | 0 | 0 |
+| hybrid | dσ/dT | 10,007 | 5.6e-7 | 6 | 6 |
+| standard | σ | 42,590 | 1.8e-6 | 641 | 478 |
+| standard | dσ/dT | 49,194 | 2.1e-6 | 1587 | 1447 |
+
+The largest change of a significant matrix element is 7.4e-8, far below the
+target of 1e-4.
+
+### 12.5 Two tests that compared rounding noise
+
+With the native build two tests failed, `TestFullDerivative::test_fd[Wien-1.0]`
+and `TestShiftedWeightKernelMatrix::test_dsigma_dT_vs_fd[Wien-1.0]`, both with
+a 30% error. They compare dσ/dT with a finite difference,
+(σ(T+h) − σ(T−h)) / 2h with h = 10⁻⁵ T.
+
+The derivative is right and the finite difference is wrong. The failing row is
+the lowest group at 1 keV, where σ barely depends on T:
+T·(dσ/dT)/σ = −1.3e-4. Between T−h and T+h, σ changes by a relative 2.7e-9.
+The computed σ itself carries rounding errors of about 1e-9, so most of the
+digits of the difference are noise. dσ/dT differs by at most 1.2e-9 between
+the two builds.
+
+The portable build has the same 30% error. The tests did not see it because
+they skip rows below 1e-35, and there both values of this row were just below
+(7.7e-36 and 9.99e-36). In the native build the finite difference became
+1.10e-35, so the row was compared.
+
+Largest row error over both weight functions of `test_fd`, at 1 keV and with no
+row skipped:
+
+| h / T | Portable | native |
+|---:|---:|---:|
+| 1e-2 | 5.9e-4 | 5.9e-4 |
+| 3e-3 | 5.4e-4 | 5.4e-4 |
+| 1e-3 | 3.3e-3 | 5.4e-4 |
+| 1e-4 | 6.4e-3 | 1.2e-2 |
+| 1e-5 (before) | 2.3e-1 | 3.0e-1 |
+
+Both tests now use h = 3·10⁻³ T and skip only rows below 1e-40, so this row is
+compared in every build. The tolerance of 5e-3 is unchanged. At the new step
+the largest error in either test, at 1, 10 and 100 keV, is 5.4e-4.
+
+### 12.6 Checks
+
+| Build | Passed | Skipped | Failed | OpenMP tests |
+|---|---:|---:|---:|---:|
+| portable | 1,089 | 66 | 0 | 3 passed |
+| native | 1,097 | 58 | 0 | 3 passed |
+
+The 8 tests that are no longer skipped compare with the direct quadrature.
+They skip when the quadrature's own error estimate is too large, and rounding
+moves that estimate across the limit.
+
+The 24 snapshot tests compare bit by bit with files that a portable build wrote.
+The portable build passes all of them. The native build fails most of them, as it
+must when rounding changes. The files are not in the repository, so without
+them these tests are skipped. For a native build they have to be written again.
+
+The tests of the native build were run on two builds: one made on the benchmark
+node with `-mno-avx512fp16` and one made on the login node with the defaults.
