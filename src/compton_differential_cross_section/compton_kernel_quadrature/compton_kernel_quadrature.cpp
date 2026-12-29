@@ -244,7 +244,10 @@ ComptonResult ComptonKernelQuadrature::sigma_E(
         double const rel_err =
             abs_err / (std::abs(value) + constants::REL_ERROR_TINY_SCALE);
 
-        return ComptonResult{value, abs_err, rel_err};
+        return ComptonResult{
+            .value = value,
+            .estimated_abs_error = abs_err,
+            .estimated_rel_error = rel_err};
     }
     double const IQ_hi = compute_IQ_pre_ibp(p, tau, NL_);
     double const IQ_lo = compute_IQ_pre_ibp(p, tau, NL_ / 2);
@@ -254,7 +257,10 @@ ComptonResult ComptonKernelQuadrature::sigma_E(
     double const rel_err =
         abs_err / (std::abs(value) + constants::REL_ERROR_TINY_SCALE);
 
-    return ComptonResult{value, abs_err, rel_err};
+    return ComptonResult{
+        .value = value,
+        .estimated_abs_error = abs_err,
+        .estimated_rel_error = rel_err};
 }
 
 ComptonResult ComptonKernelQuadrature::dsigma_E_dT(
@@ -289,7 +295,10 @@ ComptonResult ComptonKernelQuadrature::dsigma_E_dT(
             std::abs(sigma0) * std::abs(dIQ_hi - dIQ_lo) * dtau_dT;
         double const rel_err =
             abs_err / (std::abs(value) + constants::REL_ERROR_TINY_SCALE);
-        return ComptonResult{value, abs_err, rel_err};
+        return ComptonResult{
+            .value = value,
+            .estimated_abs_error = abs_err,
+            .estimated_rel_error = rel_err};
     }
     double const dIQ_hi = compute_dIQ_pre_ibp(p, tau, NL_, kappa_val);
     double const dIQ_lo = compute_dIQ_pre_ibp(p, tau, NL_ / 2, kappa_val);
@@ -299,7 +308,10 @@ ComptonResult ComptonKernelQuadrature::dsigma_E_dT(
         std::abs(sigma0) * std::abs(dIQ_hi - dIQ_lo) * dtau_dT;
     double const rel_err =
         abs_err / (std::abs(value) + constants::REL_ERROR_TINY_SCALE);
-    return ComptonResult{value, abs_err, rel_err};
+    return ComptonResult{
+        .value = value,
+        .estimated_abs_error = abs_err,
+        .estimated_rel_error = rel_err};
 }
 
 } // namespace compton

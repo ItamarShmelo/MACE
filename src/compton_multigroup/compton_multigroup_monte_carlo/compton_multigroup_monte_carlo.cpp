@@ -1,13 +1,24 @@
 #include "compton_multigroup/compton_multigroup_monte_carlo/compton_multigroup_monte_carlo.hpp"
 #include "compton_common/compton_common.hpp"
+#include "compton_multigroup/compton_multigroup_deterministic/compton_multigroup_deterministic.hpp"
+#include "compton_multigroup/weight_function.hpp"
 #include "utilities/compute_logger.hpp"
 #include "utilities/units.hpp"
 
+#include <boost/random/uniform_01.hpp>
+
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <ctime>
 #include <format>
+#include <iterator>
+#include <memory>
 #include <numbers>
 #include <stdexcept>
+#include <utility>
+#include <vector>
 
 namespace compton {
 
@@ -38,8 +49,7 @@ ComptonMonteCarloKernel::ComptonMonteCarloKernel(
       discard_out_of_grid_(config.discard_out_of_grid),
       rng_(
           config.seed >= 0 ? static_cast<std::uint64_t>(config.seed)
-                           : static_cast<std::uint64_t>(std::time(nullptr))),
-      uniform_dist_()
+                           : static_cast<std::uint64_t>(std::time(nullptr)))
 {
     int const G = static_cast<int>(group_boundaries_.size()) - 1;
     if (G < 1) {
@@ -220,10 +230,7 @@ std::vector<double> ComptonMonteCarloKernel::mc_integrate(
                 double const E = D_tag * A * E0_tag;
 
                 // Find outgoing group
-                auto const it = std::lower_bound(
-                    group_boundaries_.begin(),
-                    group_boundaries_.end(),
-                    E);
+                auto const it = std::ranges::lower_bound(group_boundaries_, E);
                 long g = std::distance(group_boundaries_.begin(), it) - 1;
 
                 if (discard_out_of_grid_) {

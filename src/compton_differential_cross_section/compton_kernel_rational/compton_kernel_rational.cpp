@@ -1,11 +1,11 @@
 #include "compton_differential_cross_section/compton_kernel_rational/compton_kernel_rational.hpp"
 #include "compton_common/compton_common.hpp"
-#include "utilities/units.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <complex>
+#include <cstddef>
 #include <numbers>
 #include <stdexcept>
 
@@ -60,7 +60,8 @@ std::array<std::array<std::complex<double>, 8>, 2> const& pole_table()
     static auto const table = [] {
         std::array<std::array<std::complex<double>, 8>, 2> result{};
         for (std::size_t k = 0; k < result[0].size(); ++k) {
-            double const s = std::sin(std::numbers::pi * (k + 0.5) / 16.0);
+            double const s = std::sin(
+                std::numbers::pi * (static_cast<double>(k) + 0.5) / 16.0);
             double const re = -s * s;
             std::complex<double> const z{re, std::sqrt(1.0 - re * re)};
             result[0][k] = z;
@@ -275,7 +276,7 @@ ComptonKernelRational::evaluate(KernelParams<double> const& params) const
     // integrals.  Only the pole sum is doubled for conjugate symmetry.
     double const leading = 2.0 * tau * gamma_gamma_p / p.q;
     double sum = leading;
-    double dsum_dlntau = leading;
+    double dsum_dlntau = leading; // NOLINT(misc-const-correctness)
     double magnitude = leading;
     int terms_used = 0;
     auto const& z = poles();
@@ -307,10 +308,12 @@ ComptonKernelRational::evaluate(KernelParams<double> const& params) const
 
     // Heuristic error scale for the order-15 fit, Taylor tail and binary64
     // pole sum, amplified by cancellation in the final result.
+    // NOLINTBEGIN(misc-const-correctness): changed for the derivative
     double normalized = sum;
     double abs_error = RATIONAL_FIT_REL_ERROR * std::abs(sum) +
                        RATIONAL_ARITHMETIC_REL_ERROR * magnitude;
     double prefactor = sigma0;
+    // NOLINTEND(misc-const-correctness)
     if constexpr (Derivative) {
         double const dlnsigma0_dlntau =
             (p.lambda_plus - kappa_ratio(tau)) / tau - 3.0;
@@ -324,10 +327,10 @@ ComptonKernelRational::evaluate(KernelParams<double> const& params) const
     double const rel_error =
         abs_error / (std::abs(normalized) + constants::REL_ERROR_TINY_SCALE);
     return ComptonResult{
-        prefactor * normalized,
-        prefactor * abs_error,
-        rel_error,
-        terms_used};
+        .value = prefactor * normalized,
+        .estimated_abs_error = prefactor * abs_error,
+        .estimated_rel_error = rel_error,
+        .terms_used = terms_used};
 }
 
 ComptonResult ComptonKernelRational::sigma_E(

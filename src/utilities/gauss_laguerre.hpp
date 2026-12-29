@@ -67,6 +67,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <numeric>
 #include <stdexcept>
 #include <utility>
@@ -120,7 +121,9 @@ tql2(int const n, std::vector<double> diag, std::vector<double> offdiag)
     }
 
     if (n == 1) {
-        return Tql2Result{std::move(diag), std::move(Z)};
+        return Tql2Result{
+            .eigenvalues = std::move(diag),
+            .eigenvectors = std::move(Z)};
     }
 
     // Shift offdiag so that subdiagonal is in offdiag[0..n-2]
@@ -198,10 +201,8 @@ tql2(int const n, std::vector<double> diag, std::vector<double> offdiag)
 
     // Sort eigenvalues and eigenvectors by ascending eigenvalue
     std::vector<int> idx(n);
-    std::iota(idx.begin(), idx.end(), 0);
-    std::sort(idx.begin(), idx.end(), [&](int a, int b) {
-        return diag[a] < diag[b];
-    });
+    std::ranges::iota(idx, 0);
+    std::ranges::sort(idx, [&](int a, int b) { return diag[a] < diag[b]; });
 
     std::vector<double> sorted_diag(n);
     std::vector<double> sorted_Z(static_cast<std::size_t>(n) * n);
@@ -213,7 +214,9 @@ tql2(int const n, std::vector<double> diag, std::vector<double> offdiag)
     }
     diag = std::move(sorted_diag);
     Z = std::move(sorted_Z);
-    return Tql2Result{std::move(diag), std::move(Z)};
+    return Tql2Result{
+        .eigenvalues = std::move(diag),
+        .eigenvectors = std::move(Z)};
 }
 
 } // namespace detail

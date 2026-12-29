@@ -1,4 +1,5 @@
-#pragma once
+#ifndef COMPTON_UNITS_HPP
+#define COMPTON_UNITS_HPP
 #include <numbers>
 
 // All constants in CGS units
@@ -35,3 +36,5 @@ struct units {
     static constexpr double barn = 1e-24;        // barn [cm^2]
     static constexpr double mbarn = 1e-3 * barn; // millibarn [cm^2]
 };
+
+#endif

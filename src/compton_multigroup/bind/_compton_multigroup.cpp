@@ -1,7 +1,8 @@
-#include <pybind11/numpy.h> // NOLINT(misc-include-cleaner) -- implicit numpy converters
+#include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
-#include <pybind11/stl.h> // NOLINT(misc-include-cleaner) -- implicit STL converters
+#include <pybind11/stl.h>
 
+#include "compton_differential_cross_section/compton_kernel_solver/compton_kernel_solver.hpp"
 #include "compton_multigroup/compton_multigroup_deterministic/compton_multigroup_deterministic.hpp"
 #include "compton_multigroup/compton_multigroup_monte_carlo/compton_multigroup_monte_carlo.hpp"
 #include "compton_multigroup/weight_function.hpp"
@@ -9,21 +10,26 @@
 #include "utilities/gauss_legendre.hpp"
 
 #include <cstddef>
+#include <memory>
 #include <optional>
+#include <vector>
 
 namespace py = pybind11;
 using namespace pybind11::literals;
 using namespace compton;
 using compton::bind::flat_to_numpy_2d;
 using compton::bind::flat_to_numpy_3d;
+using compton::bind::rule_to_numpy;
+using compton::bind::to_numpy;
 
-PYBIND11_MODULE(_compton_multigroup, m) // NOLINT(misc-include-cleaner)
+PYBIND11_MODULE(_compton_multigroup, m)
 {
     m.doc() = "Weighted multigroup-multiangle Compton scattering matrix";
 
     py::module_::import("compton_matrix._compton_common");
     py::module_::import("compton_matrix._compton_differential_cross_section");
 
+    // NOLINTNEXTLINE(bugprone-unused-raii): the constructor registers the class
     py::class_<KernelMultiplier>(m, "KernelMultiplier");
 
     py::class_<ConstantMultiplier, KernelMultiplier>(m, "ConstantMultiplier")
@@ -43,8 +49,8 @@ PYBIND11_MODULE(_compton_multigroup, m) // NOLINT(misc-include-cleaner)
                 std::optional<int>,
                 double,
                 double>(),
-            "cutoff_ratio"_a = 1e-8,     // NOLINT(misc-include-cleaner)
-            "xi_order"_a = std::nullopt, // NOLINT(misc-include-cleaner)
+            "cutoff_ratio"_a = 1e-8,
+            "xi_order"_a = std::nullopt,
             "xi_peak_k"_a = 5.0,
             "xi_tail_order"_a = std::nullopt,
             "ep_k_cut"_a = 5.0,
@@ -101,13 +107,7 @@ PYBIND11_MODULE(_compton_multigroup, m) // NOLINT(misc-include-cleaner)
             "group_boundaries",
             [](ComptonMultigroupKernel const& self) {
                 auto const& b = self.group_boundaries();
-                py::array_t<double> arr(b.size());
-                auto buf = arr.mutable_unchecked<1>();
-                for (py::ssize_t i = 0; // NOLINT(misc-include-cleaner)
-                     i < static_cast<py::ssize_t>(b.size());
-                     ++i)
-                    buf(i) = b[i];
-                return arr;
+                return to_numpy(b);
             })
 
         .def(
@@ -234,12 +234,7 @@ PYBIND11_MODULE(_compton_multigroup, m) // NOLINT(misc-include-cleaner)
                     num_xi_bins,
                     T,
                     multiplier);
-                py::array_t<double> arr(v.size());
-                auto buf = arr.mutable_unchecked<1>();
-                for (py::ssize_t i = 0; i < static_cast<py::ssize_t>(v.size());
-                     ++i)
-                    buf(i) = v[i];
-                return arr;
+                return to_numpy(v);
             },
             "kernel"_a,
             "E"_a,
@@ -266,12 +261,7 @@ PYBIND11_MODULE(_compton_multigroup, m) // NOLINT(misc-include-cleaner)
                     num_xi_bins,
                     T,
                     multiplier);
-                py::array_t<double> arr(v.size());
-                auto buf = arr.mutable_unchecked<1>();
-                for (py::ssize_t i = 0; i < static_cast<py::ssize_t>(v.size());
-                     ++i)
-                    buf(i) = v[i];
-                return arr;
+                return to_numpy(v);
             },
             "kernel"_a,
             "E"_a,
@@ -300,12 +290,7 @@ PYBIND11_MODULE(_compton_multigroup, m) // NOLINT(misc-include-cleaner)
                     num_xi_bins,
                     T,
                     multiplier);
-                py::array_t<double> arr(v.size());
-                auto buf = arr.mutable_unchecked<1>();
-                for (py::ssize_t i = 0; i < static_cast<py::ssize_t>(v.size());
-                     ++i)
-                    buf(i) = v[i];
-                return arr;
+                return to_numpy(v);
             },
             "kernel"_a,
             "E"_a,
@@ -335,12 +320,7 @@ PYBIND11_MODULE(_compton_multigroup, m) // NOLINT(misc-include-cleaner)
                     num_xi_bins,
                     T,
                     multiplier);
-                py::array_t<double> arr(v.size());
-                auto buf = arr.mutable_unchecked<1>();
-                for (py::ssize_t i = 0; i < static_cast<py::ssize_t>(v.size());
-                     ++i)
-                    buf(i) = v[i];
-                return arr;
+                return to_numpy(v);
             },
             "kernel"_a,
             "E"_a,
@@ -351,6 +331,7 @@ PYBIND11_MODULE(_compton_multigroup, m) // NOLINT(misc-include-cleaner)
             "multiplier"_a = ConstantMultiplier(),
             "Integrate dsigma_E/dT over E' range and xi bins for fixed E");
 
+    // NOLINTNEXTLINE(bugprone-unused-raii): the constructor registers the class
     py::class_<WeightFunction, std::shared_ptr<WeightFunction>>(
         m,
         "WeightFunction");
@@ -509,29 +490,13 @@ PYBIND11_MODULE(_compton_multigroup, m) // NOLINT(misc-include-cleaner)
 
     m.def(
         "gauss_legendre_rule",
-        [](int N) {
-            auto rule = compton::compute_gauss_legendre(N);
-            py::array_t<double> nodes(
-                static_cast<py::ssize_t>(
-                    rule.nodes.size())); // NOLINT(misc-include-cleaner)
-            py::array_t<double> weights(
-                static_cast<py::ssize_t>(rule.weights.size()));
-            auto nodes_buf = nodes.mutable_unchecked<1>();
-            auto weights_buf = weights.mutable_unchecked<1>();
-            for (py::ssize_t i = 0; // NOLINT(misc-include-cleaner)
-                 i < static_cast<py::ssize_t>(rule.nodes.size());
-                 ++i) {
-                nodes_buf(i) = rule.nodes[i];
-                weights_buf(i) = rule.weights[i];
-            }
-            return py::make_tuple(nodes, weights);
-        },
+        [](int N) { return rule_to_numpy(compute_gauss_legendre(N)); },
         "N"_a,
         "Compute N-point Gauss-Legendre nodes and weights on [-1, 1]");
 
     m.def(
         "adaptive_legendre_integrate",
-        [](py::function const& integrand, // NOLINT(misc-include-cleaner)
+        [](py::function const& integrand,
            int base_order,
            double a,
            double b,
@@ -665,7 +630,7 @@ PYBIND11_MODULE(_compton_multigroup, m) // NOLINT(misc-include-cleaner)
     // --- Monte Carlo ---
     py::class_<MCIntegrationConfig>(m, "MCIntegrationConfig")
         .def(
-            py::init<std::size_t, int, bool>(), // NOLINT(misc-include-cleaner)
+            py::init<std::size_t, int, bool>(),
             "num_samples"_a = 1'000'000,
             "seed"_a = -1,
             "discard_out_of_grid"_a = true)
@@ -693,24 +658,14 @@ PYBIND11_MODULE(_compton_multigroup, m) // NOLINT(misc-include-cleaner)
             "group_centers",
             [](ComptonMonteCarloKernel const& self) {
                 auto const& c = self.group_centers();
-                py::array_t<double> arr(c.size());
-                auto buf = arr.mutable_unchecked<1>();
-                for (py::ssize_t i = 0; i < static_cast<py::ssize_t>(c.size());
-                     ++i)
-                    buf(i) = c[i];
-                return arr;
+                return to_numpy(c);
             })
 
         .def_property_readonly(
             "group_boundaries",
             [](ComptonMonteCarloKernel const& self) {
                 auto const& b = self.group_boundaries();
-                py::array_t<double> arr(b.size());
-                auto buf = arr.mutable_unchecked<1>();
-                for (py::ssize_t i = 0; i < static_cast<py::ssize_t>(b.size());
-                     ++i)
-                    buf(i) = b[i];
-                return arr;
+                return to_numpy(b);
             })
 
         .def(

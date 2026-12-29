@@ -1,6 +1,5 @@
 #include "compton_differential_cross_section/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.hpp"
 #include "compton_common/compton_common.hpp"
-#include "utilities/units.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -137,7 +136,11 @@ ComptonResult ComptonKernelAsymptoticSeries::asymptotic_series(
             double const abs_error = std::abs(sigma0) * norm_abs_error;
             double const rel_error =
                 abs_error / (std::abs(value) + constants::REL_ERROR_TINY_SCALE);
-            return ComptonResult{value, abs_error, rel_error, n + 1};
+            return ComptonResult{
+                .value = value,
+                .estimated_abs_error = abs_error,
+                .estimated_rel_error = rel_error,
+                .terms_used = n + 1};
         }
 
         if (n >= n_min_ && combined_mag > prev_combined_mag) {
@@ -151,7 +154,11 @@ ComptonResult ComptonKernelAsymptoticSeries::asymptotic_series(
                 double const rel_error =
                     abs_error /
                     (std::abs(value) + constants::REL_ERROR_TINY_SCALE);
-                return ComptonResult{value, abs_error, rel_error, n + 1};
+                return ComptonResult{
+                    .value = value,
+                    .estimated_abs_error = abs_error,
+                    .estimated_rel_error = rel_error,
+                    .terms_used = n + 1};
             }
         } else {
             increase_count = 0;
@@ -308,7 +315,11 @@ ComptonResult ComptonKernelAsymptoticSeries::asymptotic_series_derivative(
             double const abs_error = std::abs(sigma0) * norm_abs_error;
             double const rel_error =
                 abs_error / (std::abs(value) + constants::REL_ERROR_TINY_SCALE);
-            return ComptonResult{value, abs_error, rel_error, n + 1};
+            return ComptonResult{
+                .value = value,
+                .estimated_abs_error = abs_error,
+                .estimated_rel_error = rel_error,
+                .terms_used = n + 1};
         }
 
         if (n >= n_min_ && dcombined_mag > prev_dcombined_mag) {
@@ -322,7 +333,11 @@ ComptonResult ComptonKernelAsymptoticSeries::asymptotic_series_derivative(
                 double const rel_error =
                     abs_error /
                     (std::abs(value) + constants::REL_ERROR_TINY_SCALE);
-                return ComptonResult{value, abs_error, rel_error, n + 1};
+                return ComptonResult{
+                    .value = value,
+                    .estimated_abs_error = abs_error,
+                    .estimated_rel_error = rel_error,
+                    .terms_used = n + 1};
             }
         } else {
             increase_count = 0;

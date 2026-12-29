@@ -4,10 +4,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <iterator>
 #include <numbers>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace compton {
@@ -382,7 +384,7 @@ double find_x_lo_impl(
     double const E,
     double const T)
 {
-    auto const it = std::upper_bound(boundaries.begin(), boundaries.end(), E);
+    auto const it = std::ranges::upper_bound(boundaries, E);
     auto const raw =
         static_cast<int>(std::distance(boundaries.begin(), it)) - 1;
     auto const g = std::clamp(raw, 0, static_cast<int>(boundaries.size()) - 2);

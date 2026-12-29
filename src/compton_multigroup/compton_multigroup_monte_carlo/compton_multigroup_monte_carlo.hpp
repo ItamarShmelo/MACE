@@ -35,14 +35,14 @@
 #include "compton_multigroup/compton_multigroup_deterministic/compton_multigroup_deterministic.hpp"
 #include "compton_multigroup/weight_function.hpp"
 
-#include <boost/random.hpp>
+#include <boost/random/mersenne_twister.hpp>
+#include <boost/random/uniform_01.hpp>
 
 #ifdef _OPENMP
 #include <omp.h>
 #endif
 
 #include <cstddef>
-#include <cstdint>
 #include <memory>
 #include <vector>
 

@@ -31,8 +31,8 @@ class ComptonKernelApproximate {
         double estimated_rel_error;
     };
 
-    [[nodiscard]] Evaluation
-    evaluate(double E, double E_prime, double xi, double T) const;
+    [[nodiscard]] static Evaluation
+    evaluate(double E, double E_prime, double xi, double T);
 };
 
 } // namespace compton

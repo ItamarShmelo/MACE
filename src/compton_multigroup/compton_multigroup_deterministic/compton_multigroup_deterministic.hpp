@@ -54,7 +54,7 @@
  *   polylogarithm-based methods," JCP 70(2):311–329, 1987.
  */
 
-#include "compton_differential_cross_section/compton_kernel_quadrature/compton_kernel_quadrature.hpp"
+#include "compton_common/compton_common.hpp"
 #include "compton_differential_cross_section/compton_kernel_solver/compton_kernel_solver.hpp"
 #include "compton_multigroup/weight_function.hpp"
 #include "utilities/gauss_legendre.hpp"
@@ -64,10 +64,8 @@
 #include <cassert>
 #include <cmath>
 #include <memory>
-#include <numbers>
 #include <optional>
 #include <span>
-#include <utility>
 #include <vector>
 
 namespace compton {
@@ -542,10 +540,10 @@ inline RidgeBounds compute_ridge_bounds(
     assert(xi_hi <= 1.0);
     double const gamma = E / units::me_c2;
     return {
-        E / (1.0 + gamma * (1.0 - xi_lo)),
-        E / (1.0 + gamma * (1.0 - xi_hi)),
-        ridge_thermal_width(E, xi_lo, T),
-        ridge_thermal_width(E, xi_hi, T)};
+        .cold_lo = E / (1.0 + gamma * (1.0 - xi_lo)),
+        .cold_hi = E / (1.0 + gamma * (1.0 - xi_hi)),
+        .sigma_lo = ridge_thermal_width(E, xi_lo, T),
+        .sigma_hi = ridge_thermal_width(E, xi_hi, T)};
 }
 
 /// Angular-localization threshold for the endpoint-localized rlog condition.

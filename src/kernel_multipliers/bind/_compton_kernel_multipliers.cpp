@@ -1,5 +1,5 @@
 #include <pybind11/pybind11.h>
-#include <pybind11/stl.h> // NOLINT(misc-include-cleaner) -- implicit STL converters
+#include <pybind11/stl.h>
 
 #include "compton_multigroup/compton_multigroup_deterministic/compton_multigroup_deterministic.hpp"
 
@@ -37,9 +37,8 @@ class EnergyTransferMultiplier : public KernelMultiplier {
 
     double operator()(double E, double Ep, double /*xi*/) const override
     {
-        auto it_g = std::upper_bound(boundaries_.begin(), boundaries_.end(), E);
-        auto it_gp =
-            std::upper_bound(boundaries_.begin(), boundaries_.end(), Ep);
+        auto it_g = std::ranges::upper_bound(boundaries_, E);
+        auto it_gp = std::ranges::upper_bound(boundaries_, Ep);
         int const g =
             static_cast<int>(std::distance(boundaries_.begin(), it_g)) - 1;
         int const gp =
@@ -82,8 +81,7 @@ class GroupCenters {
 
     int group_of(double const E) const
     {
-        auto const it =
-            std::upper_bound(boundaries_.begin(), boundaries_.end(), E);
+        auto const it = std::ranges::upper_bound(boundaries_, E);
         return static_cast<int>(std::distance(boundaries_.begin(), it)) - 1;
     }
 
@@ -185,8 +183,9 @@ class EnergyMomentMultiplier : public KernelMultiplier {
     explicit EnergyMomentMultiplier(int n)
         : n_(n)
     {
-        if (n < 0)
+        if (n < 0) {
             throw std::invalid_argument("n must be >= 0");
+        }
     }
 
     double operator()(double E, double Ep, double /*xi*/) const override
@@ -204,8 +203,9 @@ class LegendreMultiplier0123 : public KernelMultiplier {
     explicit LegendreMultiplier0123(int n)
         : n_(n)
     {
-        if (n < 0 || n > 3)
+        if (n < 0 || n > 3) {
             throw std::invalid_argument("n must be 0, 1, 2, or 3");
+        }
     }
 
     double operator()(double /*E*/, double /*Ep*/, double xi) const override
@@ -228,7 +228,7 @@ class LegendreMultiplier0123 : public KernelMultiplier {
     int n_;
 };
 
-PYBIND11_MODULE(_compton_kernel_multipliers, m) // NOLINT(misc-include-cleaner)
+PYBIND11_MODULE(_compton_kernel_multipliers, m)
 {
     m.doc() = "Concrete kernel multipliers for multigroup Compton integrals";
 
@@ -239,7 +239,7 @@ PYBIND11_MODULE(_compton_kernel_multipliers, m) // NOLINT(misc-include-cleaner)
         "EnergyTransferMultiplier")
         .def(
             py::init<std::vector<double>, std::vector<double>>(),
-            "energy_group_boundaries"_a, // NOLINT(misc-include-cleaner)
+            "energy_group_boundaries"_a,
             "energy_group_centers"_a);
 
     py::class_<NumberWeightedEnergyTransferMultiplier, KernelMultiplier>(

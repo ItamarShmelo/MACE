@@ -52,8 +52,10 @@
 
 #include "utilities/gauss_laguerre.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace compton {
@@ -226,6 +228,7 @@ inline double rlog_legendre_integrate(
  * @return            Approximate value of integral_a^b f(x) dx.
  */
 template <typename F>
+// NOLINTNEXTLINE(misc-no-recursion): depth is limited by max_depth
 double adaptive_legendre_integrate(
     F const& integrand,
     GaussLegendreRule const& rule,

@@ -23,6 +23,7 @@
  * its numerical quality gate.
  */
 
+#include "compton_common/compton_common.hpp"
 #include "compton_differential_cross_section/compton_kernel_approximate/compton_kernel_approximate.hpp"
 #include "compton_differential_cross_section/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.hpp"
 #include "compton_differential_cross_section/compton_kernel_power_series/compton_kernel_power_series.hpp"

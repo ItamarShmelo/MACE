@@ -14,6 +14,9 @@
 #include "utilities/bind_helpers.hpp"
 #include "utilities/gauss_laguerre.hpp"
 
+#include <complex>
+#include <cstddef>
+
 namespace py = pybind11;
 using namespace pybind11::literals;
 using namespace compton;
@@ -35,9 +38,7 @@ py::tuple pole_terms_to_tuple(ComptonKernelRational::PoleTerms const& terms)
 
 } // namespace
 
-PYBIND11_MODULE(
-    _compton_differential_cross_section,
-    m) // NOLINT(misc-include-cleaner)
+PYBIND11_MODULE(_compton_differential_cross_section, m)
 {
     m.doc() = "Compton differential cross-section kernels: approximation, "
               "rational, power and asymptotic series, quadrature, and "
@@ -111,7 +112,7 @@ PYBIND11_MODULE(
     py::class_<ComptonPowerSeries>(m, "ComptonPowerSeries")
         .def(
             py::init<bool, double, int, int>(),
-            "high_precision"_a = false, // NOLINT(misc-include-cleaner)
+            "high_precision"_a = false,
             "eps_rel"_a = 1e-8,
             "n_min"_a = 4,
             "n_max"_a = 500)
@@ -368,29 +369,7 @@ PYBIND11_MODULE(
 
     m.def(
         "gauss_laguerre_rule",
-        [](int N) {
-            auto rule = compton::compute_gauss_laguerre(N);
-
-            py::array_t<double> nodes(
-                static_cast<py::ssize_t>(
-                    rule.nodes.size())); // NOLINT(misc-include-cleaner)
-            py::array_t<double> weights(
-                static_cast<py::ssize_t>(rule.weights.size()));
-
-            auto nodes_buf = nodes.mutable_unchecked<1>();
-            auto weights_buf = weights.mutable_unchecked<1>();
-
-            for (py::ssize_t i = 0; // NOLINT(misc-include-cleaner)
-                 i < static_cast<py::ssize_t>(rule.nodes.size());
-                 ++i) {
-                nodes_buf(i) = rule.nodes[i];
-                weights_buf(i) = rule.weights[i];
-            }
-
-            return py::make_tuple(
-                nodes,
-                weights); // NOLINT(misc-include-cleaner)
-        },
+        [](int N) { return bind::rule_to_numpy(compute_gauss_laguerre(N)); },
         "N"_a,
         "Compute N-point Gauss-Laguerre nodes and weights");
 

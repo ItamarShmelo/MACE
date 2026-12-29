@@ -5,8 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <limits>
+#include <print>
 #include <stdexcept>
 
 namespace compton {
@@ -85,7 +85,11 @@ DispatchParameters dispatch_parameters(
     double const rho_minus = lambda_plus - gamma_prime;
     double const alpha_plus = 1.0 / std::sqrt(rho_plus * rho_plus + omega2);
     double const alpha_minus = 1.0 / std::sqrt(rho_minus * rho_minus + omega2);
-    return {gamma, gamma_prime, tau, tau * std::max(alpha_plus, alpha_minus)};
+    return {
+        .gamma = gamma,
+        .gamma_prime = gamma_prime,
+        .tau = tau,
+        .tau_alpha_max = tau * std::max(alpha_plus, alpha_minus)};
 }
 
 } // namespace
@@ -131,11 +135,13 @@ ComptonResult ComptonKernelApproximateSolver::dispatch(
     }
 
     enum class Backend { asymptotic, approximate, power };
-    Backend const backend = asymptotic_is_fastest || (in_asymptotic_domain &&
-                                                      !approximate_is_accurate)
-                                ? Backend::asymptotic
-                            : approximate_is_accurate ? Backend::approximate
-                                                      : Backend::power;
+    Backend backend = Backend::power;
+    if (asymptotic_is_fastest ||
+        (in_asymptotic_domain && !approximate_is_accurate)) {
+        backend = Backend::asymptotic;
+    } else if (approximate_is_accurate) {
+        backend = Backend::approximate;
+    }
 
     // Case 1: asymptotic series, with DD fallback in the cancellation region.
     if (backend == Backend::asymptotic) {
@@ -158,8 +164,10 @@ ComptonResult ComptonKernelApproximateSolver::dispatch(
             return result;
         }
         throw std::runtime_error("asymptotic kernel backends failed");
-    } else if (backend == Backend::approximate) {
-        // Case 2: finite explicit result inside the calibrated matrix domain.
+    }
+
+    // Case 2: finite explicit result inside the calibrated matrix domain.
+    if (backend == Backend::approximate) {
         return approximate_result;
     }
 
@@ -194,21 +202,19 @@ ComptonResult ComptonKernelApproximateSolver::sigma_E(
         result = dispatch<KernelOp::sigma>(E, E_prime, xi, T);
     } catch (...) {
         if (verbose_) {
-            std::fprintf(
+            std::println(
                 stderr,
                 "WARNING approximate solver sigma_E failed "
-                "(gamma=%.6e, gamma'=%.6e, T=%.6e keV, xi=%.6e)\n",
+                "(gamma={:.6e}, gamma'={:.6e}, T={:.6e} keV, xi={:.6e})",
                 E / units::me_c2,
                 E_prime / units::me_c2,
                 T / units::kev_kelvin,
                 xi);
         }
-        return {0.0, 1.0, 1.0, 0};
+        return FAILED_RESULT;
     }
 
-    if (result.value < 0.0) {
-        result.value = 0.0;
-    }
+    result.value = std::max(result.value, 0.0);
     return result;
 }
 
@@ -222,16 +228,16 @@ ComptonResult ComptonKernelApproximateSolver::dsigma_E_dT(
         return dispatch<KernelOp::dsigma_dT>(E, E_prime, xi, T);
     } catch (...) {
         if (verbose_) {
-            std::fprintf(
+            std::println(
                 stderr,
                 "WARNING approximate solver dsigma_E_dT failed "
-                "(gamma=%.6e, gamma'=%.6e, T=%.6e keV, xi=%.6e)\n",
+                "(gamma={:.6e}, gamma'={:.6e}, T={:.6e} keV, xi={:.6e})",
                 E / units::me_c2,
                 E_prime / units::me_c2,
                 T / units::kev_kelvin,
                 xi);
         }
-        return {0.0, 1.0, 1.0, 0};
+        return FAILED_RESULT;
     }
 }
 

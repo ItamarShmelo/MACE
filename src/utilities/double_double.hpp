@@ -216,7 +216,7 @@ COMPTON_DD_INLINE DoubleDouble two_product(double const x, double const y)
 
 COMPTON_DD_INLINE DoubleDouble DoubleDouble::operator-() const
 {
-    return DoubleDouble(-upper, -lower);
+    return {-upper, -lower};
 }
 
 COMPTON_DD_INLINE DoubleDouble DoubleDouble::operator+(double const x) const

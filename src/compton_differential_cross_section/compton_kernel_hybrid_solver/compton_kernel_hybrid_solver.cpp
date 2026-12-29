@@ -1,10 +1,10 @@
 #include "compton_differential_cross_section/compton_kernel_hybrid_solver/compton_kernel_hybrid_solver.hpp"
 #include "compton_common/compton_common.hpp"
+#include "compton_differential_cross_section/compton_kernel_solver/compton_kernel_solver.hpp"
 #include "utilities/units.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <exception>
 #include <print>
 #include <stdexcept>
@@ -185,7 +185,7 @@ ComptonResult ComptonKernelHybridSolver::sigma_E(
         if (verbose_) {
             print_failure("sigma_E", error, E, E_prime, xi, T);
         }
-        return ComptonResult{0.0, 1.0, 1.0, 0};
+        return FAILED_RESULT;
     }
 }
 
@@ -202,7 +202,7 @@ ComptonResult ComptonKernelHybridSolver::dsigma_E_dT(
         if (verbose_) {
             print_failure("dsigma_E_dT", error, E, E_prime, xi, T);
         }
-        return ComptonResult{0.0, 1.0, 1.0, 0};
+        return FAILED_RESULT;
     }
 }
 

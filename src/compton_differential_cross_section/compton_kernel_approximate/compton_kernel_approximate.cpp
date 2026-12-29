@@ -1,10 +1,12 @@
 #include "compton_differential_cross_section/compton_kernel_approximate/compton_kernel_approximate.hpp"
 
+#include "compton_common/compton_common.hpp"
 #include "utilities/units.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <numbers>
 #include <stdexcept>
@@ -16,7 +18,7 @@ constexpr std::size_t APPROXIMATION_ORDER = 5;
 
 inline double multiply_add(double const a, double const b, double const c)
 {
-#if defined(__FP_FAST_FMA)
+#ifdef __FP_FAST_FMA
     return std::fma(a, b, c);
 #else
     return a * b + c;
@@ -140,7 +142,7 @@ std::array<double, APPROXIMATION_ORDER + 1>
 inverse_power_derivatives(double const rho, double const omega2)
 {
     static_assert(P == 1 || P == 3);
-    constexpr double p = static_cast<double>(P);
+    constexpr auto p = static_cast<double>(P);
     double const R = rho * rho + omega2;
     double const inverse_R = 1.0 / R;
     double const inverse_s = std::sqrt(inverse_R);
@@ -319,7 +321,10 @@ PadeEvaluation evaluate_pade(
         disagreement =
             std::abs(approximation32 - approximation23) / std::abs(amplitude);
     }
-    return {amplitude, derivative, disagreement};
+    return {
+        .amplitude = amplitude,
+        .derivative = derivative,
+        .relative_disagreement = disagreement};
 }
 
 } // namespace
@@ -328,7 +333,7 @@ ComptonKernelApproximate::Evaluation ComptonKernelApproximate::evaluate(
     double const E,
     double const E_prime,
     double const xi,
-    double const T) const
+    double const T)
 {
     assert_parameters(E, E_prime, xi, T);
 
@@ -380,7 +385,10 @@ ComptonKernelApproximate::Evaluation ComptonKernelApproximate::evaluate(
         coefficients.estimated_rel_roundoff);
     double const exponential = std::exp(-(lambda_plus - 1.0) / tau);
     if (exponential == 0.0) {
-        return {0.0, 0.0, estimated_rel_error};
+        return {
+            .value = 0.0,
+            .dvalue_dT = 0.0,
+            .estimated_rel_error = estimated_rel_error};
     }
 
     double const value = units::r_e2 * gamma_prime / (4.0 * E) *
@@ -400,9 +408,14 @@ ComptonKernelApproximate::Evaluation ComptonKernelApproximate::evaluate(
             "approximate kernel temperature derivative is nonfinite");
     }
 
-    return {value, dvalue_dT, estimated_rel_error};
+    return {
+        .value = value,
+        .dvalue_dT = dvalue_dT,
+        .estimated_rel_error = estimated_rel_error};
 }
 
+// Not static: called through member pointers like the other kernels.
+// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
 ComptonResult ComptonKernelApproximate::sigma_E(
     double const E,
     double const E_prime,
@@ -413,12 +426,18 @@ ComptonResult ComptonKernelApproximate::sigma_E(
         Evaluation const result = evaluate(E, E_prime, xi, T);
         double const abs_error =
             std::abs(result.value) * result.estimated_rel_error;
-        return {result.value, abs_error, result.estimated_rel_error, 6};
+        return {
+            .value = result.value,
+            .estimated_abs_error = abs_error,
+            .estimated_rel_error = result.estimated_rel_error,
+            .terms_used = 6};
     } catch (...) {
-        return {0.0, 1.0, 1.0, 0};
+        return FAILED_RESULT;
     }
 }
 
+// Not static: called through member pointers like the other kernels.
+// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
 ComptonResult ComptonKernelApproximate::dsigma_E_dT(
     double const E,
     double const E_prime,
@@ -429,9 +448,13 @@ ComptonResult ComptonKernelApproximate::dsigma_E_dT(
         Evaluation const result = evaluate(E, E_prime, xi, T);
         double const abs_error =
             std::abs(result.dvalue_dT) * result.estimated_rel_error;
-        return {result.dvalue_dT, abs_error, result.estimated_rel_error, 6};
+        return {
+            .value = result.dvalue_dT,
+            .estimated_abs_error = abs_error,
+            .estimated_rel_error = result.estimated_rel_error,
+            .terms_used = 6};
     } catch (...) {
-        return {0.0, 1.0, 1.0, 0};
+        return FAILED_RESULT;
     }
 }
 

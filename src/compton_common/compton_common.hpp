@@ -9,16 +9,17 @@
  * evaluation modules.
  */
 
+#include <algorithm>
 #include <array>
 #include <boost/math/special_functions/bessel.hpp>
 #include <cmath>
 #include <complex>
+#include <cstddef>
 #include <limits>
 #include <numbers>
 #include <ostream>
 #include <sstream>
 #include <stdexcept>
-#include <utility>
 
 #include "utilities/double_double.hpp"
 #include "utilities/units.hpp"
@@ -696,21 +697,31 @@ sigma0_E(double const E, double const tau, double const lambda_plus)
 
 /// Result of a kernel evaluation: value plus heuristic error estimates.
 struct ComptonResult {
-    double value; /// Σ_E in [cm²/erg] (microscopic, per free electron)
-    double estimated_abs_error; ///
-    double estimated_rel_error; /// abs_error / |value|
-    int terms_used = 0; /// number of series terms evaluated (0 for quadrature)
+    /// Σ_E in [cm²/erg] (microscopic, per free electron)
+    double value = 0.0;
+    double estimated_abs_error = 0.0;
+    /// abs_error / |value|
+    double estimated_rel_error = 0.0;
+    /// number of series terms evaluated (0 for quadrature)
+    int terms_used = 0;
 };
+
+/// What the solvers return when no method succeeds.
+constexpr ComptonResult FAILED_RESULT{
+    .value = 0.0,
+    .estimated_abs_error = 1.0,
+    .estimated_rel_error = 1.0,
+    .terms_used = 0};
 
 /// Converts a derivative with respect to τ into one with respect to T.
 inline ComptonResult per_kelvin(ComptonResult const& per_tau)
 {
     constexpr double dtau_dT = units::k_boltz / units::me_c2;
     return ComptonResult{
-        per_tau.value * dtau_dT,
-        per_tau.estimated_abs_error * dtau_dT,
-        per_tau.estimated_rel_error,
-        per_tau.terms_used};
+        .value = per_tau.value * dtau_dT,
+        .estimated_abs_error = per_tau.estimated_abs_error * dtau_dT,
+        .estimated_rel_error = per_tau.estimated_rel_error,
+        .terms_used = per_tau.terms_used};
 }
 
 /**

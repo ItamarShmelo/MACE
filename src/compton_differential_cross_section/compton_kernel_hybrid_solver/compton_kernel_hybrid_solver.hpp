@@ -23,6 +23,7 @@
  * ComptonResult{0, 1, 1, 0} and prints a warning when verbose.
  */
 
+#include "compton_common/compton_common.hpp"
 #include "compton_differential_cross_section/compton_kernel_power_series/compton_kernel_power_series.hpp"
 #include "compton_differential_cross_section/compton_kernel_rational/compton_kernel_rational.hpp"
 #include "compton_differential_cross_section/compton_kernel_solver/compton_kernel_solver.hpp"

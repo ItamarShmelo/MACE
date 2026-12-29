@@ -14,13 +14,23 @@
 
 #include "compton_common/compton_common.hpp"
 
-#include <cstddef>
-#include <utility>
 #include <vector>
 
 namespace py = pybind11;
 
 namespace compton::bind {
+
+/** @brief Copy a vector to a 1-D numpy array. */
+inline py::array_t<double> to_numpy(std::vector<double> const& v)
+{
+    return py::array_t<double>(static_cast<py::ssize_t>(v.size()), v.data());
+}
+
+/** @brief The (nodes, weights) of a quadrature rule as numpy arrays. */
+template <typename Rule> py::tuple rule_to_numpy(Rule const& rule)
+{
+    return py::make_tuple(to_numpy(rule.nodes), to_numpy(rule.weights));
+}
 
 /**
  * @brief Reshape a flat G*G*A vector into a 3-D numpy array [G, G, A].
@@ -34,18 +44,8 @@ template <typename Fn>
 py::array_t<double>
 flat_to_numpy_3d(int const G, int const num_angle_bins, Fn const& fn)
 {
-    std::vector<double> flat = fn();
-    py::array_t<double> arr({G, G, num_angle_bins});
-    auto buf = arr.mutable_unchecked<3>();
-    std::size_t idx = 0;
-    for (int g = 0; g < G; ++g) {
-        for (int gp = 0; gp < G; ++gp) {
-            for (int a = 0; a < num_angle_bins; ++a) {
-                buf(g, gp, a) = flat[idx++];
-            }
-        }
-    }
-    return arr;
+    std::vector<double> const flat = fn();
+    return py::array_t<double>({G, G, num_angle_bins}, flat.data());
 }
 
 /**
@@ -58,16 +58,8 @@ flat_to_numpy_3d(int const G, int const num_angle_bins, Fn const& fn)
 template <typename Fn>
 py::array_t<double> flat_to_numpy_2d(int const G, Fn const& fn)
 {
-    std::vector<double> flat = fn();
-    py::array_t<double> arr({G, G});
-    auto buf = arr.mutable_unchecked<2>();
-    std::size_t idx = 0;
-    for (int g = 0; g < G; ++g) {
-        for (int gp = 0; gp < G; ++gp) {
-            buf(g, gp) = flat[idx++];
-        }
-    }
-    return arr;
+    std::vector<double> const flat = fn();
+    return py::array_t<double>({G, G}, flat.data());
 }
 
 /**

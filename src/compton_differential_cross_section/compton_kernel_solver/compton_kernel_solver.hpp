@@ -38,6 +38,7 @@
  * All dispatch thresholds are configurable at construction time.
  */
 
+#include "compton_common/compton_common.hpp"
 #include "compton_differential_cross_section/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.hpp"
 #include "compton_differential_cross_section/compton_kernel_power_series/compton_kernel_power_series.hpp"
 
@@ -49,6 +50,8 @@ constexpr double ASYMP_TAU_ALPHA_THRESHOLD = 0.035;
 
 class ComptonKernelSolver {
   public:
+    enum class KernelOp { sigma, dsigma_dT };
+
     /**
      * @param asymp_tau_alpha_threshold  Dispatch to asymptotic series when
      *        tau * max(alpha+, alpha-) falls below this value.
@@ -63,8 +66,6 @@ class ComptonKernelSolver {
      * @param dd_asymp_self_tol  Accept DD asymptotic result when its
      *        self-reported relative error is below this (looser) tolerance.
      */
-    enum class KernelOp { sigma, dsigma_dT };
-
     ComptonKernelSolver(
         double asymp_tau_alpha_threshold = constants::ASYMP_TAU_ALPHA_THRESHOLD,
         double power_series_self_tol = 1e-7,

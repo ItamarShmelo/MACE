@@ -748,8 +748,10 @@ ComptonMultigroupKernel::compute_kernel_derivative_contribution(
 namespace {
 
 class WeightDerivMultiplier : public KernelMultiplier {
+    // NOLINTBEGIN(cppcoreguidelines-avoid-const-or-ref-data-members)
     WeightFunction const& wf_;
     KernelMultiplier const& inner_;
+    // NOLINTEND(cppcoreguidelines-avoid-const-or-ref-data-members)
     double T_;
 
   public:
@@ -789,7 +791,7 @@ std::vector<double> ComptonMultigroupKernel::compute_dsigma_dT_matrix(
         no_cutoff);
 
     // Term 2: weight derivative via dlnw/dT multiplier
-    WeightDerivMultiplier wd_mult(*weight_func_, multiplier, T);
+    WeightDerivMultiplier const wd_mult(*weight_func_, multiplier, T);
     auto const weight_deriv = compute_matrix_impl(
         kernel,
         &ComptonKernelSolver::sigma_E,
