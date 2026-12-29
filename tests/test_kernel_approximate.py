@@ -1,9 +1,8 @@
 """Accuracy, binding, and dispatch tests for the fast approximate kernel."""
 
+import compton_matrix as mace
 import numpy as np
 import pytest
-
-import compton_matrix as mace
 
 
 def relative_difference(value, reference):
@@ -59,12 +58,7 @@ def test_approximate_vector_binding_matches_scalar():
         0.25,
         5.0 * mace.kev_kelvin,
     )
-    expected = np.array(
-        [
-            kernel.sigma_E(E, E_prime, 0.25, 5.0 * mace.kev_kelvin).value
-            for E_prime in energies
-        ]
-    )
+    expected = np.array([kernel.sigma_E(E, E_prime, 0.25, 5.0 * mace.kev_kelvin).value for E_prime in energies])
     np.testing.assert_array_equal(values, expected)
     assert np.all(errors >= 0.0)
 

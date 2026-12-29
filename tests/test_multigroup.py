@@ -52,7 +52,9 @@ class TestDenominator:
         E_lo = 0.1 * kT
         E_hi = 5.0 * kT
         mg = cm.ComptonMultigroupKernel(
-            energy_group_boundaries=[E_lo, E_hi], weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0), config=_config(8)
+            energy_group_boundaries=[E_lo, E_hi],
+            weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0),
+            config=_config(8),
         )
 
         x_lo, x_hi = 0.1, 5.0
@@ -74,7 +76,9 @@ class TestDenominator:
         E_lo = 26.0 * kT
         E_hi = 30.0 * kT
         mg = cm.ComptonMultigroupKernel(
-            energy_group_boundaries=[E_lo, E_hi], weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0), config=_config(8)
+            energy_group_boundaries=[E_lo, E_hi],
+            weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0),
+            config=_config(8),
         )
 
         cap_x = 25.0
@@ -313,7 +317,7 @@ class TestGroupCutoff:
 
     def test_cutoff_zero_rejected(self):
         """cutoff_ratio=0.0 is rejected; use None to disable."""
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="cutoff_ratio must be > 0"):
             cm.MGIntegrationConfig(cutoff_ratio=0.0)
 
     def test_default_cutoff(self):
@@ -493,7 +497,9 @@ class TestPositivity:
         bounds = [1.0 * kev, 5.0 * kev, 10.0 * kev, 50.0 * kev]
 
         mg = cm.ComptonMultigroupKernel(
-            energy_group_boundaries=bounds, weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0), config=_config(24)
+            energy_group_boundaries=bounds,
+            weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0),
+            config=_config(24),
         )
 
         S = mg.compute_sigma_matrix(KERNEL, num_angle_bins=4, T=T)
@@ -581,10 +587,14 @@ class TestFullDerivative:
     """Validate compute_dsigma_dT_matrix against central FD."""
 
     @pytest.mark.parametrize("T_kev", [1.0, 10.0, 100.0])
-    @pytest.mark.parametrize("wf_factory", [
-        lambda: cm.CappedPlanckWeightFunction(cap_x=25.0),
-        lambda: cm.CappedWienWeightFunction(cap_x=25.0),
-    ], ids=["Planck", "Wien"])
+    @pytest.mark.parametrize(
+        "wf_factory",
+        [
+            lambda: cm.CappedPlanckWeightFunction(cap_x=25.0),
+            lambda: cm.CappedWienWeightFunction(cap_x=25.0),
+        ],
+        ids=["Planck", "Wien"],
+    )
     def test_fd(self, T_kev, wf_factory):
         T = T_kev * kev_kelvin
         bounds = [0.1 * kev, 1.0 * kev, 10.0 * kev, 50.0 * kev]
@@ -616,9 +626,7 @@ class TestFullDerivative:
             np.maximum(np.abs(row_deriv[mask]), floor),
         )
         rel_err = np.abs(row_deriv[mask] - row_fd[mask]) / denom
-        assert np.all(rel_err < 5e-3), (
-            f"T={T_kev} keV: max row-sum rel error = {rel_err.max():.2e}"
-        )
+        assert np.all(rel_err < 5e-3), f"T={T_kev} keV: max row-sum rel error = {rel_err.max():.2e}"
 
         # Element-wise comparison on well-populated entries
         peak = np.abs(deriv).max()
@@ -630,9 +638,7 @@ class TestFullDerivative:
                     np.maximum(np.abs(deriv[sig_mask]), floor),
                 )
                 elem_err = np.abs(deriv[sig_mask] - fd[sig_mask]) / elem_denom
-                assert np.all(elem_err < 5e-3), (
-                    f"T={T_kev} keV: max element rel error = {elem_err.max():.2e}"
-                )
+                assert np.all(elem_err < 5e-3), f"T={T_kev} keV: max element rel error = {elem_err.max():.2e}"
 
     def test_uniform_matches_kernel_only(self):
         """For Uniform weight, full derivative == kernel-only derivative."""
@@ -693,24 +699,18 @@ class TestShiftedAnalyticDenominator:
             E_hi = SHIFTED_BOUNDS_3G[i + 1]
             computed = wf.compute_denominator(E_lo, E_hi, T)
             ref, _ = scipy_quad(lambda E: wf.weight(E, T), E_lo, E_hi)
-            assert computed == pytest.approx(ref, rel=1e-8), (
-                f"Wien group {i}, T={T_kev} keV"
-            )
+            assert computed == pytest.approx(ref, rel=1e-8), f"Wien group {i}, T={T_kev} keV"
 
     @pytest.mark.parametrize("T_kev", [1.0, 10.0, 100.0])
     def test_planck_denom(self, T_kev):
         T = T_kev * kev_kelvin
-        wf = cm.PlanckWeightFunction(
-            cap_x=25.0, group_boundaries=SHIFTED_BOUNDS_3G
-        )
+        wf = cm.PlanckWeightFunction(cap_x=25.0, group_boundaries=SHIFTED_BOUNDS_3G)
         for i in range(len(SHIFTED_BOUNDS_3G) - 1):
             E_lo = SHIFTED_BOUNDS_3G[i]
             E_hi = SHIFTED_BOUNDS_3G[i + 1]
             computed = wf.compute_denominator(E_lo, E_hi, T)
             ref, _ = scipy_quad(lambda E: wf.weight(E, T), E_lo, E_hi)
-            assert computed == pytest.approx(ref, rel=1e-8), (
-                f"Planck group {i}, T={T_kev} keV"
-            )
+            assert computed == pytest.approx(ref, rel=1e-8), f"Planck group {i}, T={T_kev} keV"
 
 
 # ---------------------------------------------------------------------------
@@ -768,10 +768,7 @@ class TestShiftedWeightKernelMatrix:
 
         deriv = mg.compute_dsigma_dT_matrix(KERNEL, T=T)
         h = T * 1e-5
-        fd = (
-            mg.compute_sigma_matrix(KERNEL, T=T + h)
-            - mg.compute_sigma_matrix(KERNEL, T=T - h)
-        ) / (2 * h)
+        fd = (mg.compute_sigma_matrix(KERNEL, T=T + h) - mg.compute_sigma_matrix(KERNEL, T=T - h)) / (2 * h)
 
         row_d = deriv.sum(axis=1)
         row_fd = fd.sum(axis=1)
@@ -784,6 +781,4 @@ class TestShiftedWeightKernelMatrix:
             np.maximum(np.abs(row_d[mask]), floor),
         )
         rel_err = np.abs(row_d[mask] - row_fd[mask]) / denom
-        assert np.all(rel_err < 5e-3), (
-            f"T={T_kev} keV: max row-sum rel error = {rel_err.max():.2e}"
-        )
+        assert np.all(rel_err < 5e-3), f"T={T_kev} keV: max row-sum rel error = {rel_err.max():.2e}"

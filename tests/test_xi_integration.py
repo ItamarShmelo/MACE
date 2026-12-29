@@ -414,7 +414,7 @@ class TestNearElasticHighEnergyXiIntegral:
         edges = [-1.0] + [x for x in interior if -1.0 < x < xi_max] + [xi_max]
         ref = sum(
             quad(lambda x: KERNEL.sigma_E(E, Ep, x, T).value, a, b, epsabs=0.0, epsrel=1e-12, limit=400)[0]
-            for a, b in zip(edges[:-1], edges[1:])
+            for a, b in zip(edges[:-1], edges[1:], strict=True)
         )
         rel = abs(value / ref - 1.0)
         assert rel < 1e-3, f"default-order xi integral rel err = {rel:.2e}"
@@ -445,7 +445,7 @@ class TestNearElasticColdXiIntegral:
         edges = [-1.0, 0.0, 0.9, 0.99] + [1.0 - 10.0**-k for k in range(3, 14)] + [xi_max]
         ref = sum(
             quad(lambda x: KERNEL.sigma_E(E, Ep, x, T).value, a, b, epsabs=0.0, epsrel=1e-8, limit=400)[0]
-            for a, b in zip(edges[:-1], edges[1:])
+            for a, b in zip(edges[:-1], edges[1:], strict=True)
         )
         rel = abs(value / ref - 1.0)
         assert rel < 1e-6, f"default-order xi integral rel err = {rel:.2e}"
@@ -486,9 +486,7 @@ class TestEndpointLocalizedRegression:
         T = T_kev * kev_kelvin
 
         S = mg.compute_sigma_matrix(KERNEL, num_angle_bins=self._n_bins, T=T)
-        S_ref = mg_ref.compute_sigma_matrix(
-            KERNEL, num_angle_bins=self._n_bins, T=T
-        )
+        S_ref = mg_ref.compute_sigma_matrix(KERNEL, num_angle_bins=self._n_bins, T=T)
 
         last_bin = S[0, 0, -1]
         last_bin_ref = S_ref[0, 0, -1]
@@ -496,6 +494,4 @@ class TestEndpointLocalizedRegression:
         assert np.isfinite(last_bin), f"last bin not finite at T={T_kev} keV"
         if abs(last_bin_ref) > 1e-35:
             rel = abs(last_bin - last_bin_ref) / abs(last_bin_ref)
-            assert rel < 1e-3, (
-                f"T={T_kev} keV: last-bin rel err = {rel:.2e} (threshold 1e-3)"
-            )
+            assert rel < 1e-3, f"T={T_kev} keV: last-bin rel err = {rel:.2e} (threshold 1e-3)"

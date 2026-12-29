@@ -23,9 +23,7 @@ def _max_rel(values, reference):
     return float(np.max(np.abs(np.asarray(values) / reference - 1.0)))
 
 
-@pytest.mark.parametrize(
-    "func,order", [(scaled_K1, 1), (scaled_K2, 2)], ids=["K1", "K2"]
-)
+@pytest.mark.parametrize("func,order", [(scaled_K1, 1), (scaled_K2, 2)], ids=["K1", "K2"])
 def test_scaled_bessel_vs_scipy(func, order):
     values = [func(x) for x in X_GRID]
     assert _max_rel(values, kve(order, X_GRID)) < 1e-14

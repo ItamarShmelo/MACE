@@ -65,7 +65,11 @@ class TestWeightFunctionInvariance:
         T = 10.0 * kev_kelvin
         bounds = [1.0 * kev, 5.0 * kev, 10.0 * kev]
 
-        for wf in [cm.CappedWienWeightFunction(cap_x=25.0), cm.CappedPlanckWeightFunction(cap_x=25.0), cm.UniformWeightFunction()]:
+        for wf in [
+            cm.CappedWienWeightFunction(cap_x=25.0),
+            cm.CappedPlanckWeightFunction(cap_x=25.0),
+            cm.UniformWeightFunction(),
+        ]:
             mc_obj = _make_mc(bounds, weight_function=wf)
             S = mc_obj.compute_sigma_matrix(T=T)
             assert np.all(S >= 0), f"negative entries with {type(wf).__name__}"
@@ -75,7 +79,11 @@ class TestWeightFunctionInvariance:
         T = 10.0 * kev_kelvin
         bounds = [1.0 * kev, 5.0 * kev, 10.0 * kev]
 
-        for wf in [cm.CappedWienWeightFunction(cap_x=25.0), cm.CappedPlanckWeightFunction(cap_x=25.0), cm.UniformWeightFunction()]:
+        for wf in [
+            cm.CappedWienWeightFunction(cap_x=25.0),
+            cm.CappedPlanckWeightFunction(cap_x=25.0),
+            cm.UniformWeightFunction(),
+        ]:
             mc_obj = _make_mc(bounds, weight_function=wf)
             S = mc_obj.compute_sigma_matrix(T=T)
             rs = S.sum(axis=1)
@@ -115,6 +123,7 @@ class TestKernelMultiplier:
     def test_induced_emission_ratio_multiplier_removed(self):
         """InducedEmissionRatioMultiplier no longer exists (T removed from interface)."""
         import compton_matrix._compton_kernel_multipliers as km
+
         assert not hasattr(km, "InducedEmissionRatioMultiplier")
 
     def test_multiplier_works_without_T(self):
@@ -340,10 +349,5 @@ class TestShiftedWeightMC:
         peak = np.abs(det_sigma).max()
         sig_mask = np.abs(det_sigma) > 1e-3 * peak
         if np.any(sig_mask):
-            rel_err = (
-                np.abs(mc_sigma[sig_mask] - det_sigma[sig_mask])
-                / np.abs(det_sigma[sig_mask])
-            )
-            assert np.all(rel_err < 0.05), (
-                f"MC vs det max rel err = {rel_err.max():.2e}"
-            )
+            rel_err = np.abs(mc_sigma[sig_mask] - det_sigma[sig_mask]) / np.abs(det_sigma[sig_mask])
+            assert np.all(rel_err < 0.05), f"MC vs det max rel err = {rel_err.max():.2e}"

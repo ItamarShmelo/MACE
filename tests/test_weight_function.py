@@ -9,7 +9,7 @@ Validates:
 import compton_matrix._compton_multigroup as cm
 import numpy as np
 import pytest
-from compton_matrix._units import k_boltz, kev_kelvin
+from compton_matrix._units import k_boltz, kev, kev_kelvin
 from scipy.integrate import quad as scipy_quad
 
 CAP_X = 25.0
@@ -281,10 +281,13 @@ class TestPeakEnergy:
 class TestDWeightDT:
     """Verify d_weight_dT against central finite differences."""
 
-    @pytest.mark.parametrize("wf_cls,cap_x", [
-        (cm.CappedPlanckWeightFunction, CAP_X),
-        (cm.CappedWienWeightFunction, WIEN_CAP_X),
-    ])
+    @pytest.mark.parametrize(
+        "wf_cls,cap_x",
+        [
+            (cm.CappedPlanckWeightFunction, CAP_X),
+            (cm.CappedWienWeightFunction, WIEN_CAP_X),
+        ],
+    )
     @pytest.mark.parametrize("x", [0.5, 1.0, 3.0, 5.0, 10.0, 20.0])
     @pytest.mark.parametrize("T_kev", [1.0, 10.0, 100.0])
     def test_below_cap_fd(self, wf_cls, cap_x, x, T_kev):
@@ -299,10 +302,13 @@ class TestDWeightDT:
 
         assert analytic == pytest.approx(fd, rel=1e-5)
 
-    @pytest.mark.parametrize("wf_cls,cap_x", [
-        (cm.CappedPlanckWeightFunction, CAP_X),
-        (cm.CappedWienWeightFunction, WIEN_CAP_X),
-    ])
+    @pytest.mark.parametrize(
+        "wf_cls,cap_x",
+        [
+            (cm.CappedPlanckWeightFunction, CAP_X),
+            (cm.CappedWienWeightFunction, WIEN_CAP_X),
+        ],
+    )
     @pytest.mark.parametrize("x", [26.0, 30.0, 50.0])
     def test_above_cap_zero(self, wf_cls, cap_x, x):
         T = 10.0 * kev_kelvin
@@ -316,10 +322,13 @@ class TestDWeightDT:
         E = 5.0 * k_boltz * T
         assert wf.d_weight_dT(E, T) == pytest.approx(0.0, abs=1e-30)
 
-    @pytest.mark.parametrize("wf_cls,cap_x", [
-        (cm.CappedPlanckWeightFunction, CAP_X),
-        (cm.CappedWienWeightFunction, WIEN_CAP_X),
-    ])
+    @pytest.mark.parametrize(
+        "wf_cls,cap_x",
+        [
+            (cm.CappedPlanckWeightFunction, CAP_X),
+            (cm.CappedWienWeightFunction, WIEN_CAP_X),
+        ],
+    )
     @pytest.mark.parametrize("x", [0.5, 1.0, 3.0, 5.0, 10.0, 20.0])
     def test_d_log_weight_dT_cross_check(self, wf_cls, cap_x, x):
         """Verify d_log_weight_dT(E,T) * w(E,T) == d_weight_dT(E,T)."""
@@ -342,16 +351,22 @@ class TestDWeightDT:
 class TestDDenominatorDT:
     """Verify d_denominator_dT against FD and integral of d_weight_dT."""
 
-    @pytest.mark.parametrize("wf_cls,cap_x", [
-        (cm.CappedPlanckWeightFunction, CAP_X),
-        (cm.CappedWienWeightFunction, WIEN_CAP_X),
-    ])
+    @pytest.mark.parametrize(
+        "wf_cls,cap_x",
+        [
+            (cm.CappedPlanckWeightFunction, CAP_X),
+            (cm.CappedWienWeightFunction, WIEN_CAP_X),
+        ],
+    )
     @pytest.mark.parametrize("T_kev", [1.0, 10.0, 100.0])
-    @pytest.mark.parametrize("x_range,label", [
-        ((0.1, 5.0), "below"),
-        ((26.0, 30.0), "above"),
-        ((20.0, 30.0), "straddling"),
-    ])
+    @pytest.mark.parametrize(
+        "x_range,label",
+        [
+            ((0.1, 5.0), "below"),
+            ((26.0, 30.0), "above"),
+            ((20.0, 30.0), "straddling"),
+        ],
+    )
     def test_fd(self, wf_cls, cap_x, T_kev, x_range, label):
         """Compare d_denominator_dT against central FD."""
         T = T_kev * kev_kelvin
@@ -373,15 +388,21 @@ class TestDDenominatorDT:
         else:
             assert analytic == pytest.approx(fd, rel=1e-5)
 
-    @pytest.mark.parametrize("wf_cls,cap_x", [
-        (cm.CappedPlanckWeightFunction, CAP_X),
-        (cm.CappedWienWeightFunction, WIEN_CAP_X),
-    ])
+    @pytest.mark.parametrize(
+        "wf_cls,cap_x",
+        [
+            (cm.CappedPlanckWeightFunction, CAP_X),
+            (cm.CappedWienWeightFunction, WIEN_CAP_X),
+        ],
+    )
     @pytest.mark.parametrize("T_kev", [1.0, 10.0, 100.0])
-    @pytest.mark.parametrize("x_range", [
-        (0.1, 5.0),
-        (20.0, 30.0),
-    ])
+    @pytest.mark.parametrize(
+        "x_range",
+        [
+            (0.1, 5.0),
+            (20.0, 30.0),
+        ],
+    )
     def test_integral_cross_check(self, wf_cls, cap_x, T_kev, x_range):
         """Cross-check d_denominator_dT against integral of d_weight_dT."""
         T = T_kev * kev_kelvin
@@ -392,9 +413,7 @@ class TestDDenominatorDT:
 
         E_cap = cap_x * kT
         points = [E_cap] if E_lo < E_cap < E_hi else []
-        integral, _ = scipy_quad(
-            lambda E: wf.d_weight_dT(E, T), E_lo, E_hi, points=points
-        )
+        integral, _ = scipy_quad(lambda E: wf.d_weight_dT(E, T), E_lo, E_hi, points=points)
 
         analytic = wf.d_denominator_dT(E_lo, E_hi, T)
 
@@ -412,8 +431,6 @@ class TestDDenominatorDT:
 # 8. Shifted WienWeightFunction
 # ---------------------------------------------------------------------------
 
-from compton_matrix._units import kev
-
 SHIFTED_BOUNDS = [0.1 * kev, 1.0 * kev, 10.0 * kev, 100.0 * kev]
 
 
@@ -428,6 +445,7 @@ def _make_shifted_planck():
 def _find_x_lo_py(E, T, bounds):
     """Python equivalent of find_x_lo: binary search for group lower boundary."""
     import bisect
+
     kT = k_boltz * T
     idx = bisect.bisect_right(bounds, E) - 1
     idx = max(0, min(idx, len(bounds) - 2))
@@ -450,8 +468,7 @@ class TestShiftedWienWeight:
 
     def test_large_x_no_underflow(self):
         """At large x the unshifted Wien would underflow; shifted doesn't."""
-        large_bounds = [0.1 * kev, 1.0 * kev, 10.0 * kev, 100.0 * kev,
-                        1000.0 * kev, 10000.0 * kev]
+        large_bounds = [0.1 * kev, 1.0 * kev, 10.0 * kev, 100.0 * kev, 1000.0 * kev, 10000.0 * kev]
         wf = cm.WienWeightFunction(group_boundaries=large_bounds)
         T = 10.0 * kev_kelvin
         kT = k_boltz * T
@@ -485,15 +502,12 @@ class TestShiftedWienDenominator:
             E_hi = SHIFTED_BOUNDS[i + 1]
             computed = wf.compute_denominator(E_lo, E_hi, T)
             ref, _ = scipy_quad(lambda E: wf.weight(E, T), E_lo, E_hi)
-            assert computed == pytest.approx(ref, rel=1e-10), (
-                f"group {i}, T={T_kev} keV"
-            )
+            assert computed == pytest.approx(ref, rel=1e-10), f"group {i}, T={T_kev} keV"
 
     @pytest.mark.parametrize("T_kev", [1.0, 10.0])
     def test_narrow_groups_taylor(self, T_kev):
         """Small-delta groups exercise the Taylor branch of I_n."""
         T = T_kev * kev_kelvin
-        kT = k_boltz * T
         narrow_bounds = [0.1 * kev, 0.11 * kev, 0.12 * kev]
         wf = cm.WienWeightFunction(group_boundaries=narrow_bounds)
 
@@ -502,9 +516,7 @@ class TestShiftedWienDenominator:
             E_hi = narrow_bounds[i + 1]
             computed = wf.compute_denominator(E_lo, E_hi, T)
             ref, _ = scipy_quad(lambda E: wf.weight(E, T), E_lo, E_hi)
-            assert computed == pytest.approx(ref, rel=1e-10), (
-                f"narrow group {i}, T={T_kev} keV"
-            )
+            assert computed == pytest.approx(ref, rel=1e-10), f"narrow group {i}, T={T_kev} keV"
 
 
 # ---------------------------------------------------------------------------
@@ -561,9 +573,7 @@ class TestShiftedPlanckDenominator:
             E_hi = SHIFTED_BOUNDS[i + 1]
             computed = wf.compute_denominator(E_lo, E_hi, T)
             ref, _ = scipy_quad(lambda E: wf.weight(E, T), E_lo, E_hi)
-            assert computed == pytest.approx(ref, rel=1e-10), (
-                f"group {i}, T={T_kev} keV"
-            )
+            assert computed == pytest.approx(ref, rel=1e-10), f"group {i}, T={T_kev} keV"
 
 
 # ---------------------------------------------------------------------------
@@ -626,40 +636,36 @@ class TestGroupBoundaryBehavior:
 
 class TestInvalidConstructorInputs:
     def test_fewer_than_2_boundaries(self):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="at least 2 elements"):
             cm.WienWeightFunction(group_boundaries=[1.0])
 
     def test_non_increasing_boundaries(self):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="strictly increasing"):
             cm.WienWeightFunction(group_boundaries=[1.0, 1.0, 2.0])
 
     def test_nan_boundary(self):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="finite and nonnegative"):
             cm.WienWeightFunction(group_boundaries=[1.0, float("nan"), 3.0])
 
     def test_inf_boundary(self):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="finite and nonnegative"):
             cm.WienWeightFunction(group_boundaries=[1.0, float("inf"), 3.0])
 
     def test_negative_boundary(self):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="finite and nonnegative"):
             cm.WienWeightFunction(group_boundaries=[-1.0, 1.0, 2.0])
 
     def test_planck_non_positive_cap_x(self):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="cap_x must be finite and > 0"):
             cm.PlanckWeightFunction(cap_x=0.0, group_boundaries=[1.0, 2.0])
 
     def test_planck_nan_cap_x(self):
-        with pytest.raises(ValueError):
-            cm.PlanckWeightFunction(
-                cap_x=float("nan"), group_boundaries=[1.0, 2.0]
-            )
+        with pytest.raises(ValueError, match="cap_x must be finite and > 0"):
+            cm.PlanckWeightFunction(cap_x=float("nan"), group_boundaries=[1.0, 2.0])
 
     def test_planck_inf_cap_x(self):
-        with pytest.raises(ValueError):
-            cm.PlanckWeightFunction(
-                cap_x=float("inf"), group_boundaries=[1.0, 2.0]
-            )
+        with pytest.raises(ValueError, match="cap_x must be finite and > 0"):
+            cm.PlanckWeightFunction(cap_x=float("inf"), group_boundaries=[1.0, 2.0])
 
 
 # ---------------------------------------------------------------------------
@@ -670,14 +676,33 @@ class TestInvalidConstructorInputs:
 class TestShiftedDWeightDT:
     """Verify d_weight_dT for shifted classes against central FD."""
 
-    @pytest.mark.parametrize("wf_factory", [
-        _make_shifted_wien,
-        _make_shifted_planck,
-    ], ids=["Wien", "Planck"])
-    @pytest.mark.parametrize("x", [
-        0.5, 1.0, 3.0, 5.0, 10.0, 15.0, 20.0, 24.9,
-        25.1, 30.0, 50.0, 100.0, 200.0, 500.0,
-    ])
+    @pytest.mark.parametrize(
+        "wf_factory",
+        [
+            _make_shifted_wien,
+            _make_shifted_planck,
+        ],
+        ids=["Wien", "Planck"],
+    )
+    @pytest.mark.parametrize(
+        "x",
+        [
+            0.5,
+            1.0,
+            3.0,
+            5.0,
+            10.0,
+            15.0,
+            20.0,
+            24.9,
+            25.1,
+            30.0,
+            50.0,
+            100.0,
+            200.0,
+            500.0,
+        ],
+    )
     @pytest.mark.parametrize("T_kev", [0.1, 1.0, 10.0, 100.0])
     def test_fd(self, wf_factory, x, T_kev):
         T = T_kev * kev_kelvin
@@ -694,14 +719,33 @@ class TestShiftedDWeightDT:
 
         assert analytic == pytest.approx(fd, rel=1e-5)
 
-    @pytest.mark.parametrize("wf_factory", [
-        _make_shifted_wien,
-        _make_shifted_planck,
-    ], ids=["Wien", "Planck"])
-    @pytest.mark.parametrize("x", [
-        0.5, 1.0, 3.0, 5.0, 10.0, 15.0, 20.0, 24.9,
-        25.1, 30.0, 50.0, 100.0, 200.0, 500.0,
-    ])
+    @pytest.mark.parametrize(
+        "wf_factory",
+        [
+            _make_shifted_wien,
+            _make_shifted_planck,
+        ],
+        ids=["Wien", "Planck"],
+    )
+    @pytest.mark.parametrize(
+        "x",
+        [
+            0.5,
+            1.0,
+            3.0,
+            5.0,
+            10.0,
+            15.0,
+            20.0,
+            24.9,
+            25.1,
+            30.0,
+            50.0,
+            100.0,
+            200.0,
+            500.0,
+        ],
+    )
     def test_d_log_cross_check(self, wf_factory, x):
         T = 10.0 * kev_kelvin
         E = x * k_boltz * T
@@ -717,10 +761,14 @@ class TestShiftedDWeightDT:
 class TestShiftedDDenominatorDT:
     """Verify d_denominator_dT for shifted classes against FD and scipy."""
 
-    @pytest.mark.parametrize("wf_factory", [
-        _make_shifted_wien,
-        _make_shifted_planck,
-    ], ids=["Wien", "Planck"])
+    @pytest.mark.parametrize(
+        "wf_factory",
+        [
+            _make_shifted_wien,
+            _make_shifted_planck,
+        ],
+        ids=["Wien", "Planck"],
+    )
     @pytest.mark.parametrize("T_kev", [0.1, 1.0, 10.0, 100.0])
     def test_fd_all_groups(self, wf_factory, T_kev):
         """FD check over every group in SHIFTED_BOUNDS."""
@@ -737,14 +785,16 @@ class TestShiftedDDenominatorDT:
 
             analytic = wf.d_denominator_dT(E_lo, E_hi, T)
 
-            assert analytic == pytest.approx(fd, rel=1e-5), (
-                f"group {i}, T={T_kev} keV"
-            )
+            assert analytic == pytest.approx(fd, rel=1e-5), f"group {i}, T={T_kev} keV"
 
-    @pytest.mark.parametrize("wf_factory", [
-        _make_shifted_wien,
-        _make_shifted_planck,
-    ], ids=["Wien", "Planck"])
+    @pytest.mark.parametrize(
+        "wf_factory",
+        [
+            _make_shifted_wien,
+            _make_shifted_planck,
+        ],
+        ids=["Wien", "Planck"],
+    )
     @pytest.mark.parametrize("T_kev", [1.0, 10.0, 100.0])
     def test_integral_cross_check(self, wf_factory, T_kev):
         """Cross-check d_denominator_dT against integral of d_weight_dT."""
@@ -754,14 +804,10 @@ class TestShiftedDDenominatorDT:
         for i in range(len(SHIFTED_BOUNDS) - 1):
             E_lo = SHIFTED_BOUNDS[i]
             E_hi = SHIFTED_BOUNDS[i + 1]
-            integral, _ = scipy_quad(
-                lambda E: wf.d_weight_dT(E, T), E_lo, E_hi
-            )
+            integral, _ = scipy_quad(lambda E: wf.d_weight_dT(E, T), E_lo, E_hi)
             analytic = wf.d_denominator_dT(E_lo, E_hi, T)
 
-            assert analytic == pytest.approx(integral, rel=1e-8), (
-                f"group {i}, T={T_kev} keV"
-            )
+            assert analytic == pytest.approx(integral, rel=1e-8), f"group {i}, T={T_kev} keV"
 
 
 class TestShiftedDerivativeConsistency:
@@ -783,8 +829,7 @@ class TestShiftedDerivativeConsistency:
     @pytest.mark.parametrize("x", [50.0, 100.0])
     def test_large_x_stability(self, x):
         """At large x, shifted weight and derivatives are finite and nonzero."""
-        large_bounds = [0.1 * kev, 1.0 * kev, 10.0 * kev, 100.0 * kev,
-                        1000.0 * kev, 10000.0 * kev]
+        large_bounds = [0.1 * kev, 1.0 * kev, 10.0 * kev, 100.0 * kev, 1000.0 * kev, 10000.0 * kev]
         wf = cm.WienWeightFunction(group_boundaries=large_bounds)
         T = 10.0 * kev_kelvin
         E = x * k_boltz * T
@@ -793,6 +838,7 @@ class TestShiftedDerivativeConsistency:
         dw = wf.d_weight_dT(E, T)
         dlnw = wf.d_log_weight_dT(E, T)
 
-        assert np.isfinite(w) and w > 0
+        assert np.isfinite(w)
+        assert w > 0
         assert np.isfinite(dw)
         assert np.isfinite(dlnw)
