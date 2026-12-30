@@ -132,24 +132,52 @@ ComptonMultigroupKernel::ComptonMultigroupKernel(
 
 namespace {
 
-template <typename F>
-KernelValues integrate_Ep_ridge(
-    F const& f,
-    double Ep_lo,
-    double Ep_hi,
-    RidgeBounds const& rb,
-    double k_cut,
-    double k_in,
-    GaussLegendreRule const& edge_rule,
-    GaussLegendreRule const& interior_rule,
-    GaussLegendreRule const& elastic_core_rule)
+/// Maximum over ξ in [xi_lo, xi_hi] of
+///
+///     E'_pk(ξ) + k δE'(ξ),
+///
+/// the highest E' within k thermal widths of the ridge. E'_pk is the cold
+/// Compton energy and δE' the thermal width. In general this is larger than
+///
+///     max(E'_pk(xi_lo) + k δE'(xi_lo), E'_pk(xi_hi) + k δE'(xi_hi)),
+///
+/// because in the most forward bin the maximum can lie between the two edges.
+///
+/// Near ξ = 1 the sum is E (1 - γ(1-ξ) + k sqrt(2τ(1-ξ))), which is largest at
+/// 1-ξ = k²τ / (2γ²). If that angle is outside the bin, the nearest edge is
+/// used.
+double max_peak_plus_k_widths(
+    double const E,
+    double const xi_lo,
+    double const xi_hi,
+    double const T,
+    double const k)
 {
-    double const keep_lo = std::max(Ep_lo, rb.cold_lo - k_cut * rb.sigma_lo);
-    double const keep_hi = std::min(
-        Ep_hi,
-        std::max(
-            rb.cold_lo + k_cut * rb.sigma_lo,
-            rb.cold_hi + k_cut * rb.sigma_hi));
+    double const gamma = E / units::me_c2;
+    double const tau = T * units::k_boltz / units::me_c2;
+    double const xi_max = 1.0 - k * k * tau / (2.0 * gamma * gamma);
+    double const xi = std::clamp(xi_max, xi_lo, xi_hi);
+    return E / (1.0 + gamma * (1.0 - xi)) + k * ridge_thermal_width(E, xi, T);
+}
+
+} // anonymous namespace
+
+template <typename F>
+KernelValues ComptonMultigroupKernel::integrate_Ep_ridge(
+    F const& f,
+    double const E,
+    double const Ep_lo,
+    double const Ep_hi,
+    double const xi_lo,
+    double const xi_hi,
+    double const T) const
+{
+    auto const rb = compute_ridge_bounds(E, xi_lo, xi_hi, T);
+
+    double const keep_lo =
+        std::max(Ep_lo, rb.cold_lo - ep_k_cut_ * rb.sigma_lo);
+    double const keep_hi =
+        std::min(Ep_hi, max_peak_plus_k_widths(E, xi_lo, xi_hi, T, ep_k_cut_));
 
     // ── Double-peak path: isolate the narrow elastic endpoint feature ────
     //
@@ -162,9 +190,9 @@ KernelValues integrate_Ep_ridge(
     //   left-tail | broad-left | elastic-core | broad-right | right-tail
     if (rb.sigma_lo / rb.sigma_hi > constants::DOUBLE_PEAK_RATIO_THRESHOLD) {
         double const ec_lo =
-            std::max(keep_lo, rb.cold_hi - k_cut * rb.sigma_hi);
+            std::max(keep_lo, rb.cold_hi - ep_k_cut_ * rb.sigma_hi);
         double const ec_hi =
-            std::min(keep_hi, rb.cold_hi + k_cut * rb.sigma_hi);
+            std::min(keep_hi, rb.cold_hi + ep_k_cut_ * rb.sigma_hi);
 
         if (ec_hi > ec_lo && ec_hi > Ep_lo && ec_lo < Ep_hi) {
             KernelValues dp_result;
@@ -172,28 +200,33 @@ KernelValues integrate_Ep_ridge(
             if (keep_lo > Ep_lo) {
                 assert(Ep_lo > 0.0);
                 dp_result +=
-                    rlog_legendre_integrate(f, edge_rule, Ep_lo, keep_lo);
+                    rlog_legendre_integrate(f, ep_edge_rule_, Ep_lo, keep_lo);
             }
 
             if (ec_lo > keep_lo) {
-                dp_result += legendre_integrate(f, edge_rule, keep_lo, ec_lo);
+                dp_result +=
+                    legendre_integrate(f, ep_edge_rule_, keep_lo, ec_lo);
             }
 
-            dp_result += legendre_integrate(f, elastic_core_rule, ec_lo, ec_hi);
+            dp_result +=
+                legendre_integrate(f, ep_elastic_core_rule_, ec_lo, ec_hi);
 
             if (keep_hi > ec_hi) {
                 dp_result +=
-                    legendre_integrate(f, interior_rule, ec_hi, keep_hi);
+                    legendre_integrate(f, ep_interior_rule_, ec_hi, keep_hi);
             }
 
             if (Ep_hi > keep_hi) {
                 assert(keep_hi > 0.0);
                 if (Ep_hi / keep_hi > 2.0) {
-                    dp_result +=
-                        log_legendre_integrate(f, edge_rule, keep_hi, Ep_hi);
+                    dp_result += log_legendre_integrate(
+                        f,
+                        ep_edge_rule_,
+                        keep_hi,
+                        Ep_hi);
                 } else {
                     dp_result +=
-                        legendre_integrate(f, edge_rule, keep_hi, Ep_hi);
+                        legendre_integrate(f, ep_edge_rule_, keep_hi, Ep_hi);
                 }
             }
 
@@ -205,26 +238,26 @@ KernelValues integrate_Ep_ridge(
     if (keep_lo >= keep_hi) {
         assert(Ep_lo > 0.0);
         if (Ep_hi <= rb.cold_lo) {
-            return rlog_legendre_integrate(f, edge_rule, Ep_lo, Ep_hi);
+            return rlog_legendre_integrate(f, ep_edge_rule_, Ep_lo, Ep_hi);
         }
         if (Ep_hi / Ep_lo > 2.0) {
-            return log_legendre_integrate(f, edge_rule, Ep_lo, Ep_hi);
+            return log_legendre_integrate(f, ep_edge_rule_, Ep_lo, Ep_hi);
         }
-        return legendre_integrate(f, edge_rule, Ep_lo, Ep_hi);
+        return legendre_integrate(f, ep_edge_rule_, Ep_lo, Ep_hi);
     }
 
     KernelValues result;
 
     if (keep_lo > Ep_lo) {
         assert(Ep_lo > 0.0);
-        result += rlog_legendre_integrate(f, edge_rule, Ep_lo, keep_lo);
+        result += rlog_legendre_integrate(f, ep_edge_rule_, Ep_lo, keep_lo);
     }
 
-    double const edge_lo = rb.cold_lo + k_in * rb.sigma_lo;
-    double const edge_hi = rb.cold_hi - k_in * rb.sigma_hi;
+    double const edge_lo = rb.cold_lo + ep_k_in_ * rb.sigma_lo;
+    double const edge_hi = rb.cold_hi - ep_k_in_ * rb.sigma_hi;
 
     if (edge_lo >= edge_hi) {
-        result += legendre_integrate(f, interior_rule, keep_lo, keep_hi);
+        result += legendre_integrate(f, ep_interior_rule_, keep_lo, keep_hi);
     } else {
         double const left_hi = std::min(keep_hi, edge_lo);
         double const mid_lo = std::max(keep_lo, edge_lo);
@@ -232,29 +265,27 @@ KernelValues integrate_Ep_ridge(
         double const right_lo = std::max(keep_lo, edge_hi);
 
         if (left_hi > keep_lo) {
-            result += legendre_integrate(f, edge_rule, keep_lo, left_hi);
+            result += legendre_integrate(f, ep_edge_rule_, keep_lo, left_hi);
         }
         if (mid_hi > mid_lo) {
-            result += legendre_integrate(f, interior_rule, mid_lo, mid_hi);
+            result += legendre_integrate(f, ep_interior_rule_, mid_lo, mid_hi);
         }
         if (keep_hi > right_lo) {
-            result += legendre_integrate(f, edge_rule, right_lo, keep_hi);
+            result += legendre_integrate(f, ep_edge_rule_, right_lo, keep_hi);
         }
     }
 
     if (Ep_hi > keep_hi) {
         assert(keep_hi > 0.0);
         if (Ep_hi / keep_hi > 2.0) {
-            result += log_legendre_integrate(f, edge_rule, keep_hi, Ep_hi);
+            result += log_legendre_integrate(f, ep_edge_rule_, keep_hi, Ep_hi);
         } else {
-            result += legendre_integrate(f, edge_rule, keep_hi, Ep_hi);
+            result += legendre_integrate(f, ep_edge_rule_, keep_hi, Ep_hi);
         }
     }
 
     return result;
 }
-
-} // anonymous namespace
 
 KernelValues ComptonMultigroupKernel::integrate_xi_bin(
     ComptonKernelSolver const& kernel,
@@ -346,22 +377,11 @@ KernelValues ComptonMultigroupKernel::integrate_Ep_xi_bin(
     double const T,
     KernelMultiplier const& multiplier) const
 {
-    auto const rb = compute_ridge_bounds(E, xi_lo, xi_hi, T);
-
     auto ep_integrand = [&](double const Ep) {
         return integrate_xi_bin(kernel, E, Ep, xi_lo, xi_hi, T, multiplier);
     };
 
-    return integrate_Ep_ridge(
-        ep_integrand,
-        Ep_lo,
-        Ep_hi,
-        rb,
-        ep_k_cut_,
-        ep_k_in_,
-        ep_edge_rule_,
-        ep_interior_rule_,
-        ep_elastic_core_rule_);
+    return integrate_Ep_ridge(ep_integrand, E, Ep_lo, Ep_hi, xi_lo, xi_hi, T);
 }
 
 template <typename F>

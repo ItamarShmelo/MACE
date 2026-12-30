@@ -454,3 +454,20 @@ class TestDoublePeakEpOrderSweep:
 
         assert deltas[-1] < deltas[0], f"Last-bin delta not decreasing: first={deltas[0]:.2e}, last={deltas[-1]:.2e}"
         assert deltas[-1] < 1e-4, f"Last-bin delta at order 48 still {deltas[-1]:.2e} >= 1e-4"
+
+
+class TestForwardBinUpscatter:
+    """In the most forward bin the ridge reaches above E, although its width is zero at xi = 1."""
+
+    @pytest.mark.parametrize("E_keV, T", [(15.0, 1e3), (48.0, 1e4), (100.0, 1e4)])
+    def test_equals_sum_over_narrow_pieces(self, E_keV, T):
+        E, E_hi, kT = E_keV * kev, 1.14 * E_keV * kev, k_boltz * T
+        mg = cm.ComptonMultigroupKernel([1.0 * kev, 2.0 * kev], cm.UniformWeightFunction())
+
+        def upscatter(Ep_lo, Ep_hi):
+            return mg.compute_Ep_xi_integral_sigma(KERNEL, E, Ep_lo, Ep_hi, 100, T)[-1]
+
+        pieces = np.append(E + kT * np.arange(0.0, 40.0), E_hi)
+        reference = sum(upscatter(lo, hi) for lo, hi in zip(pieces[:-1], pieces[1:], strict=True))
+
+        assert upscatter(E, E_hi) == pytest.approx(reference, rel=2e-5, abs=0.0)

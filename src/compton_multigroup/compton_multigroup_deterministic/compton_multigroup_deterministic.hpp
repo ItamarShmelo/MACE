@@ -321,8 +321,7 @@ class ComptonMultigroupKernel {
     /**
      * @brief Integrate Σ_E and ∂Σ_E/∂T over E' and a single ξ bin for fixed E.
      *
-     * Computes ridge bounds then dispatches to integrate_Ep_ridge,
-     * calling integrate_xi_bin at each E' node.
+     * integrate_Ep_ridge() with integrate_xi_bin() as the integrand.
      *
      * @return ∫_{Ep_lo}^{Ep_hi} [∫_{xi_lo}^{xi_hi} multiplier · kernel dξ] dE',
      * for both values
@@ -336,6 +335,22 @@ class ComptonMultigroupKernel {
         double xi_hi,
         double T,
         KernelMultiplier const& multiplier) const;
+
+    /**
+     * @brief ∫ f(E') dE' over [Ep_lo, Ep_hi], where f is the kernel integrated
+     *        over the ξ bin [xi_lo, xi_hi] for fixed E.
+     *
+     * The panels follow the Compton ridge of the bin.
+     */
+    template <typename F>
+    KernelValues integrate_Ep_ridge(
+        F const& f,
+        double E,
+        double Ep_lo,
+        double Ep_hi,
+        double xi_lo,
+        double xi_hi,
+        double T) const;
 
     /**
      * @brief ∫ f(E) dE over the incoming group g.

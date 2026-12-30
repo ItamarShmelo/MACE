@@ -55,79 +55,50 @@ doubling them changes results by at most 1e-6.
 ## Most forward angle bin at cold temperatures
 
 For each angle bin, the E' integral is split into panels around the Compton
-ridge, with a window that extends `ep_k_cut` (default 5) thermal widths beyond
-the ridge positions at the two edges of the bin (`integrate_Ep_ridge` in
-`compton_multigroup_deterministic.cpp`). In the most forward bin the upper
-edge is xi = 1, where the ridge width is zero. Once the recoil shift across
-the bin exceeds `ep_k_cut` widths, the window therefore ends exactly at
-E' = E. Just above E sits a narrow Doppler upscatter tail from near-forward
-angles, a few kT wide; it then falls into a single panel spanning the rest of
-the outgoing group and is under-resolved. The elastic-core branch meant for
-this feature takes its width from the ridge at the upper bin edge, which is
-zero, so it never runs.
+ridge. The panels cover a window that ends at the maximum over the bin of
+E'_c(xi) + k sigma(xi), with E'_c the cold Compton energy, sigma the ridge
+width (`ridge_thermal_width`) and k = `ep_k_cut` (default 5). In the most
+forward bin this maximum lies inside the bin, at 1 - xi = k² kT m_e c² / (2E²)
+and about k² kT / 2 above E (`max_peak_plus_k_widths` in
+`compton_multigroup_deterministic.cpp`).
 
-Whether this happens is set by one number, the recoil shift across the bin
-in thermal widths at its wide edge:
+**What this replaced.** The window used to end at the larger value at the two
+edges of the bin. The most forward bin ends at xi = 1 - 1e-10, where the width
+is almost zero, so for cold gas and high energies the window ended at E' = E. The photons
+scattered to just above E then fell into one coarse panel. This began when the
+recoil shift across the bin exceeded `ep_k_cut` widths, R > 5, with
 
 $$
-R = \frac{E - E'_c(\xi_{lo})}{\sigma_{E'}(\xi_{lo})}
-  \approx E \sqrt{\frac{1 - \xi_{lo}}{2\, kT\, m_e c^2}}
+R \approx E \sqrt{\frac{1 - \xi_{lo}}{2\, kT\, m_e c^2}}
 $$
 
-where $E'_c$ is the cold Compton energy and $\sigma_{E'}$ the ridge width
-(`ridge_thermal_width`). With 100 equal bins (1 - xi_lo = 0.02), R = 5 at
-E ~ 10 keV for 1e3 K, 33 keV for 1e4 K, 105 keV for 1e5 K and 330 keV for
-1e6 K. Only the width of the most forward bin enters.
+With 100 equal bins, R = 5 at E ~ 10 keV for 1e3 K, 33 keV for 1e4 K and
+105 keV for 1e5 K. Above that, 96% to 100% of the scattering to E' > E in this
+bin was lost, which is 2% of the bin at R = 5 and 0.06% at R = 30. A larger
+`ep_k_cut`, higher E' orders or a narrower forward bin are no longer needed for
+this; the end point was corrected because each of those only moved the problem
+to a larger R, at a higher cost.
 
-A window of k widths is accurate (row totals within 1e-9) for R below about
-k, and above that loses the same amount as the default window does at that
-R. In our tests, `ep_k_cut` = 5, 10, 15 and 30 started to fail at R ~ 5, 10,
-16 and 31. Error of the default window, 128 groups, 100 bins, Wien weight,
-compared with `ep_k_cut=30` and E' orders 192 (the uniform weight is similar
-or smaller):
+**What remains.** Error of the part above E at fixed E, most forward of 100
+bins, default settings, against the same integral summed over narrow pieces:
 
-| R | row total | largest entry error, relative to row maximum |
-|---|---|---|
-| below 5 | <= 1e-9 | <= 1e-7 |
-| 5 to 7 | -2e-4 to -3e-4 | 1% to 2% |
-| 10 | -9e-5 | 0.5% |
-| 15 | -4e-5 | 0.25% |
-| 20 | -2.5e-5 | 0.15% |
-| 30 | -1e-5 | 0.06% |
+| T [K] | E [keV] | R | before | now |
+|---|---|---|---|---|
+| 1e3 | 11 | 5 | 100% | 3e-6 |
+| 1e3 | 60 | 29 | 98% | 5e-6 |
+| 1e3 | 134 | 64 | 96% | 3e-4 |
+| 1e4 | 48 | 7 | 99% | 3e-6 |
+| 1e4 | 200 | 30 | 98% | 1e-6 |
 
-The missing piece sits in the g -> g and g -> g+1 entries of the most
-forward bin; at R ~ 5 to 10 the forward diagonal comes out at about half its
-value. dsigma/dT has errors of the same size relative to sigma.
-
-Other settings:
-
-- **E' orders.** A wider window needs proportionally higher E' orders; keep
-  about 5 to 6 points per unit of `ep_k_cut` (48 for 10, 96 for 15, 192 for
-  30). `ep_k_cut=15` with the default orders (24) gave row errors up to
-  8e-3, even where R is small. Cost grows linearly with the E' orders:
-  `ep_k_cut=15` with orders 96 costs 4x the defaults.
-- **Orders alone.** Raising the E' orders without widening the window only
-  partly resolves the tail: at 1e3 K and 10 to 100 keV, doubling them from 24
-  to 48 to 96 changed row sums by 5e-5 and then 1.6e-4 without settling.
-  Where R < 5 (with 100 bins, kT above ~100 eV for E up to 300 keV),
-  doubling them changes entries above 1% of the row maximum by at most 5e-7.
-- **Narrower bins.** R scales as the square root of the forward bin's
-  width, so a narrower forward bin works too: 26.6 keV at 1e3 K converged
-  with 1000 equal bins (R ~ 4) and 134 keV at 1e3 K with 20000 (R ~ 4.5).
-
-**What to do:**
-
-- Compute R for the highest group energy, the coldest temperature and your
-  most forward bin. If it is below 5, the defaults are fine.
-- Otherwise set `ep_k_cut` above that R with E' orders of about 6 times
-  `ep_k_cut`, narrow the most forward bin, or both.
-- If that is too expensive, `ep_k_cut=15` with E' orders 96 limits the error
-  to the R > 16 part of the curve above: row totals within ~4e-5 at any R.
-- The published MACE tables (128 groups up to 300 keV, 100 bins, R up to
-  ~140 at 1e3 K) use `ep_k_cut=15` with E' orders 96 below 9e5 K. Compared
+- For R well above 30 the ridge below E is under-resolved as well (3e-4 at
+  134 keV and 1e3 K).
+- The g -> g+1 elements of this bin come only from the last few kT of group g.
+  They still need a higher `e_panel_order` (see above): for a uniform weight at
+  1e4 K and 35 to 78 keV they are 50% to 80% too small at the default order.
+- The published MACE tables (128 groups up to 300 keV, 100 bins) were computed
+  before this fix, with `ep_k_cut=15` and E' orders 96 below 9e5 K. Compared
   with `ep_k_cut=30` and E' orders 192 at 1e3 K and 9e3 K, their row totals
   are within 3e-5 and their entries within 0.18% of the row maximum.
-- The proper fix belongs in MACE; see [`todo.md`](todo.md).
 
 ## Planck normalisation
 

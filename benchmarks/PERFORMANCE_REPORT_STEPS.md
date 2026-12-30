@@ -34,8 +34,12 @@ The baseline is commit `e66b4f5`.
 | 12 | Compile for the local CPU by default | 6, simpler | done, changes values |
 | 13 | Two passes instead of three for the full dσ/dT | S13, simpler | done |
 | 14 | σ and dσ/dT in one sweep, with the cutoff | – | done, changes values and the interface |
-| 15 | Release the Python GIL | – | next |
-| 16 | Quadrature defaults | 7 | changes values |
+| 15 | Release the Python GIL | – | dropped, no gain for a single Python thread |
+| 16 | E′ window of the most forward angle bin (accuracy, not speed) | 7 (Q1), simpler | done, changes values |
+| 17 | OpenMP: fewer tasks for many angle bins | – | next |
+| 18 | E panels where the Compton line crosses a group edge | 7 (Q2) | changes values |
+| 19 | Ridge sub-panels in narrow angle bins | 7 (Q3) | changes values |
+| 20 | E panels for weights that decay fast | 7 (Q4) | changes values |
 
 ### Matrix times so far
 
@@ -1734,3 +1738,162 @@ hybrid kernel results bit by bit with step 10. Their matrix elements differ by
 at most 1e-8 and their Σ_E values by at most 2.4e-8. Of the 11,097 ∂Σ_E/∂T
 values 5 differ, by at most 8.9e-7. That one had an error of 8.9e-7 before and
 has 1e-11 now.
+
+## Step 15. Release the Python GIL (dropped)
+
+MACE is meant to be called from a single Python thread, and parallel
+computations belong in separate processes. Releasing the GIL would only help
+several Python threads. It was tried and works, but a single matrix, or a loop
+over temperatures, does not get faster (16 matrices of 4 groups: 805 ms before,
+807 ms after), because OpenMP already uses all cores. Nothing was changed.
+
+## Step 16. E′ window of the most forward angle bin
+
+The original report changed the quadrature in four ways (Q1 to Q4), all to make
+the default settings accurate. Here they are separate steps. This is the first.
+
+### 16.1 Problem
+
+For one incoming energy E and one angle bin, the integral over E′ puts its points
+in a window around the Compton ridge. At an angle ξ the ridge is centred at the
+cold Compton energy E′_c(ξ) with thermal width σ(ξ), and the window should cover
+E′_c ± kσ for every ξ of the bin (k = `ep_k_cut` = 5).
+
+The upper end was taken as the larger value at the two *edges* of the bin. With
+u = 1 − ξ, γ = E/mc² and τ = kT/mc², near the forward direction
+
+$$
+E'_c + k\sigma \approx E\left(1 - \gamma u + k\sqrt{2\tau u}\right).
+$$
+
+This rises from E at u = 0, because the width grows like √u, and falls later
+because of the recoil. The maximum is inside the bin when the bin is wide enough,
+and then both edges miss it: the window ends at E, the value at ξ = 1. (The code
+ends the last bin at ξ = 1 − 1e-10, where the width is a fraction of a meV.)
+
+The measurement: integral of Σ_E over the most forward of 100 bins at fixed E, for
+E′ from E to 1.14 E, against the same integral summed over 40 or more narrow
+pieces (`d754b77`):
+
+```
+T[K]    E[keV]     R    error above E   (E' orders 96)   error below E
+  1e+03      8     3.8      -1.2e-04      -3.6e-05       2.4e-08   up/total 3.5e-02
+  1e+03     11     5.2      -1.0e+00      -5.5e-01      -5.4e-08   up/total 1.8e-02
+  1e+03     30    14.3      -9.9e-01      -9.8e-01       1.5e-08   up/total 2.5e-03
+  1e+03    134    63.9      -9.6e-01      -9.6e-01       3.0e-04   up/total 1.2e-04
+  1e+04     35     5.3      -1.0e+00      -1.2e-02      -5.5e-08   up/total 1.8e-02
+  1e+04    200    30.1      -9.8e-01      -9.0e-01       9.2e-06   up/total 5.6e-04
+  1e+06    300     4.5      -8.7e-04      -3.4e-08       1.3e-08   up/total 2.5e-02
+```
+
+R is the recoil shift across the bin in thermal widths. Above R = 5 nearly all of
+the scattering to E′ > E is lost, and E′ orders of 96 instead of 24 often do not
+help, because the points are in the wrong place. The part below E is fine. "up/total" is the
+share of the bin that lies above E.
+
+### 16.2 Change
+
+The old upper end is Eq. (4.19) of the paper (arXiv:2610.25117), which assumes that
+the maximum is at an edge of the bin. In general it is not:
+
+$$
+\max_{\xi\in[\xi_{lo},\,\xi_{hi}]}\left(E'_c(\xi) + k\sigma(\xi)\right) \ne
+\max\left(E'_c(\xi_{lo}) + k\sigma(\xi_{lo}),\; E'_c(\xi_{hi}) + k\sigma(\xi_{hi})\right).
+$$
+
+`max_peak_plus_k_widths` computes the left side. The formula above has a single maximum, at
+
+$$
+u^* = \frac{k^2\tau}{2\gamma^2},
+$$
+
+so the maximum over a bin is at u\*, or at the edge nearest to it if u\* is outside
+the bin. One evaluation is enough. In the forward bin of cold gas the window then
+ends about k²kT/2 above E.
+
+The formula is approximate, so u\* is too. Comparison with a fine search over E from
+0.01 to 1500 keV and 1 to 1000 bins, largest miss of the window end in units of the
+largest thermal width in the bin:
+
+| T [K] | edges only (old) | u\*, or the nearest edge |
+|---:|---:|---:|
+| 1e3 to 1e5 | 1.28 | 0.005 |
+| 1e6 | 1.41 | 0.04 |
+| 1e7 | 1.88 | 0.25 |
+| 1e8 | 2.71 | 1.18 |
+| 1e9 | 3.58 | 2.69 |
+
+It is accurate where the problem occurs. In hot gas it is less so, but there the
+matrices are accurate already (16.3).
+
+Other versions tried, with the largest error of one E′ group in one angle bin at
+fixed E, relative to the total of that bin (26 combinations of T, E and 8 or 100
+bins):
+
+| Window end | Largest error | Why |
+|---|---:|---|
+| edges of the bin (old) | 1e-2 | misses the maximum in the forward bin |
+| largest value over the edges of *all* bins | 2e-1 | still E for the forward bin, and too high for the others |
+| maximum over all angles, for every bin | 2e-1 | right for the forward bin, too high for the others |
+| u\* and both edges | 3e-4 | |
+| **u\*, or the nearest edge** | 3e-4 | same errors, simplest |
+
+In a bin away from ξ = 1 the ridge lies well below E, up to 2e4 thermal widths. A
+window that reaches up to E spreads its points over that empty range.
+
+### 16.3 Result
+
+The same integrals after the change:
+
+```
+T[K]    E[keV]     R    error above E   (E' orders 96)   error below E
+  1e+03      8     3.8      -4.2e-06      -1.1e-06       2.4e-08   up/total 3.5e-02
+  1e+03     11     5.2      -3.1e-06      -2.0e-06      -5.4e-08   up/total 1.8e-02
+  1e+03     30    14.3      -4.2e-06      -3.7e-06       1.5e-08   up/total 2.5e-03
+  1e+03    134    63.9      -3.4e-04      -3.0e-04       3.0e-04   up/total 1.2e-04
+  1e+04     35     5.3      -3.2e-06      -6.6e-09      -5.5e-08   up/total 1.8e-02
+  1e+04    200    30.1      -1.1e-06      -1.3e-06       9.2e-06   up/total 5.6e-04
+  1e+06    300     4.5       2.2e-07      -4.7e-08       1.3e-08   up/total 2.5e-02
+```
+
+Whole matrices, against the converged references of the original study (6 groups,
+100 bins, uniform weight; g→g and g→g+1 are elements of the most forward bin):
+
+| Slice | E panels, E′ orders | g→g, before | after | g→g+1, before | after | row total, before | after |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 1e4 K, 35–78 keV | default (16, 24) | 1.3e-2 | 8.4e-6 | 1 | 0.8 | 4.3e-4 | 2.7e-7 |
+| 1e4 K, 35–78 keV | 48, 48 | 4.9e-3 | 9.3e-8 | 1 | 8e-5 | 1.6e-4 | 1.6e-9 |
+| 1e3 K, 102–229 keV | default | 9.5e-4 | 1.0e-3 | 1 | 1 | 2.1e-5 | 2.2e-5 |
+| 1e3 K, 102–229 keV | 48, 48 | 2.4e-4 | 1.1e-4 | 1 | 0.5 | 1.4e-5 | 6.7e-7 |
+
+- At 1e4 K the diagonal and the row totals are now right with the default orders.
+- The g→g+1 elements come only from the last few kT below the edge between the
+  groups. They need E panels there, which is step 18.
+- At 1e3 K the default orders are still limited by other errors, which steps 18
+  and 19 address.
+
+`quad_study.py` compares all 18 reference matrices (16 slices; two also have a
+dσ/dT reference). With the default orders, the largest error over elements above
+1% of their row maximum does not change in any of them, to the two digits printed.
+In the cold slices it is still set by the E panels (up to 7.6e-2, and 100% for the
+Planck weight at 1e3 K). In the slices at 1e7 K and above it is 5.7e-6 or less,
+also with a window that the formula places less exactly. The times do not change.
+
+### 16.4 A problem found on the way: 100 angle bins use few cores
+
+The slices took 3 to 4 times longer than in the original study. One slice of 6 groups
+takes 9.88 s on 1 thread and 1.77 s on 16, only 5.6 times faster. The
+cause is step 11: a group pair with 100 bins creates about 4800 tasks, and GCC's
+runtime runs all tasks of a loop on the calling thread when more than 64 per thread
+would be waiting. The benchmarks of step 11 had at most 8 bins and did not show it. It does
+not affect the values. Step 17 fixes it.
+
+### 16.5 Checks
+
+- New test `TestForwardBinUpscatter` in `tests/test_ridge_helpers.py`: the
+  integral above E equals the sum over narrow pieces to 2e-5. It fails on `d754b77`,
+  where the integral is about 100 times too small.
+- All tests pass: 1097 passed and 66 skipped on the portable build, 1105 and 58 on
+  the native build, and 3 OpenMP tests on each. The snapshot tests are not included;
+  they compare with values from before steps that changed them.
+- No compiler warnings. `clang-tidy`, `clang-format` and `ruff` report nothing.
