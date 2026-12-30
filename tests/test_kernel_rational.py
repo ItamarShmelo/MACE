@@ -77,7 +77,7 @@ class TestPoles:
         for z, residue in poles:
             assert abs(z) == pytest.approx(1, rel=3e-16)
             assert z.real < 0 < z.imag
-            assert residue == pytest.approx(z / (8 * (z - 1)), rel=3e-16)
+            assert residue == pytest.approx(z / (8 * (z - 1)), rel=3e-16, abs=0.0)
         assert 2 * sum(residue.real for _, residue in poles) == pytest.approx(1, rel=1e-15)
 
     @pytest.mark.parametrize("z", np.geomspace(1e-6, 1e6, 13))

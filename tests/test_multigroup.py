@@ -14,7 +14,7 @@ import compton_matrix._compton_multigroup as cm
 import numpy as np
 import pytest
 from compton_matrix._compton_differential_cross_section import ComptonKernelSolver
-from compton_matrix._units import k_boltz, kev, kev_kelvin
+from compton_matrix._units import k_boltz, kev, kev_kelvin, me_c2
 from scipy.integrate import quad as scipy_quad
 
 # ---------------------------------------------------------------------------
@@ -173,15 +173,15 @@ class TestColdRecoilBounds:
         """At xi=1 (forward scatter), E'=E (no energy change)."""
         for E_kev in [0.1, 1.0, 10.0, 100.0]:
             E_erg = E_kev * kev
-            assert cm.cold_recoil_hi(E_erg, 1.0) == pytest.approx(E_erg, rel=1e-12)
+            assert cm.cold_recoil_hi(E_erg, 1.0) == pytest.approx(E_erg, rel=1e-12, abs=0.0)
 
     def test_backscatter_formula(self):
         """At xi=-1 (backscatter), E' = E/(1+2*gamma)."""
         for E_kev in [1.0, 10.0, 100.0, 511.0]:
             E_erg = E_kev * kev
-            gamma = E_kev / 511.0
+            gamma = E_erg / me_c2
             expected = E_erg / (1.0 + 2.0 * gamma)
-            assert cm.cold_recoil_lo(E_erg, -1.0) == pytest.approx(expected, rel=1e-10)
+            assert cm.cold_recoil_lo(E_erg, -1.0) == pytest.approx(expected, rel=1e-10, abs=0.0)
 
     def test_monotonic_in_xi(self):
         """cold_recoil is monotonically increasing in xi."""
@@ -197,7 +197,7 @@ class TestColdRecoilBounds:
             lo = cm.cold_recoil_lo(E_erg, -1.0)
             hi = cm.cold_recoil_hi(E_erg, 1.0)
             assert lo < E_erg
-            assert hi == pytest.approx(E_erg, rel=1e-12)
+            assert hi == pytest.approx(E_erg, rel=1e-12, abs=0.0)
 
     def test_soft_photon_limit(self):
         """For E << m_e c^2, band is very narrow (gamma << 1)."""
@@ -426,14 +426,15 @@ class TestAnalyticDenominatorComparison:
 
     @pytest.mark.parametrize("T_kev", [1.0, 10.0, 100.0])
     @pytest.mark.parametrize(
-        "x_range",
+        "x_range,rel",
         [
-            (0.1, 5.0),
-            (1.0, 20.0),
-            (0.5, 2.5),
+            ((0.1, 5.0), 1e-8),
+            ((1.0, 20.0), 1e-8),
+            # planck_integral joins two approximations at x = 2; its error here is 5.8e-7.
+            ((0.5, 2.5), 1e-6),
         ],
     )
-    def test_planck_denom_convergence(self, T_kev, x_range):
+    def test_planck_denom_convergence(self, T_kev, x_range, rel):
         """Numerical GL denominator converges to analytic Planck denominator."""
         T = T_kev * kev_kelvin
         kT = k_boltz * T
@@ -444,7 +445,9 @@ class TestAnalyticDenominatorComparison:
         analytic = wf.compute_denominator(E_lo, E_hi, T)
 
         ref_scipy = _numerical_denom_via_gl(wf, E_lo, E_hi, T)
-        assert analytic == pytest.approx(ref_scipy, rel=1e-8), f"analytic vs scipy at T={T_kev} keV, x=[{x_lo},{x_hi}]"
+        assert analytic == pytest.approx(ref_scipy, rel=rel, abs=0.0), (
+            f"analytic vs scipy at T={T_kev} keV, x=[{x_lo},{x_hi}]"
+        )
 
     @pytest.mark.parametrize("T_kev", [1.0, 10.0, 100.0])
     def test_wien_denom(self, T_kev):
@@ -455,7 +458,7 @@ class TestAnalyticDenominatorComparison:
         wf = cm.CappedWienWeightFunction(cap_x=25.0)
         analytic = wf.compute_denominator(E_lo, E_hi, T)
         ref_scipy = _numerical_denom_via_gl(wf, E_lo, E_hi, T)
-        assert analytic == pytest.approx(ref_scipy, rel=1e-8)
+        assert analytic == pytest.approx(ref_scipy, rel=1e-8, abs=0.0)
 
     @pytest.mark.parametrize("T_kev", [1.0, 10.0])
     def test_uniform_denom(self, T_kev):
@@ -465,7 +468,7 @@ class TestAnalyticDenominatorComparison:
 
         wf = cm.UniformWeightFunction()
         analytic = wf.compute_denominator(E_lo, E_hi, T)
-        assert analytic == pytest.approx(E_hi - E_lo, rel=1e-14)
+        assert analytic == pytest.approx(E_hi - E_lo, rel=1e-14, abs=0.0)
 
 
 # ---------------------------------------------------------------------------
@@ -705,7 +708,7 @@ class TestShiftedAnalyticDenominator:
             E_hi = SHIFTED_BOUNDS_3G[i + 1]
             computed = wf.compute_denominator(E_lo, E_hi, T)
             ref, _ = scipy_quad(lambda E: wf.weight(E, T), E_lo, E_hi)
-            assert computed == pytest.approx(ref, rel=1e-8), f"Wien group {i}, T={T_kev} keV"
+            assert computed == pytest.approx(ref, rel=1e-8, abs=0.0), f"Wien group {i}, T={T_kev} keV"
 
     @pytest.mark.parametrize("T_kev", [1.0, 10.0, 100.0])
     def test_planck_denom(self, T_kev):
@@ -716,7 +719,7 @@ class TestShiftedAnalyticDenominator:
             E_hi = SHIFTED_BOUNDS_3G[i + 1]
             computed = wf.compute_denominator(E_lo, E_hi, T)
             ref, _ = scipy_quad(lambda E: wf.weight(E, T), E_lo, E_hi)
-            assert computed == pytest.approx(ref, rel=1e-8), f"Planck group {i}, T={T_kev} keV"
+            assert computed == pytest.approx(ref, rel=1e-8, abs=0.0), f"Planck group {i}, T={T_kev} keV"
 
 
 # ---------------------------------------------------------------------------

@@ -183,7 +183,7 @@ class TestBasicSanity:
         mc_obj = _make_mc(BOUNDARIES_ERG)
         for i in range(G):
             expected = math.sqrt(BOUNDARIES_ERG[i] * BOUNDARIES_ERG[i + 1])
-            assert mc_obj.group_centers[i] == pytest.approx(expected)
+            assert mc_obj.group_centers[i] == pytest.approx(expected, rel=1e-6, abs=0.0)
 
     def test_output_shape_2d(self):
         mc_obj = _make_mc(BOUNDARIES_ERG, num_samples=1000)

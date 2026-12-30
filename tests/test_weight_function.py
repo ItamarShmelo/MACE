@@ -33,7 +33,7 @@ class TestWeight:
         result = wf.weight(E, T)
         expected = x**3 / np.expm1(x)
 
-        assert result == pytest.approx(expected, rel=1e-12)
+        assert result == pytest.approx(expected, rel=1e-12, abs=0.0)
 
     @pytest.mark.parametrize("x", [25.0, 30.0, 50.0])
     def test_at_and_above_cap(self, x):
@@ -43,7 +43,7 @@ class TestWeight:
 
         result = wf.weight(E, T)
 
-        assert result == pytest.approx(W0, rel=1e-12)
+        assert result == pytest.approx(W0, rel=1e-12, abs=0.0)
 
 
 # ---------------------------------------------------------------------------
@@ -68,7 +68,7 @@ class TestComputeDenominator:
         ref, _ = scipy_quad(lambda x: x**3 / np.expm1(x), x_lo, x_hi)
         expected = kT * ref
 
-        assert computed == pytest.approx(expected, rel=1e-10)
+        assert computed == pytest.approx(expected, rel=1e-10, abs=0.0)
 
     @pytest.mark.parametrize("T_kev", [1.0, 10.0, 100.0])
     def test_above_cap(self, T_kev):
@@ -83,7 +83,7 @@ class TestComputeDenominator:
 
         expected = kT * W0 * (x_hi - x_lo)
 
-        assert computed == pytest.approx(expected, rel=1e-10)
+        assert computed == pytest.approx(expected, rel=1e-10, abs=0.0)
 
     @pytest.mark.parametrize("T_kev", [1.0, 10.0, 100.0])
     def test_straddling(self, T_kev):
@@ -99,7 +99,7 @@ class TestComputeDenominator:
         ref_below, _ = scipy_quad(lambda x: x**3 / np.expm1(x), x_lo, CAP_X)
         expected = kT * (ref_below + W0 * (x_hi - CAP_X))
 
-        assert computed == pytest.approx(expected, rel=1e-10)
+        assert computed == pytest.approx(expected, rel=1e-10, abs=0.0)
 
 
 # ---------------------------------------------------------------------------
@@ -133,7 +133,7 @@ class TestUniformDenominator:
         wf = cm.UniformWeightFunction()
         computed = wf.compute_denominator(E_lo, E_hi, T)
 
-        assert computed == pytest.approx(E_hi - E_lo, rel=1e-14)
+        assert computed == pytest.approx(E_hi - E_lo, rel=1e-14, abs=0.0)
 
 
 # ---------------------------------------------------------------------------
@@ -156,7 +156,7 @@ class TestWienWeight:
         result = wf.weight(E, T)
         expected = x**3 * np.exp(-x)
 
-        assert result == pytest.approx(expected, rel=1e-12)
+        assert result == pytest.approx(expected, rel=1e-12, abs=0.0)
 
     @pytest.mark.parametrize("x", [25.0, 30.0, 50.0])
     def test_at_and_above_cap(self, x):
@@ -166,7 +166,7 @@ class TestWienWeight:
 
         result = wf.weight(E, T)
 
-        assert result == pytest.approx(WIEN_W0, rel=1e-12)
+        assert result == pytest.approx(WIEN_W0, rel=1e-12, abs=0.0)
 
 
 class TestWienDenominator:
@@ -187,7 +187,7 @@ class TestWienDenominator:
         ref, _ = scipy_quad(lambda x: x**3 * np.exp(-x), x_lo, x_hi)
         expected = kT * ref
 
-        assert computed == pytest.approx(expected, rel=1e-10)
+        assert computed == pytest.approx(expected, rel=1e-10, abs=0.0)
 
     @pytest.mark.parametrize("T_kev", [1.0, 10.0, 100.0])
     def test_above_cap(self, T_kev):
@@ -202,7 +202,7 @@ class TestWienDenominator:
 
         expected = kT * WIEN_W0 * (x_hi - x_lo)
 
-        assert computed == pytest.approx(expected, rel=1e-10)
+        assert computed == pytest.approx(expected, rel=1e-10, abs=0.0)
 
     @pytest.mark.parametrize("T_kev", [1.0, 10.0, 100.0])
     def test_straddling(self, T_kev):
@@ -218,7 +218,7 @@ class TestWienDenominator:
         ref_below, _ = scipy_quad(lambda x: x**3 * np.exp(-x), x_lo, WIEN_CAP_X)
         expected = kT * (ref_below + WIEN_W0 * (x_hi - WIEN_CAP_X))
 
-        assert computed == pytest.approx(expected, rel=1e-10)
+        assert computed == pytest.approx(expected, rel=1e-10, abs=0.0)
 
     @pytest.mark.parametrize("T_kev", [1.0, 10.0, 100.0])
     @pytest.mark.parametrize("x_range", [(1e-6, 1e-5), (0.001, 0.01), (0.01, 0.1)])
@@ -250,7 +250,7 @@ class TestPeakEnergy:
         wf = cm.CappedPlanckWeightFunction(cap_x=25.0)
         T = 10.0 * kev_kelvin
         E_peak = wf.peak_energy(T)
-        assert E_peak == pytest.approx(2.821439 * k_boltz * T, rel=1e-6)
+        assert E_peak == pytest.approx(2.821439 * k_boltz * T, rel=1e-6, abs=0.0)
 
     def test_uniform_peak_energy(self):
         wf = cm.UniformWeightFunction()
@@ -260,7 +260,7 @@ class TestPeakEnergy:
         wf = cm.CappedWienWeightFunction(cap_x=25.0)
         T = 10.0 * kev_kelvin
         E_peak = wf.peak_energy(T)
-        assert E_peak == pytest.approx(3.0 * k_boltz * T, rel=1e-6)
+        assert E_peak == pytest.approx(3.0 * k_boltz * T, rel=1e-6, abs=0.0)
 
     @pytest.mark.parametrize("T_kev", [0.1, 1.0, 10.0, 100.0])
     def test_planck_peak_scales_linearly(self, T_kev):
@@ -270,7 +270,7 @@ class TestPeakEnergy:
         E_peak = wf.peak_energy(T)
         T2 = 2.0 * T
         E_peak2 = wf.peak_energy(T2)
-        assert E_peak2 == pytest.approx(2.0 * E_peak, rel=1e-14)
+        assert E_peak2 == pytest.approx(2.0 * E_peak, rel=1e-14, abs=0.0)
 
 
 # ---------------------------------------------------------------------------
@@ -300,7 +300,8 @@ class TestDWeightDT:
         fd = (wf.weight(E, T + h) - wf.weight(E, T - h)) / (2 * h)
         analytic = wf.d_weight_dT(E, T)
 
-        assert analytic == pytest.approx(fd, rel=1e-5)
+        # The Wien derivative is zero at x = 3, so allow roundoff on the scale w / T.
+        assert analytic == pytest.approx(fd, rel=1e-5, abs=1e-9 * wf.weight(E, T) / T)
 
     @pytest.mark.parametrize(
         "wf_cls,cap_x",
@@ -340,7 +341,7 @@ class TestDWeightDT:
         dlnw = wf.d_log_weight_dT(E, T)
         dw = wf.d_weight_dT(E, T)
 
-        assert dlnw * w == pytest.approx(dw, rel=1e-12)
+        assert dlnw * w == pytest.approx(dw, rel=1e-12, abs=0.0)
 
 
 # ---------------------------------------------------------------------------
@@ -386,7 +387,7 @@ class TestDDenominatorDT:
             assert analytic == pytest.approx(0.0, abs=1e-30)
             assert fd == pytest.approx(0.0, abs=max(abs(D_plus) * 1e-6, 1e-30))
         else:
-            assert analytic == pytest.approx(fd, rel=1e-5)
+            assert analytic == pytest.approx(fd, rel=1e-5, abs=0.0)
 
     @pytest.mark.parametrize(
         "wf_cls,cap_x",
@@ -417,7 +418,7 @@ class TestDDenominatorDT:
 
         analytic = wf.d_denominator_dT(E_lo, E_hi, T)
 
-        assert analytic == pytest.approx(integral, rel=1e-8)
+        assert analytic == pytest.approx(integral, rel=1e-8, abs=0.0)
 
     def test_uniform_zero(self):
         wf = cm.UniformWeightFunction()
@@ -464,7 +465,7 @@ class TestShiftedWienWeight:
 
         x_lo = _find_x_lo_py(E, T, SHIFTED_BOUNDS)
         expected = x**3 * np.exp(-(x - x_lo))
-        assert wf.weight(E, T) == pytest.approx(expected, rel=1e-12)
+        assert wf.weight(E, T) == pytest.approx(expected, rel=1e-12, abs=0.0)
 
     def test_large_x_no_underflow(self):
         """At large x the unshifted Wien would underflow; shifted doesn't."""
@@ -486,7 +487,7 @@ class TestShiftedWienWeight:
         wf = _make_shifted_wien()
         x_lo = _find_x_lo_py(E, T, SHIFTED_BOUNDS)
         expected = x**3 * np.exp(-(x - x_lo))
-        assert wf.weight(E, T) == pytest.approx(expected, rel=1e-12)
+        assert wf.weight(E, T) == pytest.approx(expected, rel=1e-12, abs=0.0)
 
 
 class TestShiftedWienDenominator:
@@ -502,7 +503,7 @@ class TestShiftedWienDenominator:
             E_hi = SHIFTED_BOUNDS[i + 1]
             computed = wf.compute_denominator(E_lo, E_hi, T)
             ref, _ = scipy_quad(lambda E: wf.weight(E, T), E_lo, E_hi)
-            assert computed == pytest.approx(ref, rel=1e-10), f"group {i}, T={T_kev} keV"
+            assert computed == pytest.approx(ref, rel=1e-10, abs=0.0), f"group {i}, T={T_kev} keV"
 
     @pytest.mark.parametrize("T_kev", [1.0, 10.0])
     def test_narrow_groups_taylor(self, T_kev):
@@ -516,7 +517,7 @@ class TestShiftedWienDenominator:
             E_hi = narrow_bounds[i + 1]
             computed = wf.compute_denominator(E_lo, E_hi, T)
             ref, _ = scipy_quad(lambda E: wf.weight(E, T), E_lo, E_hi)
-            assert computed == pytest.approx(ref, rel=1e-10), f"narrow group {i}, T={T_kev} keV"
+            assert computed == pytest.approx(ref, rel=1e-10, abs=0.0), f"narrow group {i}, T={T_kev} keV"
 
 
 # ---------------------------------------------------------------------------
@@ -533,18 +534,19 @@ class TestShiftedPlanckWeight:
         E = x * k_boltz * T
         wf = _make_shifted_planck()
         expected = x**3 / np.expm1(x)
-        assert wf.weight(E, T) == pytest.approx(expected, rel=1e-12)
+        assert wf.weight(E, T) == pytest.approx(expected, rel=1e-12, abs=0.0)
 
     def test_above_cap_shifted(self):
         """In a group fully above cap_x, uses shifted Wien."""
-        T = 10.0 * kev_kelvin
+        T = 0.1 * kev_kelvin
         kT = k_boltz * T
-        x = 80.0
+        x = 150.0
         E = x * kT
         wf = _make_shifted_planck()
         x_lo = SHIFTED_BOUNDS[2] / kT
+        assert x_lo > CAP_X
         expected = x**3 * np.exp(-(x - x_lo))
-        assert wf.weight(E, T) == pytest.approx(expected, rel=1e-12)
+        assert wf.weight(E, T) == pytest.approx(expected, rel=1e-12, abs=0.0)
 
     def test_straddling_unshifted_wien(self):
         """In a straddling group (x_lo < cap_x), uses unshifted Wien."""
@@ -557,7 +559,7 @@ class TestShiftedPlanckWeight:
         E = x * kT
         wf = _make_shifted_planck()
         expected = x**3 * np.exp(-x)
-        assert wf.weight(E, T) == pytest.approx(expected, rel=1e-12)
+        assert wf.weight(E, T) == pytest.approx(expected, rel=1e-12, abs=0.0)
 
 
 class TestShiftedPlanckDenominator:
@@ -572,8 +574,9 @@ class TestShiftedPlanckDenominator:
             E_lo = SHIFTED_BOUNDS[i]
             E_hi = SHIFTED_BOUNDS[i + 1]
             computed = wf.compute_denominator(E_lo, E_hi, T)
-            ref, _ = scipy_quad(lambda E: wf.weight(E, T), E_lo, E_hi)
-            assert computed == pytest.approx(ref, rel=1e-10), f"group {i}, T={T_kev} keV"
+            ref, _ = scipy_quad(lambda E: wf.weight(E, T), E_lo, E_hi, epsabs=0.0, epsrel=1e-12)
+            # planck_integral is accurate to 1.5e-10 for x in [0.1, 1].
+            assert computed == pytest.approx(ref, rel=1e-9, abs=0.0), f"group {i}, T={T_kev} keV"
 
 
 # ---------------------------------------------------------------------------
@@ -585,12 +588,12 @@ class TestShiftedPeakEnergy:
     def test_wien_peak(self):
         wf = _make_shifted_wien()
         T = 10.0 * kev_kelvin
-        assert wf.peak_energy(T) == pytest.approx(3.0 * k_boltz * T, rel=1e-6)
+        assert wf.peak_energy(T) == pytest.approx(3.0 * k_boltz * T, rel=1e-6, abs=0.0)
 
     def test_planck_peak(self):
         wf = _make_shifted_planck()
         T = 10.0 * kev_kelvin
-        assert wf.peak_energy(T) == pytest.approx(2.821439 * k_boltz * T, rel=1e-6)
+        assert wf.peak_energy(T) == pytest.approx(2.821439 * k_boltz * T, rel=1e-6, abs=0.0)
 
 
 # ---------------------------------------------------------------------------
@@ -625,8 +628,8 @@ class TestGroupBoundaryBehavior:
         x = E / kT
         x_lo = SHIFTED_BOUNDS[1] / kT
         expected = x**3 * np.exp(-(x - x_lo))
-        assert expected == pytest.approx(x**3, rel=1e-12)
-        assert wf.weight(E, T) == pytest.approx(expected, rel=1e-12)
+        assert expected == pytest.approx(x**3, rel=1e-12, abs=0.0)
+        assert wf.weight(E, T) == pytest.approx(expected, rel=1e-12, abs=0.0)
 
 
 # ---------------------------------------------------------------------------
@@ -717,7 +720,7 @@ class TestShiftedDWeightDT:
         fd = (w_plus - w_minus) / (2 * h)
         analytic = wf.d_weight_dT(E, T)
 
-        assert analytic == pytest.approx(fd, rel=1e-5)
+        assert analytic == pytest.approx(fd, rel=1e-5, abs=0.0)
 
     @pytest.mark.parametrize(
         "wf_factory",
@@ -755,7 +758,7 @@ class TestShiftedDWeightDT:
         dlnw = wf.d_log_weight_dT(E, T)
         dw = wf.d_weight_dT(E, T)
 
-        assert dlnw * w == pytest.approx(dw, rel=1e-12)
+        assert dlnw * w == pytest.approx(dw, rel=1e-12, abs=0.0)
 
 
 class TestShiftedDDenominatorDT:
@@ -785,7 +788,7 @@ class TestShiftedDDenominatorDT:
 
             analytic = wf.d_denominator_dT(E_lo, E_hi, T)
 
-            assert analytic == pytest.approx(fd, rel=1e-5), f"group {i}, T={T_kev} keV"
+            assert analytic == pytest.approx(fd, rel=1e-5, abs=0.0), f"group {i}, T={T_kev} keV"
 
     @pytest.mark.parametrize(
         "wf_factory",
@@ -804,10 +807,10 @@ class TestShiftedDDenominatorDT:
         for i in range(len(SHIFTED_BOUNDS) - 1):
             E_lo = SHIFTED_BOUNDS[i]
             E_hi = SHIFTED_BOUNDS[i + 1]
-            integral, _ = scipy_quad(lambda E: wf.d_weight_dT(E, T), E_lo, E_hi)
+            integral, _ = scipy_quad(lambda E: wf.d_weight_dT(E, T), E_lo, E_hi, epsabs=0.0, epsrel=1e-10)
             analytic = wf.d_denominator_dT(E_lo, E_hi, T)
 
-            assert analytic == pytest.approx(integral, rel=1e-8), f"group {i}, T={T_kev} keV"
+            assert analytic == pytest.approx(integral, rel=1e-8, abs=0.0), f"group {i}, T={T_kev} keV"
 
 
 class TestShiftedDerivativeConsistency:
