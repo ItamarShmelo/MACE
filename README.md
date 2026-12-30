@@ -157,8 +157,8 @@ Plots and NumPy data files are written to `examples/output/`.
 
 ## Accuracy and known limitations
 
-The default quadrature settings are not converged in every regime: Wien and
-Planck weights at large E/kT and cold temperatures need a higher E-panel
+The default quadrature settings are not converged in every regime: in cold
+material, single matrix entries for photons with E >> kT need a higher E-panel
 order. See
 [`known_limitations.md`](known_limitations.md) for the measured errors and the
 settings to use, and [`todo.md`](todo.md) for planned fixes.

@@ -353,6 +353,16 @@ class ComptonMultigroupKernel {
         double T) const;
 
     /**
+     * @brief Upper end of the E integral over the incoming group g.
+     *
+     * Planck and Wien weights fall like exp(-E/kT).  In a group many kT wide
+     * all the weight lies near the lower edge, and points spread over the whole
+     * group would miss it.  The integral then ends 25 kT above the lower edge.
+     * It covers the whole group if the weight is not negligible there.
+     */
+    double E_upper_limit(int g, double T) const;
+
+    /**
      * @brief ∫ f(E) dE over the incoming group g.
      *
      * Uses feature-aware E-axis panels computed on demand for g.  The nodes

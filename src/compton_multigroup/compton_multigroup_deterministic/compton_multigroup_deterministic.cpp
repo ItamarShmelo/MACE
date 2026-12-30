@@ -25,6 +25,8 @@ namespace constants {
 static constexpr double XI_UPPER_EPS = 1e-10;
 static constexpr double DOUBLE_PEAK_RATIO_THRESHOLD = 10.0;
 static constexpr int TASKS_PER_GROUP_PAIR = 64;
+static constexpr double WEIGHT_CUT_KT = 25.0;
+static constexpr double NEGLIGIBLE_WEIGHT = 1e-8;
 } // namespace constants
 
 // ── MGIntegrationConfig ─────────────────────────────────────────────────
@@ -385,13 +387,27 @@ KernelValues ComptonMultigroupKernel::integrate_Ep_xi_bin(
     return integrate_Ep_ridge(ep_integrand, E, Ep_lo, Ep_hi, xi_lo, xi_hi, T);
 }
 
+double ComptonMultigroupKernel::E_upper_limit(int const g, double const T) const
+{
+    double const E_lo = group_boundaries_[g];
+    double const E_hi = group_boundaries_[g + 1];
+    double const E_cut = E_lo + constants::WEIGHT_CUT_KT * units::k_boltz * T;
+
+    if (E_cut < E_hi &&
+        weight_func_->weight(E_cut, T) <
+            constants::NEGLIGIBLE_WEIGHT * weight_func_->weight(E_lo, T)) {
+        return E_cut;
+    }
+    return E_hi;
+}
+
 template <typename F>
 KernelValues
 ComptonMultigroupKernel::integrate_E(F const& f, int const g, double const T)
     const
 {
     double const E_lo = group_boundaries_[g];
-    double const E_hi = group_boundaries_[g + 1];
+    double const E_hi = E_upper_limit(g, T);
 
     auto integrate_sub = [&](double const a, double const b) -> KernelValues {
         if (!(b > a)) {

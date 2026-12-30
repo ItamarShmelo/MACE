@@ -10,8 +10,8 @@ Planned work, roughly in order of value. Most items address an entry in
   alongside the result, so users can see when a setting is too low instead
   of running convergence studies by hand.
 - [ ] **Defaults that scale with the problem.** Choose `e_panel_order` from
-  the largest x = E/kT in a group, so Wien and Planck weights at large x and
-  cold temperatures get enough points.
+  E/kT and the group width, so single entries in cold material get enough
+  points.
 - [ ] **Configurable elastic-core rule.** Expose the order of the
   near-forward elastic-core rule (fixed at 8 points) and the double-peak
   threshold (`DOUBLE_PEAK_RATIO_THRESHOLD = 10`), or scale them with the
@@ -33,8 +33,8 @@ Planned work, roughly in order of value. Most items address an entry in
 
 - [ ] Restore a Monte Carlo vs deterministic dsigma/dT comparison with
   sample counts large enough for its tolerances (removed in `43cd06a`).
-- [ ] Add regression tests for the regimes in `known_limitations.md`: Wien at
-  large x and cold near-diagonal entries.
+- [ ] Add a regression test for the cold near-diagonal entries in
+  `known_limitations.md`.
 
 ## Release
 

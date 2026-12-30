@@ -19,16 +19,26 @@ outgoing groups and angle bins.
 The incoming-energy integral needs a higher order than the default whenever
 the integrand varies on a scale much smaller than the group:
 
-- **Wien and Planck weights at large x = E/kT.** The shifted weight
-  x³exp(-(x - x_lo)) decays on the scale kT inside a group of width
-  ~0.14 E, so it occupies a tiny sliver of high-energy groups. Row sums on
-  4-group slices, compared with order 256:
+- **Planck and Wien weights in groups many kT wide (fixed).** These weights fall
+  like exp(-E/kT), so all the weight of such a group lies in a thin strip at its
+  lower edge. The points were spread over the whole group and missed it, and whole
+  rows came out wrong. The E integral now ends 25 kT above the lower edge if the
+  weight there is below 1e-8 of its value at the edge
+  (`E_upper_limit` in `compton_multigroup_deterministic.cpp`). Over 25 kT, 16
+  points integrate exp(-E/kT) to rounding, and 1e-11 of the weight lies beyond.
+  Largest error of a row total, Planck weight, 128-group grid from 6 eV to 300 keV,
+  one angle bin, order 16, compared with order 64:
 
-  | T [K] | x in slice | order 16 | order 64 |
-  |---|---|---|---|
-  | 1e3 | ~1e5 | 37% | 3e-9 |
-  | 9e3 | ~1e4 | 0.4% | 3e-9 |
-  | 1.1e6 | ~1e3 | 3.5% | 9e-9 |
+  | T [K] | before | now |
+  |---|---|---|
+  | 1e4 | 100% | 1e-4 (limit of the comparison) |
+  | 1e5 | 50% | 8e-8 |
+  | 1e6 | 6% | 5e-8 |
+  | 1e7 | 3e-8 | 3e-8 |
+
+  The former workaround, `e_panel_order` 64 to 128, cost 4 to 8 times more.
+  Entries that come only from the upper part of such a group, such as
+  scattering to the next higher group, are lost. They are below 1e-11 of the row.
 
 - **Cold temperatures, any weight.** Near-diagonal, high-energy entries are
   recoil dominated and need many E points. Uniform weight, maximum error
@@ -45,8 +55,31 @@ the integrand varies on a scale much smaller than the group:
   Row sums are good to ~5e-7 even at order 16; the error sits in individual
   entries.
 
-**What to do:** use `e_panel_order=64` for Wien and Planck weights at every
-temperature, and 128 for kT below ~7 eV. Cost grows linearly with the order.
+  Whether this matters depends on E/kT. Whole matrices at the default order,
+  uniform weight, up to 300 keV (fine groups, 14% wide) or 500 keV (wide groups,
+  70% wide), 8 bins, hybrid solver, compared with order 32 and panels at the
+  points where the Compton line crosses a group edge. "Moved" is the largest
+  part of a row that ends up in the wrong entry:
+
+  | T [K] | groups | max error | moved | errors above 1e-4 start at |
+  |---|---|---|---|---|
+  | 1e4 | fine | 7e-3 | 8e-4 | 3.5 keV (4000 kT) |
+  | 1e4 | wide | 0.1 | 8e-3 | 2.4 keV (2800 kT) |
+  | 1e5 | fine | 2e-4 | 1e-5 | 134 keV (15000 kT) |
+  | 1e5 | wide | 2e-2 | 1e-3 | 7 keV (800 kT) |
+  | 1e6 | fine | 3e-6 | 5e-7 | none |
+  | 1e6 | wide | 8e-4 | 6e-5 | 172 keV (2000 kT) |
+  | 1e7, 1e8 | both | 5e-6 | 4e-8 | none |
+
+  Groups below 25 kT are right to 5e-6 in all of these. With 100 bins the
+  errors start lower: 2e-3 at 1e6 K and 140 to 310 kT (Wien weight, 31 of 1003
+  entries above 1e-4). Panels at the crossings fix this, but make cold matrices
+  up to 1.8 times slower. They were left out because the error only concerns
+  photons far harder than the material is hot.
+
+**What to do:** keep the default unless single entries matter for photons with
+E >> kT in cold material. There, raise `e_panel_order` until the entries stop
+changing. Cost grows linearly with the order.
 The published MACE tables use 128 below 8e4 K and 64 above.
 
 The xi orders (`xi_order`, `xi_tail_order`) are converged at their defaults:

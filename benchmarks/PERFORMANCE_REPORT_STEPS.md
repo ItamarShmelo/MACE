@@ -37,9 +37,9 @@ The baseline is commit `e66b4f5`.
 | 15 | Release the Python GIL | – | dropped, no gain for a single Python thread |
 | 16 | E′ window of the most forward angle bin (accuracy, not speed) | 7 (Q1), simpler | done, changes values |
 | 17 | OpenMP: fewer tasks for many angle bins | – | done |
-| 18 | E panels where the Compton line crosses a group edge | 7 (Q2) | next |
-| 19 | Ridge sub-panels in narrow angle bins | 7 (Q3) | changes values |
-| 20 | E panels for weights that decay fast | 7 (Q4) | changes values |
+| 18 | E panels where the Compton line crosses a group edge | 7 (Q2) | dropped, matters only at E ≫ kT |
+| 19 | Ridge sub-panels in narrow angle bins | 7 (Q3) | dropped, matters only near 1e3 K |
+| 20 | End the E integral where a Planck or Wien weight has died out | 7 (Q4), simpler | done, changes values |
 
 ### Matrix times so far
 
@@ -1987,4 +1987,137 @@ On 1 thread the time does not change (0.872 and 0.346 s for two cases).
   is also identical between 1 and 16 threads.
 - All tests pass on the portable and the native build: 1801 each, and 2 OpenMP tests
   each. No test checks the speed.
+- No compiler warnings. `clang-tidy`, `clang-format` and `ruff` report nothing.
+
+## Step 18. E panels where the Compton line crosses a group edge (dropped)
+
+**Problem.** In cold gas a photon of energy E scattered by a given angle comes out at
+almost exactly one E′. As E moves through its group, that E′ leaves the outgoing group,
+and the integrand over E drops to zero within a few thermal widths. No E panel has an
+edge there. At 1e4 K, 35 to 78 keV and 100 bins, 830 of 1021 significant elements are
+wrong by more than 1e-4, up to 7e-2.
+
+**What was tried.** Panel edges on both sides of each crossing. That slice then has
+errors of 7e-8, and the other cold slices improve as well. The crossings depend on the
+outgoing group and the angle bin, so the bins can no longer share E points. Cold
+matrices took up to 1.8× longer, and the loop over E had to be rewritten.
+
+**Where the error matters.** Whole matrices, uniform weight, default orders, `b9fc787`,
+native build, hybrid solver. "Fine" is the 128-group grid from 6 eV to 300 keV (groups
+14% wide), "wide" is 16 groups from 0.1 to 500 keV (70% wide), both with 8 bins. The
+error is over elements above 1% of their row maximum. "Moved" is the largest part of a
+row that ends up in the wrong element.
+
+| T [K] | Groups | Error | Moved | Errors above 1e-4 start at | Error with the panels |
+|---:|---|---:|---:|---|---:|
+| 1e4 | fine | 7e-3 | 8e-4 | 3.5 keV (4000 kT) | 3e-8 |
+| 1e4 | wide | 1e-1 | 8e-3 | 2.4 keV (2800 kT) | 4e-9 |
+| 1e5 | fine | 2e-4 | 1e-5 | 134 keV (15000 kT) | 3e-8 |
+| 1e5 | wide | 2e-2 | 1e-3 | 7 keV (800 kT) | 8e-8 |
+| 1e6 | fine | 3e-6 | 5e-7 | none | 4e-8 |
+| 1e6 | wide | 8e-4 | 6e-5 | 172 keV (2000 kT) | 2e-8 |
+| 1e7, 1e8 | both | ≤ 5e-6 | ≤ 4e-8 | none | ≤ 5e-8 |
+
+The row totals are right to 1e-5 in all cases, and groups below 25 kT to 5e-6. The large
+errors concern only photons far harder than the material is hot.
+
+**Decision.** Dropped: a large change and slower cold matrices for a case that is rarely
+needed. `known_limitations.md` has the table. The original version is commit `a67f3d5`.
+
+## Step 19. Ridge sub-panels in narrow angle bins (dropped)
+
+This would have improved the E′ integral of narrow bins near 1e3 K, where the ridge moves
+over many thermal widths within one bin. Without step 18 the E panels limit the accuracy
+there (8e-2 at 1e3 K, 102 to 229 keV, 100 bins), and with step 18 what is left is 9e-4 in 4 of
+746 elements. Dropped for the same reason as step 18. The original version is commit
+`b6d3273`.
+
+## Step 20. End the E integral where the weight has died out
+
+### 20.1 Problem
+
+Planck and Wien weights fall like exp(−E/kT). In a group many kT wide all the weight
+lies in a strip of a few kT at the lower edge. Cold material makes every group wide in
+this sense: a group from 100 to 114 keV is 16 kT wide at 1e7 K and 16000 kT at 1e4 K.
+
+The 16 points of an E panel are spread over the panel and mostly miss the strip, while
+the normalization ∫w dE is computed exactly. So the whole row comes out wrong, up to a
+σ of almost zero, without a warning. Whole matrices at the default order (`b9fc787`),
+Planck weight, compared with order 64; grids as in step 18, "fine" with one angle bin:
+
+| T [K] | Groups | Error | Row total | Errors above 1% start at |
+|---:|---|---:|---:|---|
+| 1e4 | fine | 1 | 1 | 12 keV (14000 kT) |
+| 1e4 | wide | 1 | 1 | 12 keV (14000 kT) |
+| 1e5 | fine | 5e-1 | 5e-1 | 46 keV (5300 kT) |
+| 1e5 | wide | 5e-1 | 5e-1 | 60 keV (6900 kT) |
+| 1e6 | fine | 7e-2 | 6e-2 | 89 keV (1000 kT) |
+| 1e6 | wide | 8e-3 | 7e-3 | none |
+| 1e7, 1e8 | both | ≤ 3e-6 | ≤ 3e-8 | none |
+
+The Wien weight gives the same numbers.
+
+### 20.2 Change
+
+`E_upper_limit` ends the E integral at E_lo + 25 kT if the weight there is below 1e-8 of
+its value at E_lo. Otherwise, and always for a uniform weight, the integral covers the
+whole group. The normalization still covers the whole group; the part cut off is
+1e-11 of it.
+
+Why 25 kT, for one panel of 16 points on exp(−E/kT):
+
+| Length | Error of the panel | Weight cut off |
+|---:|---:|---:|
+| 20 kT | 2e-15 | 2e-9 |
+| 30 kT | 3e-12 | 9e-14 |
+| 40 kT | 8e-10 | 4e-18 |
+| 60 kT | 6e-7 | 9e-27 |
+
+In whole matrices 25, 35 and 45 kT give the same accuracy to within a factor of about
+30, all below 3e-6 where the reference is good enough to tell. The case in 20.3 that gets worse prefers
+25 kT (2e-3, against 9e-3 and 7e-3).
+
+The original Q4 instead added up to eight panels near the lower edge, which made these
+slices about 4× slower.
+
+### 20.3 Result
+
+| T [K] | Groups | Error, before | after | Seconds, before | after |
+|---:|---|---:|---:|---:|---:|
+| 1e4 | fine | 1 | 1e-7 | 0.52 | 0.35 |
+| 1e4 | wide | 1 | ≤ 2e-4 | 0.52 | 0.29 |
+| 1e5 | fine | 5e-1 | 1e-7 | 0.60 | 0.45 |
+| 1e5 | wide | 5e-1 | 2e-7 | 0.52 | 0.37 |
+| 1e6 | fine | 7e-2 | 2e-7 | 0.29 | 0.26 |
+| 1e6 | wide | 8e-3 | 1e-7 | 0.62 | 0.51 |
+| 1e7, 1e8 | both | ≤ 3e-6 | ≤ 3e-6 | | same or less |
+
+At 1e4 K order 64 is itself only good to 1e-4. The fine grid was compared with order 128 there; the
+wide grid was not, so its 2e-4 is an upper bound.
+
+The reference slices of 6 groups and 100 bins that change:
+
+| Slice | Error, before | after | Seconds, before | after |
+|---|---:|---:|---:|---:|
+| `planck_120_6_1e3` | 1 | 7e-5 | 1.98 | 0.63 |
+| `wien_96_6_1e4` | 6e-3 | 2e-5 | 1.14 | 0.37 |
+| `wien_104_6_1e6` | 2e-3 | 1e-3 | 0.41 | 0.41 |
+| `planck_96_6_1e5` | 4e-4 | **2e-3** | 1.19 | 0.39 |
+| `planck_96_6_1e5`, dσ/dT | 9e-3 | **4e-2** | | |
+| `planck_96_6_1e5_16` | 4e-7 | 5e-6 | 0.20 | 0.07 |
+
+`planck_96_6_1e5` gets worse: 16 of 957 elements are wrong by more than 1e-4, before it was 12. This
+is the error of step 18 in the last forward bins, where the new points happen to lie less well. The
+row totals stay right to 4e-10.
+
+Elements that come only from the upper part of a group, such as g→g+1, are lost where the
+group is cut. They are at most 6e-12 of their row in the matrices from 1e6 to 1e8 K.
+
+### 20.4 Checks
+
+- New test `TestGroupsWideInKT` in `tests/test_multigroup.py`: Planck and Wien weights in
+  groups of 200 to 300 kT agree with order 128 to 1e-6. It fails on step 17 (1.4e-3).
+- All tests pass on the portable and the native build: 1803 each, and 2 OpenMP tests each.
+  A Wien 1e6 K matrix is bit-identical on 1 and 16 threads.
+- The uniform slices and those at 1e7 K and above keep their errors and times.
 - No compiler warnings. `clang-tidy`, `clang-format` and `ruff` report nothing.

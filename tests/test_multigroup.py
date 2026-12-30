@@ -535,6 +535,30 @@ class TestShiftedWeightKernelMatrix:
 # ---------------------------------------------------------------------------
 
 
+class TestGroupsWideInKT:
+    """Planck and Wien weights that decay within a small part of the group."""
+
+    @pytest.mark.parametrize("weight", ["planck", "wien"])
+    def test_default_e_order_is_converged(self, weight):
+        # groups 200 to 300 kT wide
+        T = 1e6
+        bounds = [100.0 * kev, 120.0 * kev, 145.0 * kev]
+        if weight == "planck":
+            weight_function = cm.PlanckWeightFunction(cap_x=25.0, group_boundaries=bounds)
+        else:
+            weight_function = cm.WienWeightFunction(group_boundaries=bounds)
+
+        def matrices(**config):
+            multigroup = cm.ComptonMultigroupKernel(bounds, weight_function, cm.MGIntegrationConfig(**config))
+            return multigroup.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=1, T=T)
+
+        sigma, dsigma_dT = matrices()
+        sigma_ref, dsigma_dT_ref = matrices(e_panel_order=128)
+
+        assert max_rel_diff(sigma, sigma_ref, significant=0.01) < 1e-6
+        assert max_rel_diff(dsigma_dT, dsigma_dT_ref, significant=0.01) < 1e-4
+
+
 class TestPartialIntegrals:
     """The integrals over xi, and over E' and xi, at fixed E."""
 
