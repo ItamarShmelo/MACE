@@ -14,6 +14,113 @@ The code being made faster is `ComptonKernelHybridSolver` ("hybrid"),
 `ComptonKernelSolver` ("standard") and the deterministic multigroup driver.
 The baseline is commit `e66b4f5`.
 
+## Summary
+
+Original code: `e66b4f5`. Final code: step 20, `fe7b5c1`. Each was built with the default
+flags of its time: portable for the original, `-march=native` for the final code. Every time is
+for σ *and* dσ/dT: two function calls in the original code, one in the final code.
+Intel Xeon Gold 6534, GCC 15.1.
+
+**In short:** 7 to 13 times faster on one thread, and 9 to 32 times on 16 threads. The
+kernels are at least as accurate as before. Some matrices that were badly wrong at the default
+settings are now right.
+
+### Speed
+
+16 threads, default quadrature orders, 8 angle bins, Planck weight, hybrid solver unless
+noted:
+
+| Matrix | Original (s) | Final (s) | Faster by |
+|---|---:|---:|---:|
+| 16 groups, 0.1–1000 keV, kT = 1 keV | 4.22 | 0.245 | 17× |
+| 16 groups, kT = 10 keV | 6.02 | 0.421 | 14× |
+| 16 groups, kT = 100 keV | 10.2 | 1.09 | 9× |
+| 32 groups, kT = 1 keV | 12.6 | 0.615 | 20× |
+| 32 groups, kT = 10 keV | 19.9 | 1.28 | 16× |
+| 32 groups, kT = 100 keV | 37.0 | 3.97 | 9× |
+| 32 groups, kT = 100 keV, standard solver | 118 | 8.35 | 14× |
+| 80 groups, 6 eV–300 keV, 1e4 K | 82.4 | 2.59 | 32× |
+| 80 groups, 1e6 K | 51.7 | 1.83 | 28× |
+| 80 groups, 1e7 K | 90.6 | 2.99 | 30× |
+
+One thread, the small matrices of step 1 (4 groups, 4 angle bins, no cutoff):
+
+| Matrix | Hybrid: original (ms) | Final (ms) | Faster by | Standard: original (ms) | Final (ms) | Faster by |
+|---|---:|---:|---:|---:|---:|---:|
+| `m1_uniform_0.01` | 223 | 31.5 | 7.1× | 220 | 31.5 | 7.0× |
+| `m1_uniform_1` | 286 | 33.1 | 8.6× | 283 | 33.0 | 8.6× |
+| `m1_uniform_25` | 269 | 24.7 | 10.9× | 326 | 27.7 | 11.8× |
+| `m1_uniform_100` | 251 | 29.2 | 8.6× | 620 | 49.6 | 12.5× |
+| `m1_uniform_200` | 193 | 25.4 | 7.6× | 629 | 51.2 | 12.3× |
+| `m1_planck_100` | 245 | 28.7 | 8.5× | 560 | 45.5 | 12.3× |
+| `m1_full_100` | 2049 | 237 | 8.6× | 5346 | 417 | 12.8× |
+
+- The factors come from faster kernels (steps 2 to 10), one sweep instead of four
+  (steps 13 and 14), better use of the threads (steps 11 and 17), and skipping negligible
+  groups in dσ/dT too (step 14). The last one is why matrices with many groups gain most.
+- `-march=native` adds little: on one thread a portable build of the final code takes between 4% less and 20%
+  more time.
+- A caller who needs only σ gains less, because the final code always computes both. For
+  `m1_full_100` with the hybrid solver: 450 ms before, 237 ms now.
+- Original times on 16 threads are single runs. The others are the median of three.
+
+### Accuracy of the kernels
+
+Relative error against 50-digit integrals. "Random" is 8,000 random points of the accuracy
+set. "Hard" is the sample of 11,668 points from section 1.2, chosen to contain difficult
+ones. Values below 1e-290 are left out.
+
+| Points | Solver | Value | Original: above 1e-7 | largest | Final: above 1e-7 | largest |
+|---|---|---|---:|---:|---:|---:|
+| Random | hybrid | σ | 0 | 9.2e-8 | 0 | 5.6e-8 |
+| | | dσ/dT | 10 | 1.7e-6 | 4 | 2.8e-7 |
+| | standard | σ | 15 | 9.8e-7 | 5 | 3.1e-7 |
+| | | dσ/dT | 30 | 1.7e-6 | 25 | 1.7e-6 |
+| Hard | hybrid | σ | 16 | 3.9e-6 | 0 | 6.3e-8 |
+| | | dσ/dT | 54 | 5.9e-6 | 37 | 5.9e-6 |
+| | standard | σ | 21 | 3.9e-6 | 19 | 3.9e-6 |
+| | | dσ/dT | 66 | 5.9e-6 | 62 | 5.9e-6 |
+
+Median errors are 3e-12 to 6e-11 in both versions. The final values are those of the native
+build; the portable build gives similar counts. No value of the full set of 643,024 points is NaN
+or infinite.
+
+`check_accuracy.sh` itself reports a failure for the final code: 5 dσ/dT points of the
+hybrid solver, and the small timing matrices. Neither is a loss of accuracy. At the 5 points
+the reference was wrong (section 14.6). The matrices changed by up to 7e-3
+in the quadrature steps (16 and 20). With 4 very wide groups and order 8 they are not
+converged in either version: the changes are at least 30 times smaller than their distance
+from converged matrices.
+
+**The check tool had a fault.** Its program ignored the `COMPTON_NATIVE` option, so from
+step 13 on it always tested a portable build, also when asked for the native one. It follows
+the option now, and the numbers above come from a native program. The timed
+Python modules were native all along.
+
+### Accuracy of whole matrices
+
+Planck weight, default orders, 8 angle bins, hybrid solver, compared with E order 64 and
+panels at the Compton-line crossings. The error is the largest one over elements of σ above 1% of
+their row maximum:
+
+| Groups | T [K] | Original: error | row total | Final: error | row total |
+|---|---:|---:|---:|---:|---:|
+| 16, 0.1–500 keV | 1e4 | 1 | 1 | ≤ 2e-4 | ≤ 2e-4 |
+| | 1e5 | 5e-1 | 5e-1 | 2e-7 | 7e-9 |
+| | 1e6 | 3e-1 | 8e-3 | 1e-7 | 6e-9 |
+| | 1e7 | 3e-4 | 4e-6 | 3e-6 | 7e-9 |
+| | 1e8 | 2e-8 | 3e-9 | 2e-8 | 3e-9 |
+| 80, 6 eV–300 keV | 1e4 | 1 | 1 | ≤ 1e-4 | ≤ 1e-4 |
+| | 1e6 | 8e-2 | 6e-2 | 1e-7 | 6e-9 |
+
+The large errors of the original are in groups with E ≫ kT (step 20) and in the most forward
+angle bin (step 16). At 1e4 K the reference itself is only good to about 1e-4.
+
+**What is still inaccurate at the default settings:** single elements for photons with
+E ≫ kT in cold material, up to 0.1 with a uniform weight at 1e4 K, and up to 2e-3 (σ) and
+4e-2 (dσ/dT) with a Planck weight at 1e5 K and 100 angle bins. The row totals are right. See step 18 and
+[known_limitations.md](../known_limitations.md).
+
 ## Status
 
 "Original" is the section of the original report that a step comes from.
