@@ -24,6 +24,7 @@ namespace compton {
 namespace constants {
 static constexpr double XI_UPPER_EPS = 1e-10;
 static constexpr double DOUBLE_PEAK_RATIO_THRESHOLD = 10.0;
+static constexpr int TASKS_PER_GROUP_PAIR = 64;
 } // namespace constants
 
 // ── MGIntegrationConfig ─────────────────────────────────────────────────
@@ -480,6 +481,9 @@ KernelValues ComptonMultigroupKernel::integrate_E_from_node_values(
 // One flat loop over (angle bin, E node): with GCC's runtime, a thread that
 // waits at the end of a taskloop only runs tasks of that loop, so a further
 // level of nesting would leave threads idle.
+// TASKS_PER_GROUP_PAIR: if more than 64 tasks per thread would be waiting,
+// GCC's runtime runs the whole taskloop on the calling thread.  A thread is in
+// one taskloop at a time, so 64 tasks per loop always stay within that limit.
 // default(shared): otherwise GCC makes the reference `multiplier` firstprivate,
 // copying it as the abstract KernelMultiplier.
 std::vector<KernelValues> ComptonMultigroupKernel::integrate_kernel_at_E_nodes(
@@ -494,7 +498,8 @@ std::vector<KernelValues> ComptonMultigroupKernel::integrate_kernel_at_E_nodes(
     std::size_t const num_nodes = E_nodes.size();
 
     std::vector<KernelValues> node_values(num_angle_bins * num_nodes);
-#pragma omp taskloop grainsize(1) collapse(2) default(shared)
+#pragma omp taskloop num_tasks(constants::TASKS_PER_GROUP_PAIR)                \
+    collapse(2) default(shared)
     for (int a = 0; a < num_angle_bins; ++a) {
         for (std::size_t i = 0; i < num_nodes; ++i) {
             double const xi_lo = -1.0 + a * dxi;

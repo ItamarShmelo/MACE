@@ -36,8 +36,8 @@ The baseline is commit `e66b4f5`.
 | 14 | σ and dσ/dT in one sweep, with the cutoff | – | done, changes values and the interface |
 | 15 | Release the Python GIL | – | dropped, no gain for a single Python thread |
 | 16 | E′ window of the most forward angle bin (accuracy, not speed) | 7 (Q1), simpler | done, changes values |
-| 17 | OpenMP: fewer tasks for many angle bins | – | next |
-| 18 | E panels where the Compton line crosses a group edge | 7 (Q2) | changes values |
+| 17 | OpenMP: fewer tasks for many angle bins | – | done |
+| 18 | E panels where the Compton line crosses a group edge | 7 (Q2) | next |
 | 19 | Ridge sub-panels in narrow angle bins | 7 (Q3) | changes values |
 | 20 | E panels for weights that decay fast | 7 (Q4) | changes values |
 
@@ -1896,4 +1896,95 @@ not affect the values. Step 17 fixes it.
 - All tests pass: 1097 passed and 66 skipped on the portable build, 1105 and 58 on
   the native build, and 3 OpenMP tests on each. The snapshot tests are not included;
   they compare with values from before steps that changed them.
+- No compiler warnings. `clang-tidy`, `clang-format` and `ruff` report nothing.
+
+## Step 17. OpenMP: fewer tasks for many angle bins
+
+Not in the original report. It corrects step 11.
+
+### 17.1 Problem
+
+With 100 angle bins, a slice of 6 groups keeps only 5 to 6 of 16 threads busy
+(`570f45e`, native build, hybrid solver; busy threads = CPU time / wall time):
+
+```
+case               seconds  busy threads
+planck_80_1_1e7      1.290   1.2      one group
+planck_112_6_1e8     1.762   5.6      six groups
+wien_104_6_1e6       1.338   4.9
+planck_96_6_1e5      3.537   5.3
+```
+
+That is one thread per incoming group. The angle bins and E nodes do not run in
+parallel at all.
+
+Since step 11, each (angle bin, E node) pair is a task: 100 bins × 48 nodes = 4800
+tasks for one group pair. GCC's runtime does not queue a `taskloop` that would bring
+the number of waiting tasks above 64 per thread. It runs the whole loop on the
+calling thread instead. On 16 threads the limit is 1024.
+
+A single incoming group shows it directly, because then only one loop exists at a
+time. The same build, with only the number of tasks changed:
+
+```
+tasks   seconds  busy threads
+   64     0.108  12.5
+  256     0.085  15.6
+ 1024     0.081  16.1
+ 1025     1.279   1.1
+ 4800     1.280   1.0
+```
+
+One task more than the limit makes it 16 times slower. The benchmarks of step 11 had
+at most 8 angle bins and did not reach the limit on 16 threads.
+
+### 17.2 Change
+
+```diff
+-#pragma omp taskloop grainsize(1) collapse(2) default(shared)
++#pragma omp taskloop num_tasks(constants::TASKS_PER_GROUP_PAIR) collapse(2) default(shared)
+```
+
+with `TASKS_PER_GROUP_PAIR = 64`. Each task is now a range of consecutive pairs, 75
+of them for 100 bins and 48 nodes.
+
+Why 64: a thread is in one `taskloop` at a time, so with n threads at most n loops
+wait at once. With 64 tasks each they stay within 64 n, for any number of threads.
+A higher number balances a single group a little better (0.085 s with 256 tasks
+instead of 0.108 s), but then several groups together can exceed the limit.
+
+### 17.3 Result
+
+Slices at 16 threads (seconds, in brackets the busy threads):
+
+| Case | Groups | Angle bins | Before | After | Faster by |
+|---|---:|---:|---:|---:|---:|
+| `planck_80_1_1e7` | 1 | 100 | 1.290 (1.2) | 0.109 (12.2) | 11.8× |
+| `planck_112_6_1e8` | 6 | 100 | 1.762 (5.6) | 0.630 (15.9) | 2.8× |
+| `wien_104_6_1e6` | 6 | 100 | 1.338 (4.9) | 0.411 (15.9) | 3.3× |
+| `planck_96_6_1e5` | 6 | 100 | 3.537 (5.3) | 1.186 (15.8) | 3.0× |
+| `planck_96_32_1e8` | 32 | 100 | 13.02 (12.7) | 10.41 (15.9) | 1.25× |
+| `planck_0_128_1e6` | 128 | 100 | 51.60 (14.6) | 47.38 (15.9) | 1.09× |
+| `planck_0_128_1e8` | 128 | 100 | 223.6 (15.8) | 221.6 (15.9) | 1.01× |
+| `planck_96_6_1e5_16` | 6 | 16 | 0.222 (14.5) | 0.196 (15.9) | 1.13× |
+| `planck_80_6_1e7_8` | 6 | 8 | 0.224 (16.0) | 0.226 (16.0) | same |
+| `planck_96_6_1e5_4` | 6 | 4 | 0.056 (16.0) | 0.056 (15.9) | same |
+| `planck_96_6_1e5_1` | 6 | 1 | 0.022 (15.9) | 0.022 (15.8) | same |
+| `uniform_96_16_1e9_8` | 16 | 8 | 1.774 (16.0) | 1.775 (16.0) | same |
+
+The gain is large when there are fewer incoming groups than threads. With 128 groups
+the threads were busy with one group each, and only the last groups ran alone. The
+cases with 100 bins ran once, the others three times (best).
+
+The limit is lower with fewer threads. `planck_96_6_1e5_16` (16 bins) is 1.5× faster
+on 8 threads (0.586 to 0.390 s) and 1.25× on 4 (0.967 to 0.776 s). It is unchanged on
+2 threads, and so are the cases with 4 and 8 bins on 2, 4 and 8 threads (within 4%).
+On 1 thread the time does not change (0.872 and 0.346 s for two cases).
+
+### 17.4 Checks
+
+- All 12 matrix pairs above are bit-identical before and after, σ and dσ/dT, and one
+  is also identical between 1 and 16 threads.
+- All tests pass on the portable and the native build: 1801 each, and 2 OpenMP tests
+  each. No test checks the speed.
 - No compiler warnings. `clang-tidy`, `clang-format` and `ruff` report nothing.
