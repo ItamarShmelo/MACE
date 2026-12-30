@@ -119,6 +119,25 @@ class ComptonKernelAsymptoticSeries {
      * Result:
      *   Σ_E / Σ₀ = 2τγγ'/q + Σₙ (T_n⁺ + T_n⁻)
      *
+     * The code sums T_n = T_n⁺ + T_n⁻ in terms of the scaled Legendre values
+     *
+     *   L_n^± = n! (−τα±)^{n+1} P_n(ζ±)
+     *
+     * which follow from the recurrence of the Legendre polynomials:
+     *
+     *   L_0^±     = −τα±
+     *   L_{n+1}^± = (2n+1) (−τα± ζ±) L_n^± − n² (τα±)² L_{n−1}^±
+     *
+     * Since (n+1)! (−τα±)^{n+1} P_{n+1}(ζ±) = −L_{n+1}^± / (τα±),
+     *
+     *   T_n = (G − (n+1)/a) · (L_n⁻ − L_n⁺) + c₋ L_{n+1}⁻ − c₊ L_{n+1}⁺
+     *
+     *   c± = −η± / (τα±) = −(ρ± ± s/a) / (τa)
+     *
+     * In the code, (G − (n+1)/a) is coeff_current, c± is coeff_next_plus and
+     * coeff_next_minus, L_n^± is L_plus.current and L_minus.current, and
+     * L_{n+1}^± is L_plus.next and L_minus.next.
+     *
      * This is a divergent asymptotic series; truncation at the smallest
      * term gives accuracy ~ exp(−1/(τα)).  Best suited for
      * τ · max(α₊, α₋) < 0.05.

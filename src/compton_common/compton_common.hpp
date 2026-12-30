@@ -119,32 +119,6 @@ inline DD param_log(DD const& value)
     return value.log();
 }
 
-inline double param_clamp(double const value, double const lo, double const hi)
-{
-    return std::clamp(value, lo, hi);
-}
-
-inline DD param_clamp(DD const& value, DD const& lo, DD const& hi)
-{
-    if (value < lo) {
-        return lo;
-    }
-    if (value > hi) {
-        return hi;
-    }
-    return value;
-}
-
-inline bool param_isfinite(double const value)
-{
-    return std::isfinite(value);
-}
-
-inline bool param_isfinite(DD const& value)
-{
-    return std::isfinite(value.upper);
-}
-
 template <typename T> struct MachineEps;
 
 template <> struct MachineEps<double> {

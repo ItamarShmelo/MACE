@@ -123,6 +123,37 @@ template <typename T> class SmallestTermSum {
     bool finished_ = false;
 };
 
+/// L_n = n! (−τα)^{n+1} P_n(ζ) and L_{n+1}, starting at n = 0.
+///
+/// The recurrence of the Legendre polynomials P_n gives
+///
+///     L_{n+1} = (2n+1) (−τα ζ) L_n − n² (τα)² L_{n−1},
+///
+/// without a division and without separate powers and factorials.
+template <typename T> struct ScaledLegendre {
+    ScaledLegendre(T const& tau_alpha, T const& zeta)
+        : tau_alpha2(tau_alpha * tau_alpha),
+          factor(-tau_alpha * zeta),
+          current(-tau_alpha),
+          next(factor * current)
+    {}
+
+    /// Moves from L_n, L_{n+1} to L_{n+1}, L_{n+2}.
+    void advance(int const n)
+    {
+        double const m = n + 1.0;
+        T const after_next =
+            factor * next * (2.0 * m + 1.0) - tau_alpha2 * current * (m * m);
+        current = next;
+        next = after_next;
+    }
+
+    T tau_alpha2;
+    T factor;
+    T current;
+    T next;
+};
+
 } // namespace
 
 template <typename T>
@@ -135,108 +166,62 @@ KernelResults ComptonKernelAsymptoticSeries::asymptotic_series(
     double const sigma0 =
         sigma0_E(params.E, params.tau, to_double(p.lambda_plus));
 
-    T const a = p.a;
-    T const a2 = a * a;
-
     T const one = static_cast<T>(1.0);
-    T const neg_one = static_cast<T>(-1.0);
-
-    T const zeta_plus = param_clamp(p.rho_plus * p.alpha_plus, neg_one, one);
-    T const zeta_minus = param_clamp(p.rho_minus * p.alpha_minus, neg_one, one);
-
-    T const eta_plus = p.alpha_plus * (p.s / a2 + p.rho_plus / a);
-    T const eta_minus = p.alpha_minus * (-p.s / a2 + p.rho_minus / a);
-
     T const gamma_t = static_cast<T>(params.gamma);
     T const gamma_p_t = static_cast<T>(params.gamma_p);
     T const tau_t = static_cast<T>(params.tau);
+    T const inv_tau = one / tau_t;
+    T const inv_a = one / p.a;
 
-    T const base_term = static_cast<T>(2.0) * tau_t * gamma_t * gamma_p_t / p.q;
-    SmallestTermSum<T> sigma_sum(base_term, eps_rel_, n_min_);
+    T const base_over_tau = static_cast<T>(2.0) * gamma_t * gamma_p_t / p.q;
+    SmallestTermSum<T> sigma_sum(base_over_tau * tau_t, eps_rel_, n_min_);
 
-    T const lk = p.lambda_plus - static_cast<T>(kappa_ratio(params.tau));
-    T const lk_over_tau2 = lk / (tau_t * tau_t);
-    T const base_deriv = static_cast<T>(2.0) * gamma_t * gamma_p_t / p.q *
-                         (lk / tau_t - static_cast<T>(2.0));
-    SmallestTermSum<T> dsigma_sum(base_deriv, eps_rel_, n_min_);
+    T const lk_over_tau =
+        (p.lambda_plus - static_cast<T>(kappa_ratio(params.tau))) * inv_tau;
+    SmallestTermSum<T> dsigma_sum(
+        base_over_tau * (lk_over_tau - 2.0),
+        eps_rel_,
+        n_min_);
 
-    T const neg_tau_alpha_plus = -tau_t * p.alpha_plus;
-    T const neg_tau_alpha_minus = -tau_t * p.alpha_minus;
+    ScaledLegendre<T> L_plus(tau_t * p.alpha_plus, p.rho_plus * p.alpha_plus);
+    ScaledLegendre<T> L_minus(
+        tau_t * p.alpha_minus,
+        p.rho_minus * p.alpha_minus);
+
+    T const s_over_a = p.s * inv_a;
+    T const coeff_next_plus = -(p.rho_plus + s_over_a) * inv_a * inv_tau;
+    T const coeff_next_minus = -(p.rho_minus - s_over_a) * inv_a * inv_tau;
 
     constexpr double EPS_T = details::MachineEps<T>::value;
 
-    T factorial_n = one;
-    T power_plus = neg_tau_alpha_plus;
-    T power_minus = neg_tau_alpha_minus;
-
-    T Pp_prev = one;
-    T Pp_curr = zeta_plus;
-    T Pm_prev = one;
-    T Pm_curr = zeta_minus;
-
     for (int n = 0; n <= n_max_; ++n) {
-        if (n > 0) {
-            factorial_n = factorial_n * static_cast<double>(n);
-            power_plus *= neg_tau_alpha_plus;
-            power_minus *= neg_tau_alpha_minus;
-        }
+        T const next_plus = coeff_next_plus * L_plus.next;
+        T const next_minus = coeff_next_minus * L_minus.next;
 
-        double const n_plus_1 = n + 1.0;
-        T const factorial_n1 = factorial_n * n_plus_1;
+        // Subtract the plus and minus series before multiplying by G, which
+        // is large where they nearly cancel.
+        T const coeff_current = p.G - (n + 1.0) * inv_a;
+        T const term = coeff_current * (L_minus.current - L_plus.current) +
+                       (next_minus - next_plus);
 
-        T const Pp_n = Pp_prev;
-        T const Pp_n1 = Pp_curr;
-        T const Pm_n = Pm_prev;
-        T const Pm_n1 = Pm_curr;
-
-        // Rearranged accumulation: groups the G contribution so that
-        // the massive G*n! terms cancel analytically rather than
-        // numerically.  See docs/asymptotic_rearrangement_derivation.md.
-        T const d_plus = power_plus * Pp_n;
-        T const d_minus = power_minus * Pm_n;
-        T const f_plus = eta_plus * power_plus * Pp_n1;
-        T const f_minus = eta_minus * power_minus * Pm_n1;
-        double const d_plus_mag = std::abs(to_double(d_plus));
-        double const d_minus_mag = std::abs(to_double(d_minus));
-        double const f_plus_mag = std::abs(to_double(f_plus));
-        double const f_minus_mag = std::abs(to_double(f_minus));
-
-        T const D_n = d_minus - d_plus;
-        T const F_n1 = f_minus - f_plus;
-        T const coeff_D = (p.G - n_plus_1 / a) * factorial_n;
-        T const term = coeff_D * D_n + factorial_n1 * F_n1;
-
-        double const coeff_D_mag = std::abs(to_double(coeff_D));
-        double const D_roundoff = EPS_T * (d_plus_mag + d_minus_mag);
-        double const F_roundoff = EPS_T * (f_plus_mag + f_minus_mag);
         double const term_roundoff =
-            coeff_D_mag * D_roundoff +
-            std::abs(to_double(factorial_n1)) * F_roundoff;
+            EPS_T *
+            (std::abs(to_double(coeff_current)) *
+                 (std::abs(to_double(L_plus.current)) +
+                  std::abs(to_double(L_minus.current))) +
+             std::abs(to_double(next_plus)) + std::abs(to_double(next_minus)));
 
         sigma_sum.add(n, term, term_roundoff);
-        T const weight = lk_over_tau2 + (n - 2.0) / tau_t;
+        T const weight = (lk_over_tau + (n - 2.0)) * inv_tau;
         dsigma_sum.add(
             n,
             weight * term,
             std::abs(to_double(weight)) * term_roundoff);
-        if ((sigma_sum.finished() && dsigma_sum.finished()) ||
-            !param_isfinite(factorial_n)) {
+        if (sigma_sum.finished() && dsigma_sum.finished()) {
             break;
         }
-
-        double const two_n_plus_3 = 2.0 * n + 3.0;
-        double const n_plus_2 = n + 2.0;
-        T const Pp_next =
-            (two_n_plus_3 * zeta_plus * Pp_curr - n_plus_1 * Pp_prev) /
-            n_plus_2;
-        Pp_prev = Pp_curr;
-        Pp_curr = Pp_next;
-
-        T const Pm_next =
-            (two_n_plus_3 * zeta_minus * Pm_curr - n_plus_1 * Pm_prev) /
-            n_plus_2;
-        Pm_prev = Pm_curr;
-        Pm_curr = Pm_next;
+        L_plus.advance(n);
+        L_minus.advance(n);
     }
 
     return {

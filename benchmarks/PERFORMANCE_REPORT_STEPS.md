@@ -147,6 +147,11 @@ E ≫ kT in cold material, up to 0.1 with a uniform weight at 1e4 K, and up to 2
 | 18 | E panels where the Compton line crosses a group edge | 7 (Q2) | dropped, matters only at E ≫ kT |
 | 19 | Ridge sub-panels in narrow angle bins | 7 (Q3) | dropped, matters only near 1e3 K |
 | 20 | End the E integral where a Planck or Wien weight has died out | 7 (Q4), simpler | done, changes values |
+| 21 | Asymptotic series: one recurrence without divisions | – | done, changes values |
+| 22 | Return zero at once where the prefactor σ₀ underflows | – | candidate |
+| 23 | Double-double parameters: compute only what the series needs | – | candidate |
+| 24 | Double-double power series: convergence tests in double | – | candidate |
+| 25 | Rational kernel: evaluate the eight poles together | – | candidate |
 
 ### Matrix times so far
 
@@ -2228,3 +2233,117 @@ group is cut. They are at most 6e-12 of their row in the matrices from 1e6 to 1e
   A Wien 1e6 K matrix is bit-identical on 1 and 16 threads.
 - The uniform slices and those at 1e7 K and above keep their errors and times.
 - No compiler warnings. `clang-tidy`, `clang-format` and `ruff` report nothing.
+
+## Step 21. Asymptotic series: one recurrence without divisions
+
+### 21.1 Problem
+
+Steps 21 and later come from a new profile of the final code of step 20, on matrices
+with the default orders: Planck weight, 8 groups from 0.1 to 1000 keV, 8 angle bins, one thread,
+native build (`bench_matrix.py`, cases `m2g8_both_<kT>`):
+
+```text
+=== kT = 1 keV, hybrid
+    40.67%  asymptotic_series<DoubleDouble>
+    23.02%  asymptotic_series<double>
+    13.04%  compute_params<DoubleDouble>
+     6.12%  compute_params<double>
+=== kT = 10 keV, hybrid
+    36.13%  asymptotic_series<DoubleDouble>
+    31.79%  asymptotic_series<double>
+     8.37%  compute_params<DoubleDouble>
+     6.08%  compute_params<double>
+=== kT = 100 keV, hybrid
+    48.87%  ComptonKernelRational::evaluate
+     8.33%  complex_ehat
+     6.03%  power_series<double>
+     5.90%  asymptotic_series<double>
+     5.09%  asymptotic_series<DoubleDouble>
+=== kT = 100 keV, standard
+    31.95%  power_series<DoubleDouble>
+    21.30%  ehat<DoubleDouble>
+     8.92%  power_series<double>
+     8.78%  dd_abs
+     6.58%  param_exp<DoubleDouble>
+```
+
+The processor executes 2.5 to 2.75 instructions per cycle and has almost no cache misses,
+so what helps is fewer operations.
+
+At kT = 1 keV, 26% of the calls need double-double. They cost 626 ns each, against 111 ns
+in double, and so take two thirds of the time. The series is short, usually 6 terms. The cost is
+in each term: for each of the two signs the loop updated a power (−τα)ⁿ⁺¹ and a Legendre
+polynomial, and multiplied them with n! and with each other. It also made four divisions.
+
+### 21.2 Change
+
+`ScaledLegendre` holds the product that the series needs, for each sign:
+
+$$
+L_n = n!\,(-\tau\alpha)^{n+1}P_n(\zeta),\qquad
+L_{n+1} = (2n+1)\,(-\tau\alpha\zeta)\,L_n - n^2(\tau\alpha)^2L_{n-1},\qquad L_0=-\tau\alpha .
+$$
+
+This is the Legendre recurrence (n+1)Pₙ₊₁ = (2n+1)ζPₙ − nPₙ₋₁ multiplied by
+n! (−τα)ⁿ⁺². The division by n+1 cancels against the factorial. A term of the series becomes
+
+$$
+T_n = \left(G-\frac{n+1}{a}\right)\left(L^-_n-L^+_n\right)
++c_-L^-_{n+1}-c_+L^+_{n+1},\qquad
+c_\pm=-\frac{\eta_\pm}{\tau\alpha_\pm}=-\frac{1}{\tau a}\left(\rho_\pm\pm\frac{s}{a}\right),
+$$
+
+because the factor α in η± cancels. Each term needs Lₙ and Lₙ₊₁, so `ScaledLegendre` holds
+both, and the loop advances it once at its end. It is the same series, summed in the same order and stopped by the
+same tests. As before, the two signs are subtracted before the multiplication by the large G.
+
+1/τ and 1/a are computed once, so the loop has no division left. The clamp of ζ to
+[−1, 1] is gone: |ζ| can exceed 1 only by a rounding error, which the recurrence does not
+amplify noticeably in the few terms used.
+
+### 21.3 Result
+
+Time per call on one core, for recorded calls of three matrices (hybrid solver, native build):
+
+| kT (keV) | Precision | Before (ns) | After (ns) | Less time |
+|---:|---|---:|---:|---:|
+| 1 | double | 112 | 97 | 13% |
+| | double-double | 626 | 503 | 20% |
+| 10 | double | 142 | 119 | 16% |
+| | double-double | 839 | 650 | 22% |
+| 100 | double | 188 | 153 | 19% |
+| | double-double | 1024 | 783 | 24% |
+
+Whole matrices, σ and dσ/dT:
+
+| Matrix | Threads | Before (s) | After (s) | Less time |
+|---|---:|---:|---:|---:|
+| 8 groups, kT = 1 keV | 1 | 4.05 | 3.30 | 18% |
+| 8 groups, kT = 10 keV | 1 | 2.28 | 1.81 | 21% |
+| 8 groups, kT = 100 keV | 1 | 5.01 | 4.88 | 3% |
+| 32 groups, kT = 1 keV | 16 | 0.615 | 0.502 | 18% |
+| 32 groups, kT = 10 keV | 16 | 1.279 | 1.000 | 22% |
+| 32 groups, kT = 100 keV | 16 | 3.95 | 3.87 | 2% |
+| 80 groups up to 300 keV, 1e6 K | 16 | 1.83 | 1.47 | 19% |
+
+### 21.4 Accuracy
+
+At the 643,024 accuracy points, 2,496 values of σ and 2,938 of dσ/dT moved by more than
+1e-10. The largest changes are 2.3e-9 and 3.4e-8. No value failed that did not fail before.
+
+Errors against 50-digit integrals, asymptotic points of the hard sample, hybrid solver:
+
+| Value | Precision | Points | Median, before | after | 99%, before | after | Above 1e-7, before | after |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| σ | double | 3,486 | 1.2e-10 | 1.2e-10 | 2.0e-8 | 2.0e-8 | 0 | 0 |
+| | double-double | 5,554 | 1.1e-11 | 1.1e-11 | 6.4e-9 | 6.4e-9 | 0 | 0 |
+| dσ/dT | double | 3,482 | 1.5e-10 | 1.5e-10 | 4.3e-8 | 4.2e-8 | 18 | 18 |
+| | double-double | 5,558 | 2.2e-11 | 2.2e-11 | 1.3e-8 | 1.3e-8 | 19 | 19 |
+
+The largest change of a significant matrix element (above 1e-8 of the maximum) is 3.5e-10,
+in the six matrices with 8 and 32 groups.
+
+### 21.5 Checks
+
+All tests pass on the portable and the native build: 1803 each, and 2 OpenMP tests each. No
+compiler warnings. `clang-tidy` and `clang-format` report nothing.
