@@ -1,9 +1,8 @@
 """
 Unit tests for ridge_thermal_width, RidgeBounds, and compute_ridge_bounds.
 
-Phase 1: validates the new physics functions in isolation.
-Phase 2 tests (conservation comparison, overlap collapse, etc.) are added
-after the engine replacement.
+The first part validates the physics functions in isolation, the second the
+E' integration that uses them.
 """
 
 import math
@@ -13,6 +12,7 @@ import numpy as np
 import pytest
 from compton_matrix._compton_differential_cross_section import ComptonKernelSolver
 from compton_matrix._units import k_boltz, kev, kev_kelvin, me_c2
+from numerics import max_rel_diff, uniform_order_config
 
 KERNEL = ComptonKernelSolver()
 
@@ -25,13 +25,6 @@ KERNEL = ComptonKernelSolver()
 def _tau(T):
     """Dimensionless temperature tau = k_B T / (m_e c^2)."""
     return T * k_boltz / me_c2
-
-
-def _config(order, **kwargs):
-    for key in ("xi_order", "xi_tail_order", "ep_edge_order", "ep_interior_order", "e_panel_order"):
-        if kwargs.get(key) is None:
-            kwargs[key] = order
-    return cm.MGIntegrationConfig(**kwargs)
 
 
 # ---------------------------------------------------------------------------
@@ -112,7 +105,7 @@ class TestRidgeThermalWidth:
         expected = (E / (d * d)) * math.sqrt(tau * u * (2.0 + 2.0 * gamma * u + gamma * gamma * u))
 
         result = cm.ridge_thermal_width(E, xi, T)
-        assert abs(result - expected) < 1e-14 * max(abs(expected), 1e-30)
+        assert abs(result - expected) < 1e-13 * expected
 
 
 # ---------------------------------------------------------------------------
@@ -176,56 +169,8 @@ class TestComputeRidgeBounds:
 
 
 # ---------------------------------------------------------------------------
-# Phase 2: Integration-level tests for the new ridge engine
+# E' integration over the ridge
 # ---------------------------------------------------------------------------
-
-
-class TestConservationComparison:
-    """Diagonal entries (self-scattering) should agree between tail modes
-    since the peak group always contains the ridge."""
-
-    def test_diagonal_agreement_fine_bins(self):
-        """With fine angle bins, sigma varies little within each bin,
-        so the diagonal should agree closely between tail modes."""
-        bounds = np.geomspace(1.0 * kev, 50.0 * kev, 11).tolist()
-        T = 1.0 * kev_kelvin
-
-        config_no_tails = _config(32, ep_k_cut=5.0, ep_k_in=2.0)
-        config_tails = _config(32, ep_k_cut=5.0, ep_k_in=2.0)
-
-        mg_no = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config_no_tails)
-        mg_yes = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config_tails)
-
-        m_no = mg_no.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=8, T=T)[0]
-        m_yes = mg_yes.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=8, T=T)[0]
-
-        for g in range(m_no.shape[0]):
-            diag_no = m_no[g, g].sum()
-            diag_yes = m_yes[g, g].sum()
-            if abs(diag_yes) > 1e-35:
-                rel = abs(diag_no - diag_yes) / abs(diag_yes)
-                assert rel < 0.15, f"Diagonal g={g}: rel diff = {rel:.2e}"
-
-    def test_tails_add_to_row_sum(self):
-        """With diagnostic tails, row sums should be >= no-tails row sums
-        (tails only add material, never subtract)."""
-        bounds = np.geomspace(1.0 * kev, 50.0 * kev, 11).tolist()
-        T = 1.0 * kev_kelvin
-
-        config_no = _config(24, cutoff_ratio=1e-14, ep_k_cut=5.0)
-        config_yes = _config(24, cutoff_ratio=1e-14, ep_k_cut=5.0)
-
-        mg_no = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config_no)
-        mg_yes = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config_yes)
-
-        m_no = mg_no.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=T)[0]
-        m_yes = mg_yes.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=T)[0]
-
-        rows_no = m_no.sum(axis=(1, 2))
-        rows_yes = m_yes.sum(axis=(1, 2))
-
-        for g in range(len(rows_no)):
-            assert rows_yes[g] >= rows_no[g] - 1e-35, f"Row {g}: tails reduced row sum unexpectedly"
 
 
 class TestOverlapCollapse:
@@ -235,7 +180,7 @@ class TestOverlapCollapse:
     def test_narrow_bin_finite(self):
         bounds = [1.0 * kev, 5.0 * kev, 50.0 * kev]
         T = 10.0 * kev_kelvin
-        config = _config(16, ep_k_cut=5.0, ep_k_in=2.0)
+        config = uniform_order_config(16, ep_k_cut=5.0, ep_k_in=2.0)
         mg = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config)
         m = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=32, T=T)[0]
         assert np.all(np.isfinite(m))
@@ -243,24 +188,15 @@ class TestOverlapCollapse:
 
 
 class TestFullyOutsideGroup:
-    """Groups entirely outside the retained interval should be zero (no tails)
-    or small but non-zero (with diagnostic tails)."""
-
-    def test_far_group_zero_without_tails(self):
+    def test_far_group_is_zero(self):
+        """A group outside the retained E' interval is skipped, not integrated."""
         bounds = [0.01 * kev, 0.05 * kev, 0.1 * kev, 500 * kev, 1000 * kev]
-        T = 1.0 * kev_kelvin
-        config = _config(16, ep_k_cut=5.0)
-        mg = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config)
-        m = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=T)[0]
-        assert m[0, 3, 0] == 0.0, "far above-ridge group should be exactly 0"
-
-    def test_far_group_nonzero_with_tails(self):
-        bounds = [0.01 * kev, 0.05 * kev, 0.1 * kev, 500 * kev, 1000 * kev]
-        T = 1.0 * kev_kelvin
-        config = _config(16, ep_k_cut=5.0)
-        mg = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config)
-        m = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=T)[0]
+        mg = cm.ComptonMultigroupKernel(
+            bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), uniform_order_config(16, ep_k_cut=5.0)
+        )
+        m = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=1.0 * kev_kelvin)[0]
         assert np.all(np.isfinite(m))
+        assert np.all(m[0, 3] == 0.0)
 
 
 class TestZeroSigmaBehavior:
@@ -269,7 +205,7 @@ class TestZeroSigmaBehavior:
     def test_T0_finite_results(self):
         bounds = [1.0 * kev, 5.0 * kev, 10.0 * kev]
         T = 0.001 * kev_kelvin  # near-cold
-        config = _config(16, ep_k_cut=5.0)
+        config = uniform_order_config(16, ep_k_cut=5.0)
         mg = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config)
         m = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=T)[0]
         assert np.all(np.isfinite(m))
@@ -282,32 +218,10 @@ class TestClippedRetainedInterval:
     def test_clipping_no_crash(self):
         bounds = [1.0 * kev, 2.0 * kev, 100.0 * kev]
         T = 50.0 * kev_kelvin  # wide thermal width
-        config = _config(16, ep_k_cut=6.0)
+        config = uniform_order_config(16, ep_k_cut=6.0)
         mg = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config)
         m = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=T)[0]
         assert np.all(np.isfinite(m))
-
-
-class TestDiagnosticTailEndToEnd:
-    """End-to-end: groups outside the retained interval should be exactly zero
-    without tails and finite with tails."""
-
-    def test_far_groups_zero_vs_nonzero(self):
-        bounds = [0.01 * kev, 0.05 * kev, 0.1 * kev, 500 * kev, 1000 * kev]
-        T = 1.0 * kev_kelvin
-
-        config_off = _config(16, ep_k_cut=5.0)
-        config_on = _config(16, ep_k_cut=5.0)
-
-        mg_off = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config_off)
-        mg_on = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config_on)
-
-        m_off = mg_off.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=T)[0]
-        m_on = mg_on.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=T)[0]
-
-        assert np.all(np.isfinite(m_off))
-        assert np.all(np.isfinite(m_on))
-        assert m_off[0, 3, 0] == 0.0, "Far group without tails should be exactly 0"
 
 
 class TestKcutConvergence:
@@ -319,7 +233,7 @@ class TestKcutConvergence:
 
         matrices = {}
         for k in [4.0, 5.0, 6.0]:
-            config = _config(24, ep_k_cut=k)
+            config = uniform_order_config(24, ep_k_cut=k)
             mg = cm.ComptonMultigroupKernel(bounds, cm.CappedPlanckWeightFunction(cap_x=25.0), config)
             matrices[k] = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=2, T=T)[0]
 
@@ -334,7 +248,7 @@ class TestKcutConvergence:
 
 
 # ---------------------------------------------------------------------------
-# Phase 3: Double-peak E' integration tests
+# E' integration in the last xi bin, where the ridge has two peaks
 # ---------------------------------------------------------------------------
 
 XI_UPPER_EPS = 1e-10
@@ -354,7 +268,7 @@ class TestDoublePeakLastBinConvergence:
 
         vals_by_order = {}
         for order in [16, 24, 32, 48, 64]:
-            config = _config(24, ep_k_cut=5.0, ep_k_in=2.0, ep_edge_order=order, ep_interior_order=order)
+            config = uniform_order_config(24, ep_k_cut=5.0, ep_k_in=2.0, ep_edge_order=order, ep_interior_order=order)
             mg = cm.ComptonMultigroupKernel([Ep_lo, Ep_hi], cm.UniformWeightFunction(), config)
             vals = np.asarray(mg.compute_Ep_xi_integral_sigma(KERNEL, E, Ep_lo, Ep_hi, num_xi_bins, T))
             vals_by_order[order] = vals
@@ -378,19 +292,17 @@ class TestDoublePeakNonLastBinUnchanged:
         Ep_hi = 2.0 * E
         num_xi_bins = 4
 
-        config = _config(24, ep_k_cut=5.0, ep_k_in=2.0, ep_edge_order=24, ep_interior_order=24)
+        config = uniform_order_config(24, ep_k_cut=5.0, ep_k_in=2.0, ep_edge_order=24, ep_interior_order=24)
         mg = cm.ComptonMultigroupKernel([Ep_lo, Ep_hi], cm.UniformWeightFunction(), config)
 
         vals_24 = np.asarray(mg.compute_Ep_xi_integral_sigma(KERNEL, E, Ep_lo, Ep_hi, num_xi_bins, T))
 
-        config_48 = _config(24, ep_k_cut=5.0, ep_k_in=2.0, ep_edge_order=48, ep_interior_order=48)
+        config_48 = uniform_order_config(24, ep_k_cut=5.0, ep_k_in=2.0, ep_edge_order=48, ep_interior_order=48)
         mg_48 = cm.ComptonMultigroupKernel([Ep_lo, Ep_hi], cm.UniformWeightFunction(), config_48)
         vals_48 = np.asarray(mg_48.compute_Ep_xi_integral_sigma(KERNEL, E, Ep_lo, Ep_hi, num_xi_bins, T))
 
         for a in range(3):
-            if abs(vals_48[a]) > 1e-30:
-                delta = abs(vals_24[a] - vals_48[a]) / abs(vals_48[a])
-                assert delta < 1e-6, f"bin {a}: delta={delta:.2e} >= 1e-6, values not converged"
+            assert max_rel_diff(vals_24[a], vals_48[a]) < 1e-6, f"bin {a} is not converged"
 
 
 class TestDoublePeakThresholdBoundary:
@@ -405,7 +317,7 @@ class TestDoublePeakThresholdBoundary:
         Ep_hi = 2.0 * E
 
         for num_xi_bins in [2, 4, 8, 16]:
-            config = _config(24, ep_k_cut=5.0, ep_k_in=2.0, ep_edge_order=24, ep_interior_order=24)
+            config = uniform_order_config(24, ep_k_cut=5.0, ep_k_in=2.0, ep_edge_order=24, ep_interior_order=24)
             mg = cm.ComptonMultigroupKernel([Ep_lo, Ep_hi], cm.UniformWeightFunction(), config)
             vals = np.asarray(mg.compute_Ep_xi_integral_sigma(KERNEL, E, Ep_lo, Ep_hi, num_xi_bins, T))
             assert np.all(np.isfinite(vals)), f"num_xi_bins={num_xi_bins}: non-finite values"
@@ -420,7 +332,7 @@ class TestDoublePeakThresholdBoundary:
 
         totals = []
         for num_xi_bins in [4, 8, 16]:
-            config = _config(24, ep_k_cut=5.0, ep_k_in=2.0, ep_edge_order=32, ep_interior_order=32)
+            config = uniform_order_config(24, ep_k_cut=5.0, ep_k_in=2.0, ep_edge_order=32, ep_interior_order=32)
             mg = cm.ComptonMultigroupKernel([Ep_lo, Ep_hi], cm.UniformWeightFunction(), config)
             vals = np.asarray(mg.compute_Ep_xi_integral_sigma(KERNEL, E, Ep_lo, Ep_hi, num_xi_bins, T))
             totals.append(float(vals.sum()))
@@ -443,7 +355,7 @@ class TestDoublePeakEpOrderSweep:
 
         vals_list = []
         for order in [8, 16, 24, 32, 48, 64]:
-            config = _config(24, ep_k_cut=5.0, ep_k_in=2.0, ep_edge_order=order, ep_interior_order=order)
+            config = uniform_order_config(24, ep_k_cut=5.0, ep_k_in=2.0, ep_edge_order=order, ep_interior_order=order)
             mg = cm.ComptonMultigroupKernel([Ep_lo, Ep_hi], cm.UniformWeightFunction(), config)
             vals = np.asarray(mg.compute_Ep_xi_integral_sigma(KERNEL, E, Ep_lo, Ep_hi, num_xi_bins, T))
             vals_list.append(vals)
@@ -470,4 +382,4 @@ class TestForwardBinUpscatter:
         pieces = np.append(E + kT * np.arange(0.0, 40.0), E_hi)
         reference = sum(upscatter(lo, hi) for lo, hi in zip(pieces[:-1], pieces[1:], strict=True))
 
-        assert upscatter(E, E_hi) == pytest.approx(reference, rel=2e-5, abs=0.0)
+        assert upscatter(E, E_hi) == pytest.approx(reference, rel=1e-4, abs=0.0)

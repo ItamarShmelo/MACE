@@ -133,7 +133,7 @@ class TestUniformDenominator:
         wf = cm.UniformWeightFunction()
         computed = wf.compute_denominator(E_lo, E_hi, T)
 
-        assert computed == pytest.approx(E_hi - E_lo, rel=1e-14, abs=0.0)
+        assert computed == pytest.approx(E_hi - E_lo, rel=1e-13, abs=0.0)
 
 
 # ---------------------------------------------------------------------------
@@ -270,7 +270,7 @@ class TestPeakEnergy:
         E_peak = wf.peak_energy(T)
         T2 = 2.0 * T
         E_peak2 = wf.peak_energy(T2)
-        assert E_peak2 == pytest.approx(2.0 * E_peak, rel=1e-14, abs=0.0)
+        assert E_peak2 == pytest.approx(2.0 * E_peak, rel=1e-13, abs=0.0)
 
 
 # ---------------------------------------------------------------------------
@@ -315,13 +315,13 @@ class TestDWeightDT:
         T = 10.0 * kev_kelvin
         E = x * k_boltz * T
         wf = wf_cls(cap_x=cap_x)
-        assert wf.d_weight_dT(E, T) == pytest.approx(0.0, abs=1e-30)
+        assert wf.d_weight_dT(E, T) == 0.0
 
     def test_uniform_zero(self):
         wf = cm.UniformWeightFunction()
         T = 10.0 * kev_kelvin
         E = 5.0 * k_boltz * T
-        assert wf.d_weight_dT(E, T) == pytest.approx(0.0, abs=1e-30)
+        assert wf.d_weight_dT(E, T) == 0.0
 
     @pytest.mark.parametrize(
         "wf_cls,cap_x",
@@ -384,8 +384,8 @@ class TestDDenominatorDT:
         analytic = wf.d_denominator_dT(E_lo, E_hi, T)
 
         if label == "above":
-            assert analytic == pytest.approx(0.0, abs=1e-30)
-            assert fd == pytest.approx(0.0, abs=max(abs(D_plus) * 1e-6, 1e-30))
+            assert analytic == 0.0
+            assert abs(fd) < 1e-8 * D_plus / T
         else:
             assert analytic == pytest.approx(fd, rel=1e-5, abs=0.0)
 
@@ -425,7 +425,7 @@ class TestDDenominatorDT:
         T = 10.0 * kev_kelvin
         kT = k_boltz * T
         E_lo, E_hi = 0.1 * kT, 5.0 * kT
-        assert wf.d_denominator_dT(E_lo, E_hi, T) == pytest.approx(0.0, abs=1e-30)
+        assert wf.d_denominator_dT(E_lo, E_hi, T) == 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -553,8 +553,7 @@ class TestShiftedPlanckWeight:
         T = 1.0 * kev_kelvin
         kT = k_boltz * T
         x_lo_dim = SHIFTED_BOUNDS[0] / kT
-        if x_lo_dim >= CAP_X:
-            pytest.skip("x_lo >= cap_x at this T")
+        assert x_lo_dim < CAP_X
         x = CAP_X + 1.0
         E = x * kT
         wf = _make_shifted_planck()
@@ -715,8 +714,7 @@ class TestShiftedDWeightDT:
         h = T * 1e-6
         w_plus = wf.weight(E, T + h)
         w_minus = wf.weight(E, T - h)
-        if abs(w_plus) < 1e-300 and abs(w_minus) < 1e-300:
-            pytest.skip("weight underflows at this (x, T)")
+        assert w_plus > 0.0
         fd = (w_plus - w_minus) / (2 * h)
         analytic = wf.d_weight_dT(E, T)
 

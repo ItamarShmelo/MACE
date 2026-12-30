@@ -1,9 +1,7 @@
 """
-Tests for ComptonKernelSolver adaptive dispatch.
+Tests for ComptonKernelSolver: thresholds, past failures, and vectorized calls.
 
-Validates that the solver produces the correct result across all dispatch
-regimes (asymptotic double/DD, power series double/DD) for both sigma_E
-and dsigma_E_dT, and that custom threshold parameters work.
+The accuracy in every dispatch regime is tested in test_kernel_accuracy.py.
 """
 
 import compton_matrix._compton_differential_cross_section as cq
@@ -16,7 +14,7 @@ from compton_matrix._compton_differential_cross_section import (
     ComptonKernelSolver,
     ComptonPowerSeries,
 )
-from compton_matrix._units import kev, kev_kelvin
+from compton_matrix._units import kev, kev_kelvin, me_c2
 
 QUAD_REF = cq.ComptonKernelQuadrature(256, cq.QuadratureForm.PostIBP)
 DD_SERIES = ComptonPowerSeries(high_precision=True)
@@ -27,286 +25,72 @@ def _rel_diff(a, b):
     return abs(a - b) / (abs(b) + 1e-300)
 
 
-# ── Asymptotic regime: low T, moderate gamma ─────────────────────────────
+# ── Dispatch: which method supplies the result ───────────────────────────
 
-ASYMP_POINTS = [
-    (10.0, 10.5, 0.0, 0.5),
-    (10.0, 9.5, 0.0, 1.0),
-    (50.0, 51.0, 0.3, 0.1),
-    (100.0, 101.0, -0.5, 5.0),
-]
+METHODS = {
+    "asymptotic": ComptonKernelAsymptoticSeries(),
+    "asymptotic-dd": ComptonKernelAsymptoticSeries(high_precision=True),
+    "power": ComptonPowerSeries(),
+    "power-dd": ComptonPowerSeries(high_precision=True),
+}
 
-
-class TestAsymptoticRegime:
-    @pytest.mark.parametrize("E_kev,Ep_kev,xi,T_kev", ASYMP_POINTS)
-    def test_sigma_E_vs_q256(self, E_kev, Ep_kev, xi, T_kev):
-        E, Ep, T = E_kev * kev, Ep_kev * kev, T_kev * kev_kelvin
-        qres = QUAD_REF.sigma_E(E, Ep, xi, T)
-        if qres.estimated_rel_error > 1e-5:
-            pytest.skip("quadrature reference unreliable")
-        sres = SOLVER.sigma_E(E, Ep, xi, T)
-        assert _rel_diff(sres.value, qres.value) < 1e-3
-
-    @pytest.mark.parametrize("E_kev,Ep_kev,xi,T_kev", ASYMP_POINTS)
-    def test_dsigma_E_dT_vs_q256(self, E_kev, Ep_kev, xi, T_kev):
-        E, Ep, T = E_kev * kev, Ep_kev * kev, T_kev * kev_kelvin
-        qres = QUAD_REF.dsigma_E_dT(E, Ep, xi, T)
-        if qres.estimated_rel_error > 1e-5:
-            pytest.skip("quadrature reference unreliable")
-        sres = SOLVER.dsigma_E_dT(E, Ep, xi, T)
-        assert _rel_diff(sres.value, qres.value) < 1e-3
+# (E, E', xi, kT), energies in keV. The solver selects the named method here.
+DISPATCH_POINTS = {
+    "asymptotic": (10.0, 10.5, 0.0, 0.5),
+    "asymptotic-dd": (0.1, 0.101, 0.9, 0.1),
+    "power": (100.0, 101.0, 0.0, 100.0),
+    "power-dd": (1.0, 1.01, 0.0, 100.0),
+}
 
 
-# ── Double power series regime: high gamma, hot plasma ───────────────────
-
-DOUBLE_PS_POINTS = [
-    (100.0, 101.0, 0.0, 100.0),
-    (50.0, 55.0, 0.5, 50.0),
-    (20.0, 18.0, -0.3, 80.0),
-    (30.0, 35.0, 0.7, 200.0),
-]
+def _results(kernel, point):
+    """Value and error estimate of both quantities."""
+    E, Ep, xi, kT = point
+    args = E * kev, Ep * kev, xi, kT * kev_kelvin
+    results = kernel.sigma_E(*args), kernel.dsigma_E_dT(*args)
+    return [(r.value, r.estimated_abs_error) for r in results]
 
 
-class TestDoublePowerSeriesRegime:
-    @pytest.mark.parametrize("E_kev,Ep_kev,xi,T_kev", DOUBLE_PS_POINTS)
-    def test_sigma_E_vs_q256(self, E_kev, Ep_kev, xi, T_kev):
-        E, Ep, T = E_kev * kev, Ep_kev * kev, T_kev * kev_kelvin
-        qres = QUAD_REF.sigma_E(E, Ep, xi, T)
-        if qres.estimated_rel_error > 1e-5:
-            pytest.skip("quadrature reference unreliable")
-        sres = SOLVER.sigma_E(E, Ep, xi, T)
-        assert _rel_diff(sres.value, qres.value) < 1e-4
+class TestDispatch:
+    """The solver returns exactly the result of the method that its thresholds select."""
 
-    @pytest.mark.parametrize("E_kev,Ep_kev,xi,T_kev", DOUBLE_PS_POINTS)
-    def test_dsigma_E_dT_vs_q256(self, E_kev, Ep_kev, xi, T_kev):
-        E, Ep, T = E_kev * kev, Ep_kev * kev, T_kev * kev_kelvin
-        qres = QUAD_REF.dsigma_E_dT(E, Ep, xi, T)
-        if qres.estimated_rel_error > 1e-5:
-            pytest.skip("quadrature reference unreliable")
-        sres = SOLVER.dsigma_E_dT(E, Ep, xi, T)
-        assert _rel_diff(sres.value, qres.value) < 1e-4
+    @pytest.mark.parametrize("name", METHODS)
+    def test_default_thresholds(self, name):
+        point = DISPATCH_POINTS[name]
+        assert _results(SOLVER, point) == _results(METHODS[name], point)
+        other_precision = name.removesuffix("-dd") if name.endswith("-dd") else f"{name}-dd"
+        assert _results(SOLVER, point) != _results(METHODS[other_precision], point)
 
+    @pytest.mark.parametrize(
+        ("thresholds", "default", "selected"),
+        [
+            ({"power_series_self_tol": 0.0}, "power", "power-dd"),
+            ({"power_series_self_tol": 1.0}, "power-dd", "power"),
+            ({"asymp_self_tol": 0.0}, "asymptotic", "asymptotic-dd"),
+            ({"asymp_self_tol": 1.0}, "asymptotic-dd", "asymptotic"),
+        ],
+    )
+    def test_self_tolerance_selects_the_precision(self, thresholds, default, selected):
+        point = DISPATCH_POINTS[default]
+        assert _results(ComptonKernelSolver(**thresholds), point) == _results(METHODS[selected], point)
 
-# ── Q64-accepted regime: DD regime where quadrature converges ────────────
-# gamma < 0.02 (E < ~10 keV), moderate T, not extreme forward scattering
+    def test_series_switch(self):
+        """The series changes where tau * max(alpha+, alpha-) crosses 0.035."""
+        gamma, xi = 0.1, 0.0
+        rho_minus = np.sqrt(1.0 + gamma**2 / 2.0) - gamma
+        kT = 0.035 * np.hypot(rho_minus, 1.0) * me_c2 / kev
+        for factor, name in [(1.0 - 1e-8, "asymptotic"), (1.0 + 1e-8, "power")]:
+            point = (gamma * me_c2 / kev, gamma * me_c2 / kev, xi, kT * factor)
+            any_precision = ComptonKernelSolver(asymp_self_tol=1.0, power_series_self_tol=1.0)
+            assert _results(any_precision, point) == _results(METHODS[name], point)
 
-Q64_ACCEPTED_POINTS = [
-    (5.0, 5.5, 0.0, 30.0),
-    (3.0, 2.5, 0.3, 40.0),
-    (1.0, 0.9, 0.5, 25.0),
-    (7.0, 8.0, -0.5, 20.0),
-]
-
-
-class TestQ64AcceptedRegime:
-    @pytest.mark.parametrize("E_kev,Ep_kev,xi,T_kev", Q64_ACCEPTED_POINTS)
-    def test_sigma_E_matches_dd(self, E_kev, Ep_kev, xi, T_kev):
-        """Solver should be at least as accurate as DD power series here."""
-        E, Ep, T = E_kev * kev, Ep_kev * kev, T_kev * kev_kelvin
-        dd_res = DD_SERIES.sigma_E(E, Ep, xi, T)
-        solver_res = SOLVER.sigma_E(E, Ep, xi, T)
-        assert _rel_diff(solver_res.value, dd_res.value) < 1e-5
-
-    @pytest.mark.parametrize("E_kev,Ep_kev,xi,T_kev", Q64_ACCEPTED_POINTS)
-    def test_dsigma_E_dT_matches_dd(self, E_kev, Ep_kev, xi, T_kev):
-        E, Ep, T = E_kev * kev, Ep_kev * kev, T_kev * kev_kelvin
-        dd_res = DD_SERIES.dsigma_E_dT(E, Ep, xi, T)
-        solver_res = SOLVER.dsigma_E_dT(E, Ep, xi, T)
-        if abs(dd_res.value) < 1e-20:
-            assert abs(solver_res.value - dd_res.value) < 1e-20
-        else:
-            assert _rel_diff(solver_res.value, dd_res.value) < 1e-5
-
-
-# ── Solver vs Q256 across the full parameter space ───────────────────────
-
-FULL_SPACE_POINTS = [
-    # Asymptotic regime
-    (10.0, 10.5, 0.0, 0.5),
-    (50.0, 51.0, 0.3, 1.0),
-    # Double PS regime
-    (100.0, 101.0, 0.0, 100.0),
-    (20.0, 18.0, -0.3, 50.0),
-    # DD regime (Q64 likely accepted)
-    (5.0, 5.5, 0.0, 30.0),
-    (3.0, 2.5, 0.3, 40.0),
-    # DD regime (potentially harder)
-    (1.0, 0.7, 0.7, 50.0),
-    (0.5, 0.5, 0.0, 20.0),
-]
-
-
-class TestSolverFullSpace:
-    @pytest.mark.parametrize("E_kev,Ep_kev,xi,T_kev", FULL_SPACE_POINTS)
-    def test_sigma_E(self, E_kev, Ep_kev, xi, T_kev):
-        E, Ep, T = E_kev * kev, Ep_kev * kev, T_kev * kev_kelvin
-        qres = QUAD_REF.sigma_E(E, Ep, xi, T)
-        if qres.estimated_rel_error > 1e-5:
-            pytest.skip("quadrature reference unreliable")
-        solver_res = SOLVER.sigma_E(E, Ep, xi, T)
-        rd = _rel_diff(solver_res.value, qres.value)
-        assert rd < 1e-3, f"reldiff={rd:.2e}"
-
-    @pytest.mark.parametrize("E_kev,Ep_kev,xi,T_kev", FULL_SPACE_POINTS)
-    def test_dsigma_E_dT(self, E_kev, Ep_kev, xi, T_kev):
-        E, Ep, T = E_kev * kev, Ep_kev * kev, T_kev * kev_kelvin
-        qres = QUAD_REF.dsigma_E_dT(E, Ep, xi, T)
-        if qres.estimated_rel_error > 1e-5:
-            pytest.skip("quadrature reference unreliable")
-        solver_res = SOLVER.dsigma_E_dT(E, Ep, xi, T)
-        rd = _rel_diff(solver_res.value, qres.value)
-        assert rd < 1e-3, f"reldiff={rd:.2e}"
-
-
-# ── Custom threshold: tighter power-series tolerance ─────────────────────
-
-
-class TestCustomThresholds:
-    def test_tighter_power_series_tol(self):
-        """A tighter self-tol falls back to DD more often but still accurate."""
-        tight = ComptonKernelSolver(power_series_self_tol=1e-7)
-        E, Ep, T = 5.0 * kev, 5.5 * kev, 30.0 * kev_kelvin
-        tight_res = tight.sigma_E(E, Ep, xi=0.0, T=T)
-        default_res = SOLVER.sigma_E(E, Ep, xi=0.0, T=T)
-        assert _rel_diff(tight_res.value, default_res.value) < 1e-5
-
-    def test_zero_power_series_tol_forces_dd(self):
-        """With tol=0 the power series is never accepted; result = DD."""
-        dd_only = ComptonKernelSolver(power_series_self_tol=0.0)
-        dd_series = ComptonPowerSeries(high_precision=True)
-        E, Ep, T = 5.0 * kev, 5.5 * kev, 30.0 * kev_kelvin
-        solver_res = dd_only.sigma_E(E, Ep, xi=0.0, T=T)
-        dd_res = dd_series.sigma_E(E, Ep, xi=0.0, T=T)
-        assert _rel_diff(solver_res.value, dd_res.value) < 1e-6
-
-    def test_large_power_series_tol_accepts_everything(self):
-        """With tol=1.0 the solver returns a correct result in the former DD regime.
-
-        The speculative double PS attempt is accepted first at E=5 keV
-        (gamma~0.01) because its self-error is well below 1.0.  Verify
-        the result still agrees with Q64 to reasonable precision.
-        """
-        q_always = ComptonKernelSolver(power_series_self_tol=1.0)
-        q64 = cq.ComptonKernelQuadrature(64)
-        E, Ep, T = 5.0 * kev, 5.5 * kev, 30.0 * kev_kelvin
-        solver_res = q_always.sigma_E(E, Ep, xi=0.0, T=T)
-        q_res = q64.sigma_E(E, Ep, xi=0.0, T=T)
-        assert _rel_diff(solver_res.value, q_res.value) < 1e-6
-
-    def test_dd_power_series_tol_tight(self):
-        """With dd_tol=0 the DD power series is never accepted in the
-        power-series regime; only P1 (double) can return.
-        """
-        tight_dd = ComptonKernelSolver(dd_power_series_self_tol=0.0)
-        E, Ep, T = 50.0 * kev, 55.0 * kev, 50.0 * kev_kelvin
-        solver_res = tight_dd.sigma_E(E, Ep, xi=0.0, T=T)
-        default_res = SOLVER.sigma_E(E, Ep, xi=0.0, T=T)
-        assert _rel_diff(solver_res.value, default_res.value) < 1e-4
-
-    def test_dd_power_series_tol_loose(self):
-        """With dd_tol=1.0 the DD power series always passes; result
-        should still agree with Q256 to reasonable precision.
-        """
-        loose_dd = ComptonKernelSolver(dd_power_series_self_tol=1.0)
-        E, Ep, T = 50.0 * kev, 55.0 * kev, 50.0 * kev_kelvin
-        solver_res = loose_dd.sigma_E(E, Ep, xi=0.0, T=T)
-        q_res = QUAD_REF.sigma_E(E, Ep, xi=0.0, T=T)
-        assert _rel_diff(solver_res.value, q_res.value) < 1e-3
-
-
-# ── DD asymptotic regime: ultra-low gamma, cold plasma ───────────────────
-
-ASYMP_DD_POINTS = [
-    (0.1, 0.11, 0.0, 0.1),
-    (0.5, 0.52, 0.0, 0.5),
-    (0.1, 0.09, 0.3, 0.05),
-    (0.3, 0.35, -0.3, 0.1),
-]
-
-
-class TestAsymptoticDDRegime:
-    """Solver must be accurate at ultra-low gamma in cold plasma.
-
-    The solver now tries double first and escalates to DD only when the
-    roundoff estimator flags large cancellation, so we compare vs Q256
-    rather than requiring a bitwise DD match.
-    """
-
-    @pytest.mark.parametrize("E_kev,Ep_kev,xi,T_kev", ASYMP_DD_POINTS)
-    def test_sigma_E_vs_q256(self, E_kev, Ep_kev, xi, T_kev):
-        E, Ep, T = E_kev * kev, Ep_kev * kev, T_kev * kev_kelvin
-        qres = QUAD_REF.sigma_E(E, Ep, xi, T)
-        if qres.estimated_rel_error > 1e-3:
-            pytest.skip("quadrature reference unreliable")
-        solver_res = SOLVER.sigma_E(E, Ep, xi, T)
-        assert _rel_diff(solver_res.value, qres.value) < 1e-3
-
-    @pytest.mark.parametrize("E_kev,Ep_kev,xi,T_kev", ASYMP_DD_POINTS)
-    def test_dsigma_E_dT_vs_q256(self, E_kev, Ep_kev, xi, T_kev):
-        E, Ep, T = E_kev * kev, Ep_kev * kev, T_kev * kev_kelvin
-        qres = QUAD_REF.dsigma_E_dT(E, Ep, xi, T)
-        if qres.estimated_rel_error > 1e-3:
-            pytest.skip("quadrature reference unreliable")
-        solver_res = SOLVER.dsigma_E_dT(E, Ep, xi, T)
-        assert _rel_diff(solver_res.value, qres.value) < 1e-3
-
-
-# ── Dispatch boundary: tau_alpha_max ~ 0.035 ─────────────────────────────
-
-BOUNDARY_POINTS = [
-    # (E_kev, Ep_kev, xi, T_kev, tau_alpha_approx)
-    (10.0, 10.5, 0.5, 110.0, 0.0347),  # just below threshold -> asymptotic
-    (10.0, 10.5, 0.5, 112.0, 0.0354),  # just above threshold -> power series
-    (10.0, 10.5, 0.5, 120.0, 0.0379),  # comfortably above -> power series
-    (10.0, 10.5, 0.0, 80.0, 0.0308),  # well below threshold -> asymptotic
-]
-
-
-class TestDispatchBoundary:
-    """Points straddling tau_alpha_max = 0.035 must all match Q256."""
-
-    @pytest.mark.parametrize("E_kev,Ep_kev,xi,T_kev,_ta", BOUNDARY_POINTS, ids=[f"ta~{p[4]}" for p in BOUNDARY_POINTS])
-    def test_sigma_E(self, E_kev, Ep_kev, xi, T_kev, _ta):
-        E, Ep, T = E_kev * kev, Ep_kev * kev, T_kev * kev_kelvin
-        qres = QUAD_REF.sigma_E(E, Ep, xi, T)
-        if qres.estimated_rel_error > 1e-5:
-            pytest.skip("quadrature reference unreliable")
-        sres = SOLVER.sigma_E(E, Ep, xi, T)
-        rd = _rel_diff(sres.value, qres.value)
-        assert rd < 1e-3, f"reldiff={rd:.2e}"
-
-    @pytest.mark.parametrize("E_kev,Ep_kev,xi,T_kev,_ta", BOUNDARY_POINTS, ids=[f"ta~{p[4]}" for p in BOUNDARY_POINTS])
-    def test_dsigma_E_dT(self, E_kev, Ep_kev, xi, T_kev, _ta):
-        E, Ep, T = E_kev * kev, Ep_kev * kev, T_kev * kev_kelvin
-        qres = QUAD_REF.dsigma_E_dT(E, Ep, xi, T)
-        if qres.estimated_rel_error > 1e-5:
-            pytest.skip("quadrature reference unreliable")
-        sres = SOLVER.dsigma_E_dT(E, Ep, xi, T)
-        rd = _rel_diff(sres.value, qres.value)
-        assert rd < 1e-3, f"reldiff={rd:.2e}"
-
-
-# ── Ultra-low gamma accuracy ──────────────────────────────────────────────
-
-ULTRA_LOW_GAMMA_POINTS = [
-    # gamma_min < 1e-4, cold plasma -- the roundoff estimator drives DD escalation
-    (0.04, 0.042, 0.0, 0.5),  # gamma~7.8e-5
-    (0.05, 0.0525, 0.0, 0.5),  # gamma~9.8e-5
-]
-
-
-class TestUltraLowGammaAccuracy:
-    """Ultra-low gamma points must be accurate via the error-driven cascade."""
-
-    @pytest.mark.parametrize("E_kev,Ep_kev,xi,T_kev", ULTRA_LOW_GAMMA_POINTS)
-    def test_sigma_E(self, E_kev, Ep_kev, xi, T_kev):
-        E, Ep, T = E_kev * kev, Ep_kev * kev, T_kev * kev_kelvin
-        qres = QUAD_REF.sigma_E(E, Ep, xi, T)
-        if qres.estimated_rel_error > 1e-3:
-            pytest.skip("quadrature reference unreliable")
-        sres = SOLVER.sigma_E(E, Ep, xi, T)
-        rd = _rel_diff(sres.value, qres.value)
-        assert rd < 1e-3, f"reldiff={rd:.2e}"
+    @pytest.mark.parametrize(
+        ("tolerance", "name"), [("dd_asymp_self_tol", "asymptotic-dd"), ("dd_power_series_self_tol", "power-dd")]
+    )
+    def test_rejected_double_double_result_is_flagged(self, tolerance, name):
+        """There is no further method after double-double: the result is zero with unit error."""
+        solver = ComptonKernelSolver(**{tolerance: 0.0})
+        assert _results(solver, DISPATCH_POINTS[name]) == [(0.0, 1.0), (0.0, 1.0)]
 
 
 # ── Series false convergence ──────────────────────────────────────────────

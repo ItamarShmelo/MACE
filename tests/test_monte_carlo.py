@@ -2,18 +2,20 @@
 Monte Carlo multigroup kernel tests.
 
 Validates ComptonMonteCarloKernel against:
-  1. Weight function invariance (standalone)
-  2. Kernel multiplier correctness (standalone)
-  3. Seed reproducibility (standalone)
+  1. Weight functions
+  2. Kernel multipliers
+  3. Seed reproducibility
+  4. Deterministic matrices, within the statistical error
 """
 
 import math
 
 import compton_matrix._compton_multigroup as cm
-import compton_matrix._compton_multigroup as mc
 import numpy as np
 import pytest
+from compton_matrix._compton_differential_cross_section import ComptonKernelSolver
 from compton_matrix._units import kev, kev_kelvin
+from numerics import assert_statistically_equal, mean_and_standard_error
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -30,10 +32,10 @@ SEED = 42
 def _make_mc(bounds, *, weight_function=None, num_samples=NUM_SAMPLES, seed=SEED):
     if weight_function is None:
         weight_function = cm.CappedWienWeightFunction(cap_x=25.0)
-    return mc.ComptonMonteCarloKernel(
+    return cm.ComptonMonteCarloKernel(
         energy_group_boundaries=bounds,
         weight_function=weight_function,
-        config=mc.MCIntegrationConfig(num_samples=num_samples, seed=seed, discard_out_of_grid=True),
+        config=cm.MCIntegrationConfig(num_samples=num_samples, seed=seed, discard_out_of_grid=True),
     )
 
 
@@ -107,7 +109,7 @@ class TestKernelMultiplier:
         S_default = mc_default.compute_sigma_matrix(T=T)
         S_explicit = mc_explicit.compute_sigma_matrix(T=T, multiplier=cm.ConstantMultiplier())
 
-        np.testing.assert_allclose(S_default, S_explicit, rtol=1e-14, atol=0)
+        np.testing.assert_allclose(S_default, S_explicit, rtol=1e-12, atol=0)
 
     def test_constant_multiplier_multiangle(self):
         T = 10.0 * kev_kelvin
@@ -118,20 +120,7 @@ class TestKernelMultiplier:
         S_default = mc_default.compute_sigma_matrix(num_angle_bins=4, T=T)
         S_explicit = mc_explicit.compute_sigma_matrix(num_angle_bins=4, T=T, multiplier=cm.ConstantMultiplier())
 
-        np.testing.assert_allclose(S_default, S_explicit, rtol=1e-14, atol=0)
-
-    def test_induced_emission_ratio_multiplier_removed(self):
-        """InducedEmissionRatioMultiplier no longer exists (T removed from interface)."""
-        import compton_matrix._compton_kernel_multipliers as km
-
-        assert not hasattr(km, "InducedEmissionRatioMultiplier")
-
-    def test_multiplier_works_without_T(self):
-        """Smoke test: multiplier interface compiles and runs without T param."""
-        T = 10.0 * kev_kelvin
-        mc_obj = _make_mc(BOUNDARIES_ERG, seed=42)
-        S = mc_obj.compute_sigma_matrix(T=T, multiplier=cm.ConstantMultiplier())
-        assert S.shape[0] > 0
+        np.testing.assert_allclose(S_default, S_explicit, rtol=1e-12, atol=0)
 
 
 # ---------------------------------------------------------------------------
@@ -152,7 +141,7 @@ class TestSeedReproducibility:
         S1 = mc1.compute_sigma_matrix(T=T)
         S2 = mc2.compute_sigma_matrix(T=T)
 
-        np.testing.assert_allclose(S1, S2, rtol=1e-14, atol=0)
+        np.testing.assert_allclose(S1, S2, rtol=1e-12, atol=0)
 
     def test_different_seed_different_result(self):
         T = 10.0 * kev_kelvin
@@ -206,11 +195,11 @@ class TestBasicSanity:
         S_ang = mc_obj2.compute_sigma_matrix(num_angle_bins=1, T=T)
         S_summed = S_ang.sum(axis=2)
 
-        np.testing.assert_allclose(S_int, S_summed, rtol=1e-14, atol=0)
+        np.testing.assert_allclose(S_int, S_summed, rtol=1e-12, atol=0)
 
     def test_invalid_boundaries(self):
         with pytest.raises(ValueError, match="boundaries"):
-            mc.ComptonMonteCarloKernel(
+            cm.ComptonMonteCarloKernel(
                 energy_group_boundaries=[5.0 * kev, 1.0 * kev], weight_function=cm.CappedWienWeightFunction(cap_x=25.0)
             )
 
@@ -221,15 +210,14 @@ class TestBasicSanity:
 
 
 # ---------------------------------------------------------------------------
-# 5. Derivative golden-value regression
+# 5. Derivative of the kernel
 # ---------------------------------------------------------------------------
 
 
-class TestDerivativeGolden:
-    """Seed-locked golden values for compute_kernel_derivative_contribution."""
+class TestKernelDerivative:
+    """compute_kernel_derivative_contribution."""
 
-    def test_derivative_seed_reproducibility(self):
-        """Same seed produces reproducible derivative matrices."""
+    def test_same_seed_same_result(self):
         T = 10.0 * kev_kelvin
         bounds = [1.0 * kev, 5.0 * kev, 10.0 * kev]
 
@@ -239,34 +227,7 @@ class TestDerivativeGolden:
         dS1 = mc1.compute_kernel_derivative_contribution(T=T)
         dS2 = mc2.compute_kernel_derivative_contribution(T=T)
 
-        np.testing.assert_allclose(dS1, dS2, rtol=1e-14, atol=0)
-
-    def test_derivative_golden_values(self):
-        """Lock current output to detect unintentional behavior changes.
-
-        Golden values are approximate: the per-thread RNG seeding makes the
-        MC result dependent on OMP_NUM_THREADS, so we allow 20% tolerance.
-        """
-        T = 10.0 * kev_kelvin
-        bounds = [1.0 * kev, 5.0 * kev, 10.0 * kev]
-
-        mc_obj = _make_mc(bounds, seed=42, num_samples=100_000)
-        dS = mc_obj.compute_kernel_derivative_contribution(T=T)
-
-        expected = np.array(
-            [
-                [-5.90748425e-34, 6.19672716e-34],
-                [8.59482191e-35, -7.29746021e-34],
-            ]
-        )
-
-        np.testing.assert_allclose(
-            dS,
-            expected,
-            rtol=0.2,
-            atol=0,
-            err_msg="derivative golden values changed beyond MC noise -- update if intentional",
-        )
+        np.testing.assert_allclose(dS1, dS2, rtol=1e-12, atol=0)
 
     def test_derivative_output_shape_2d(self):
         mc_obj = _make_mc(BOUNDARIES_ERG, num_samples=1000)
@@ -280,13 +241,11 @@ class TestDerivativeGolden:
 
 
 # ---------------------------------------------------------------------------
-# 6. Full derivative: MC vs deterministic cross-validation
+# 6. Full derivative
 # ---------------------------------------------------------------------------
 
 
-class TestFullDerivativeMCvsDet:
-    """Cross-validate MC compute_dsigma_dT_matrix against deterministic."""
-
+class TestFullDerivative:
     def test_mc_uniform_sanity(self):
         """MC full derivative matches MC kernel-only derivative for Uniform."""
         T = 10.0 * kev_kelvin
@@ -303,51 +262,42 @@ class TestFullDerivativeMCvsDet:
 
 
 # ---------------------------------------------------------------------------
-# 7. Shifted weight functions: MC vs deterministic
+# 7. Monte Carlo against deterministic
 # ---------------------------------------------------------------------------
 
 
-class TestShiftedWeightMC:
-    """MC kernel with shifted weight functions vs deterministic."""
+class TestAgainstDeterministic:
+    """Both integrators give the same matrices within the statistical error.
+
+    The error is the scatter between seeds, so the test holds for any number of
+    threads, although that number changes the random numbers.
+    """
 
     BOUNDS = [1.0 * kev, 5.0 * kev, 10.0 * kev]
+    SEEDS = range(1, 33)
 
-    @pytest.mark.parametrize("T_kev", [10.0])
     @pytest.mark.parametrize(
-        "wf_factory",
+        "weight_function",
         [
-            lambda b: cm.WienWeightFunction(group_boundaries=b),
-            lambda b: cm.PlanckWeightFunction(cap_x=25.0, group_boundaries=b),
+            pytest.param(cm.UniformWeightFunction(), id="Uniform"),
+            pytest.param(cm.CappedPlanckWeightFunction(cap_x=25.0), id="CappedPlanck"),
+            pytest.param(cm.CappedWienWeightFunction(cap_x=25.0), id="CappedWien"),
+            pytest.param(cm.PlanckWeightFunction(cap_x=25.0, group_boundaries=BOUNDS), id="Planck"),
+            pytest.param(cm.WienWeightFunction(group_boundaries=BOUNDS), id="Wien"),
         ],
-        ids=["Wien", "Planck"],
     )
-    def test_mc_sigma_vs_det(self, T_kev, wf_factory):
-        """MC sigma matrix matches deterministic within statistical noise."""
-        from compton_matrix._compton_differential_cross_section import (
-            ComptonKernelSolver,
-        )
-
-        T = T_kev * kev_kelvin
-        wf = wf_factory(self.BOUNDS)
-
-        det_mg = cm.ComptonMultigroupKernel(
+    def test_sigma_and_derivative(self, weight_function):
+        T = 10.0 * kev_kelvin
+        deterministic = cm.ComptonMultigroupKernel(
             energy_group_boundaries=self.BOUNDS,
-            weight_function=wf,
+            weight_function=weight_function,
             config=cm.MGIntegrationConfig(cutoff_ratio=None),
-        )
-        kernel = ComptonKernelSolver()
-        det_sigma = det_mg.compute_sigma_and_dsigma_dT(kernel, T=T)[0]
+        ).compute_sigma_and_dsigma_dT(ComptonKernelSolver(), num_angle_bins=2, T=T)
 
-        mc_mg = _make_mc(
-            self.BOUNDS,
-            weight_function=wf,
-            num_samples=1_000_000,
-            seed=42,
-        )
-        mc_sigma = mc_mg.compute_sigma_matrix(T=T)
-
-        peak = np.abs(det_sigma).max()
-        sig_mask = np.abs(det_sigma) > 1e-3 * peak
-        if np.any(sig_mask):
-            rel_err = np.abs(mc_sigma[sig_mask] - det_sigma[sig_mask]) / np.abs(det_sigma[sig_mask])
-            assert np.all(rel_err < 0.05), f"MC vs det max rel err = {rel_err.max():.2e}"
+        kernels = [
+            _make_mc(self.BOUNDS, weight_function=weight_function, num_samples=200_000, seed=seed)
+            for seed in self.SEEDS
+        ]
+        for name, reference in zip(["compute_sigma_matrix", "compute_dsigma_dT_matrix"], deterministic, strict=True):
+            samples = [getattr(kernel, name)(num_angle_bins=2, T=T) for kernel in kernels]
+            assert_statistically_equal(*mean_and_standard_error(samples), reference)

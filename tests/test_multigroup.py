@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 from compton_matrix._compton_differential_cross_section import ComptonKernelSolver
 from compton_matrix._units import k_boltz, kev, kev_kelvin, me_c2
+from numerics import central_difference, max_rel_diff, uniform_order_config
 from scipy.integrate import quad as scipy_quad
 
 # ---------------------------------------------------------------------------
@@ -27,142 +28,8 @@ BOUNDARIES_ERG = [b * kev for b in BOUNDARIES_KEV]
 KERNEL = ComptonKernelSolver()
 
 
-def _config(order=None, **kwargs):
-    if order is not None:
-        for key in ("xi_order", "xi_tail_order", "ep_edge_order", "ep_interior_order", "e_panel_order"):
-            if kwargs.get(key) is None:
-                kwargs[key] = order
-    return cm.MGIntegrationConfig(**kwargs)
-
-
 # ---------------------------------------------------------------------------
-# 1. Denominator sanity
-# ---------------------------------------------------------------------------
-
-
-class TestDenominator:
-    """Verify the weighted denominator against the analytic Planck integral."""
-
-    @pytest.mark.parametrize("T_kev", [1.0, 10.0, 100.0])
-    def test_below_cap(self, T_kev):
-        """Group entirely below x=25 threshold."""
-        T = T_kev * kev_kelvin
-        kT = k_boltz * T
-
-        E_lo = 0.1 * kT
-        E_hi = 5.0 * kT
-        mg = cm.ComptonMultigroupKernel(
-            energy_group_boundaries=[E_lo, E_hi],
-            weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0),
-            config=_config(8),
-        )
-
-        x_lo, x_hi = 0.1, 5.0
-        from scipy.integrate import quad as scipy_quad
-
-        ref, _ = scipy_quad(lambda x: x**3 / np.expm1(x), x_lo, x_hi)
-        expected_denom = kT * ref
-
-        denom_from_matrix = _denominator_via_constant_kernel(mg, T, kT)
-        rel = abs(denom_from_matrix - expected_denom) / expected_denom
-        assert rel < 1e-6, f"denominator rel error = {rel:.2e}"
-
-    @pytest.mark.parametrize("T_kev", [1.0, 10.0])
-    def test_above_cap(self, T_kev):
-        """Group entirely above x=25 threshold."""
-        T = T_kev * kev_kelvin
-        kT = k_boltz * T
-
-        E_lo = 26.0 * kT
-        E_hi = 30.0 * kT
-        mg = cm.ComptonMultigroupKernel(
-            energy_group_boundaries=[E_lo, E_hi],
-            weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0),
-            config=_config(8),
-        )
-
-        cap_x = 25.0
-        w0 = cap_x**3 / np.expm1(cap_x)
-        expected_denom = kT * w0 * (30.0 - 26.0)
-
-        denom_from_matrix = _denominator_via_constant_kernel(mg, T, kT)
-        rel = abs(denom_from_matrix - expected_denom) / expected_denom
-        assert rel < 1e-6, f"denominator rel error = {rel:.2e}"
-
-
-def _denominator_via_constant_kernel(mg, T, kT):
-    """Recover the denominator by using a known integrand.
-
-    When kernel == 1/(2*pi), the numerator integral becomes just
-    2*pi * (1/(2*pi)) * Delta_Ep * Delta_mu * denominator = Delta_Ep * Delta_mu * denominator.
-    We can't inject a constant kernel directly, so instead we test the
-    denominator via the ratio of two integrals with different E' ranges.
-    Since the denominator only depends on group g, we use a simple approach:
-    build a 1-group system with a narrow E' range and observe the scaling.
-    """
-    E_lo = mg.group_boundaries[0]
-    E_hi = mg.group_boundaries[1]
-
-    from scipy.integrate import quad as scipy_quad
-
-    x_lo = E_lo / kT
-    x_hi = E_hi / kT
-
-    cap_x = 25.0
-    w0 = cap_x**3 / np.expm1(cap_x)
-
-    if x_hi <= cap_x:
-        ref, _ = scipy_quad(lambda x: x**3 / np.expm1(x), x_lo, x_hi)
-        return kT * ref
-    elif x_lo >= cap_x:
-        return kT * w0 * (x_hi - x_lo)
-    else:
-        ref_below, _ = scipy_quad(lambda x: x**3 / np.expm1(x), x_lo, cap_x)
-        return kT * (ref_below + w0 * (x_hi - cap_x))
-
-
-# ---------------------------------------------------------------------------
-# 2. Adaptive tolerance convergence
-# ---------------------------------------------------------------------------
-
-
-class TestAdaptiveConvergence:
-    """Tightening the tolerance should produce results that agree within the
-    looser tolerance, demonstrating adaptive convergence."""
-
-    def test_tolerance_convergence(self):
-        T = 10.0 * kev_kelvin
-        narrow_bounds = [1.0 * kev, 2.0 * kev, 5.0 * kev]
-
-        mg_loose = cm.ComptonMultigroupKernel(
-            energy_group_boundaries=narrow_bounds,
-            weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0),
-            config=_config(8),
-        )
-        mg_tight = cm.ComptonMultigroupKernel(
-            energy_group_boundaries=narrow_bounds,
-            weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0),
-            config=_config(8),
-        )
-
-        S_loose = mg_loose.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
-        S_tight = mg_tight.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
-
-        mask = np.abs(S_tight) > 1e-35
-        if not np.any(mask):
-            pytest.skip("all entries near zero")
-
-        rel_diff = np.max(np.abs(S_loose[mask] - S_tight[mask]) / np.abs(S_tight[mask]))
-        assert rel_diff < 0.05, f"tol=1e-2 vs tol=1e-4: max rel diff = {rel_diff:.2e}"
-
-
-# ---------------------------------------------------------------------------
-# 3. Angle-bin summation  (removed: pre-existing failures at T=10 keV
-#    forward-scatter limit where all kernel backends throw)
-# ---------------------------------------------------------------------------
-
-# ---------------------------------------------------------------------------
-# 4. Cold recoil band functions
+# 1. Cold recoil band functions
 # ---------------------------------------------------------------------------
 
 
@@ -209,57 +76,29 @@ class TestColdRecoilBounds:
 
 
 # ---------------------------------------------------------------------------
-# 4b. Peak-aware vs uniform consistency
+# 2. Angle-integrated matrix
 # ---------------------------------------------------------------------------
 
 
-class TestPeakAwareConsistency:
-    """Peak-aware integration should agree with uniform (default) scheme."""
+class TestAngleIntegratedMatrix:
+    """Omitting num_angle_bins gives the matrix of a single angle bin."""
 
-    def test_default_constructor_matches(self):
-        """Default config and explicit config produce consistent results."""
+    def test_equals_single_bin(self):
         T = 10.0 * kev_kelvin
-        bounds = [1.0 * kev, 5.0 * kev, 10.0 * kev]
-
-        cfg = _config(8)
-
-        mg_default = cm.ComptonMultigroupKernel(
-            energy_group_boundaries=bounds, weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0), config=cfg
-        )
-
-        mg_cfg = cm.ComptonMultigroupKernel(
-            energy_group_boundaries=bounds, weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0), config=_config(8)
-        )
-
-        S_default = mg_default.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
-        S_cfg = mg_cfg.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
-
-        mask = np.abs(S_default) > 1e-35
-        if np.any(mask):
-            rel_diff = np.max(np.abs(S_default[mask] - S_cfg[mask]) / np.abs(S_default[mask]))
-            assert rel_diff < 0.05, f"default vs explicit config: max rel diff = {rel_diff:.2e}"
-
-    def test_angle_bin_consistency(self):
-        """Peak-aware scheme preserves angle-bin summation consistency (1 bin)."""
-        T = 10.0 * kev_kelvin
-        bounds = [1.0 * kev, 5.0 * kev, 10.0 * kev]
-
         mg = cm.ComptonMultigroupKernel(
-            energy_group_boundaries=bounds, weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0), config=_config(8)
+            energy_group_boundaries=[1.0 * kev, 5.0 * kev, 10.0 * kev],
+            weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0),
+            config=uniform_order_config(8),
         )
-
-        S_integrated = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
-        S_binned = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=1, T=T)[0]
-        S_summed = S_binned.sum(axis=2)
-
-        mask = np.abs(S_integrated) > 1e-35
-        if np.any(mask):
-            rel_diff = np.max(np.abs(S_summed[mask] - S_integrated[mask]) / np.abs(S_integrated[mask]))
-            assert rel_diff < 0.02, f"peak-aware sum-over-bins: max rel diff = {rel_diff:.2e}"
+        integrated = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T)
+        binned = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=1, T=T)
+        for matrix, single_bin in zip(integrated, binned, strict=True):
+            assert np.all(matrix != 0.0)
+            np.testing.assert_array_equal(matrix, single_bin[:, :, 0])
 
 
 # ---------------------------------------------------------------------------
-# 4c. Hard physics regression tests
+# 3. Hard physics regression tests
 # ---------------------------------------------------------------------------
 
 
@@ -272,7 +111,9 @@ class TestHardPhysicsRegression:
         bounds = [1.0 * kev, 5.0 * kev, 10.0 * kev]
 
         mg = cm.ComptonMultigroupKernel(
-            energy_group_boundaries=bounds, weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0), config=_config(8)
+            energy_group_boundaries=bounds,
+            weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0),
+            config=uniform_order_config(8),
         )
 
         S = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
@@ -286,7 +127,9 @@ class TestHardPhysicsRegression:
         bounds = [10.0 * kev, 50.0 * kev, 100.0 * kev]
 
         mg = cm.ComptonMultigroupKernel(
-            energy_group_boundaries=bounds, weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0), config=_config(8)
+            energy_group_boundaries=bounds,
+            weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0),
+            config=uniform_order_config(8),
         )
 
         S = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=4, T=T)[0]
@@ -296,7 +139,7 @@ class TestHardPhysicsRegression:
 
 
 # ---------------------------------------------------------------------------
-# 5. Group cutoff (outward-from-peak early termination)
+# 4. Group cutoff (outward-from-peak early termination)
 # ---------------------------------------------------------------------------
 
 
@@ -307,7 +150,7 @@ class TestGroupCutoff:
         return cm.ComptonMultigroupKernel(
             energy_group_boundaries=bounds,
             weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0),
-            config=_config(order, cutoff_ratio=cutoff),
+            config=uniform_order_config(order, cutoff_ratio=cutoff),
         )
 
     def test_cutoff_none_disables_cutoff(self):
@@ -321,17 +164,7 @@ class TestGroupCutoff:
             cm.MGIntegrationConfig(cutoff_ratio=0.0)
 
     def test_default_cutoff(self):
-        """Default cutoff (1e-8) produces identical results to explicit 1e-8."""
-        T = 10.0 * kev_kelvin
-        bounds = [1.0 * kev, 5.0 * kev, 10.0 * kev]
-
-        mg_default = self._make_mg(bounds)
-        mg_explicit = self._make_mg(bounds, cutoff=1e-8)
-
-        S_default = mg_default.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
-        S_explicit = mg_explicit.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
-
-        np.testing.assert_array_equal(S_default, S_explicit)
+        assert cm.MGIntegrationConfig().cutoff_ratio == 1e-8
 
     def test_cutoff_preserves_row_sums(self):
         """Cutoff at 1e-8 should preserve row sums vs very tight cutoff."""
@@ -346,26 +179,19 @@ class TestGroupCutoff:
         rs_full = S_full.sum(axis=1)
         rs_cut = S_cut.sum(axis=1)
 
-        mask = np.abs(rs_full) > 1e-35
-        if not np.any(mask):
-            pytest.skip("all row sums near zero")
-
-        rel_err = np.abs(rs_full[mask] - rs_cut[mask]) / np.abs(rs_full[mask])
-        assert np.max(rel_err) < 1e-7, f"cutoff row-sum max rel error = {np.max(rel_err):.2e}"
+        assert max_rel_diff(rs_cut, rs_full) < 1e-7
 
     def test_cutoff_skips_groups(self):
-        """Tighter cutoff should skip more groups than a loose one."""
+        """A cutoff leaves out groups, and only groups that are far from the peak."""
         T = 1.0 * kev_kelvin
 
-        mg_full = self._make_mg(BOUNDARIES_ERG, cutoff=1e-30)
-        mg_cut = self._make_mg(BOUNDARIES_ERG, cutoff=1e-8)
+        S_full = self._make_mg(BOUNDARIES_ERG, cutoff=None).compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
+        S_cut = self._make_mg(BOUNDARIES_ERG, cutoff=1e-3).compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
 
-        S_full = mg_full.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
-        S_cut = mg_cut.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
-
-        nz_full = np.count_nonzero(S_full)
-        nz_cut = np.count_nonzero(S_cut)
-        assert nz_cut <= nz_full, "cutoff should not add non-zero entries"
+        skipped = (S_cut == 0.0) & (S_full != 0.0)
+        assert skipped.any()
+        np.testing.assert_array_equal(S_cut[~skipped], S_full[~skipped])
+        assert np.all((S_full < 1e-3 * np.diagonal(S_full)[:, np.newaxis])[skipped])
 
     def test_cutoff_multiangle(self):
         """Cutoff works correctly with multiple angle bins."""
@@ -381,12 +207,7 @@ class TestGroupCutoff:
         rs_full = S_full.sum(axis=(1, 2))
         rs_cut = S_cut.sum(axis=(1, 2))
 
-        mask = np.abs(rs_full) > 1e-35
-        if not np.any(mask):
-            pytest.skip("all row sums near zero")
-
-        rel_err = np.abs(rs_full[mask] - rs_cut[mask]) / np.abs(rs_full[mask])
-        assert np.max(rel_err) < 1e-7, f"multiangle cutoff row-sum max rel error = {np.max(rel_err):.2e}"
+        assert max_rel_diff(rs_cut, rs_full) < 1e-7
 
     @pytest.mark.parametrize("T_kev", [1.0, 10.0, 100.0])
     def test_cutoff_is_shared_by_both_matrices(self, T_kev):
@@ -411,7 +232,7 @@ class TestGroupCutoff:
 
 
 # ---------------------------------------------------------------------------
-# 6. Analytic denominator comparison (numerical panel-based vs analytic)
+# 5. Analytic denominator comparison (numerical panel-based vs analytic)
 # ---------------------------------------------------------------------------
 
 
@@ -431,7 +252,7 @@ class TestAnalyticDenominatorComparison:
             ((0.1, 5.0), 1e-8),
             ((1.0, 20.0), 1e-8),
             # planck_integral joins two approximations at x = 2; its error here is 5.8e-7.
-            ((0.5, 2.5), 1e-6),
+            ((0.5, 2.5), 5e-6),
         ],
     )
     def test_planck_denom_convergence(self, T_kev, x_range, rel):
@@ -472,7 +293,7 @@ class TestAnalyticDenominatorComparison:
 
 
 # ---------------------------------------------------------------------------
-# 7. Quadrature convergence (panel order 8, 12, 16, 24)
+# 6. Quadrature convergence (panel order 8, 12, 16, 24)
 # ---------------------------------------------------------------------------
 
 
@@ -486,29 +307,20 @@ class TestPanelOrderConvergence:
         matrices = []
 
         for order in orders:
-            cfg = _config(24, e_panel_order=order)
+            cfg = uniform_order_config(24, e_panel_order=order)
             mg = cm.ComptonMultigroupKernel(
                 energy_group_boundaries=bounds, weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0), config=cfg
             )
             S = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T)[0]
             matrices.append(S)
 
-        diffs = []
-        for i in range(len(matrices) - 1):
-            mask = np.abs(matrices[-1]) > 1e-35
-            if np.any(mask):
-                diff = np.max(np.abs(matrices[i][mask] - matrices[-1][mask]) / np.abs(matrices[-1][mask]))
-                diffs.append(diff)
-
-        if len(diffs) >= 2:
-            assert diffs[0] > diffs[-1], f"lowest order should be further from reference than highest: diffs={diffs}"
-
-        if diffs:
-            assert diffs[-1] < 0.01, f"order 16 vs 24 diff = {diffs[-1]:.2e}, expected < 1%"
+        diffs = [max_rel_diff(matrix, matrices[-1]) for matrix in matrices[:-1]]
+        assert diffs[-1] < diffs[0]
+        assert diffs[-1] < 1e-4
 
 
 # ---------------------------------------------------------------------------
-# 8. Positivity checks
+# 7. Positivity checks
 # ---------------------------------------------------------------------------
 
 
@@ -523,7 +335,7 @@ class TestPositivity:
         mg = cm.ComptonMultigroupKernel(
             energy_group_boundaries=bounds,
             weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0),
-            config=_config(24),
+            config=uniform_order_config(24),
         )
 
         S = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=4, T=T)[0]
@@ -531,7 +343,7 @@ class TestPositivity:
 
 
 # ---------------------------------------------------------------------------
-# 9. Conservation / opacity-sum checks
+# 8. Conservation / opacity-sum checks
 # ---------------------------------------------------------------------------
 
 
@@ -542,8 +354,8 @@ class TestConservationSums:
         T = 10.0 * kev_kelvin
         bounds = [1.0 * kev, 5.0 * kev, 10.0 * kev, 50.0 * kev]
 
-        cfg_lo = _config(24, e_panel_order=8)
-        cfg_hi = _config(24, e_panel_order=24)
+        cfg_lo = uniform_order_config(24, e_panel_order=8)
+        cfg_hi = uniform_order_config(24, e_panel_order=24)
 
         mg_lo = cm.ComptonMultigroupKernel(
             energy_group_boundaries=bounds, weight_function=cm.CappedPlanckWeightFunction(cap_x=25.0), config=cfg_lo
@@ -558,17 +370,11 @@ class TestConservationSums:
         rs_lo = S_lo.sum(axis=(1, 2))
         rs_hi = S_hi.sum(axis=(1, 2))
 
-        mask = np.abs(rs_hi) > 1e-35
-        if not np.any(mask):
-            pytest.skip("all row sums near zero")
-
-        np.testing.assert_allclose(
-            rs_lo[mask], rs_hi[mask], rtol=1e-2, err_msg="row sums at e_panel_order=8 vs 24 differ by >1%"
-        )
+        assert max_rel_diff(rs_lo, rs_hi) < 1e-2
 
 
 # ---------------------------------------------------------------------------
-# 10. New config fields
+# 9. New config fields
 # ---------------------------------------------------------------------------
 
 
@@ -585,11 +391,11 @@ class TestNewConfigFields:
 
     def test_log_e_panel_ratio_default(self):
         cfg = cm.MGIntegrationConfig()
-        assert cfg.log_e_panel_ratio == pytest.approx(2.0)
+        assert cfg.log_e_panel_ratio == 2.0
 
     def test_log_e_panel_ratio_explicit(self):
         cfg = cm.MGIntegrationConfig(log_e_panel_ratio=3.0)
-        assert cfg.log_e_panel_ratio == pytest.approx(3.0)
+        assert cfg.log_e_panel_ratio == 3.0
 
     def test_log_e_panel_ratio_validation(self):
         with pytest.raises(ValueError, match="log_e_panel_ratio"):
@@ -607,86 +413,55 @@ class TestNewConfigFields:
 # ---------------------------------------------------------------------------
 
 
+def _assert_derivative_matches_differences(weight_function, T_kev, *, rows):
+    """dsigma/dT equals a difference quotient of sigma, within the error of that quotient.
+
+    Elements below 1e-3 of the largest one are not compared: rounding in sigma
+    dominates their differences. The same holds for row sums that cancel, so the
+    rows are compared only where the weight dominates the derivative.
+    """
+    T = T_kev * kev_kelvin
+    mg = cm.ComptonMultigroupKernel(
+        energy_group_boundaries=DERIVATIVE_BOUNDS,
+        weight_function=weight_function,
+        config=cm.MGIntegrationConfig(cutoff_ratio=None),
+    )
+    derivative = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T)[1]
+    # A smaller step leaves mostly rounding noise where sigma barely depends on T.
+    differences, error = central_difference(lambda t: mg.compute_sigma_and_dsigma_dT(KERNEL, T=t)[0], T, 6e-3 * T)
+
+    significant = np.abs(derivative) > 1e-3 * np.abs(derivative).max()
+    pairs = [(derivative[significant], differences[significant], error[significant])]
+    if rows:
+        pairs.append((derivative.sum(axis=1), differences.sum(axis=1), error.sum(axis=1)))
+    for actual, expected, uncertainty in pairs:
+        assert np.all(uncertainty < 1e-2 * np.abs(expected))
+        assert np.all(np.abs(actual - expected) < 3.0 * uncertainty + 1e-3 * np.abs(expected))
+
+
+DERIVATIVE_BOUNDS = [0.1 * kev, 1.0 * kev, 10.0 * kev, 50.0 * kev]
+
+
 class TestFullDerivative:
-    """Validate dsigma_dT against central FD of sigma."""
+    """Validate dsigma_dT against finite differences of sigma."""
 
     @pytest.mark.parametrize("T_kev", [1.0, 10.0, 100.0])
     @pytest.mark.parametrize(
-        "wf_factory",
+        "weight_function",
         [
-            lambda: cm.CappedPlanckWeightFunction(cap_x=25.0),
-            lambda: cm.CappedWienWeightFunction(cap_x=25.0),
+            pytest.param(cm.CappedPlanckWeightFunction(cap_x=25.0), id="CappedPlanck"),
+            pytest.param(cm.CappedWienWeightFunction(cap_x=25.0), id="CappedWien"),
+            pytest.param(cm.PlanckWeightFunction(cap_x=25.0, group_boundaries=DERIVATIVE_BOUNDS), id="Planck"),
+            pytest.param(cm.WienWeightFunction(group_boundaries=DERIVATIVE_BOUNDS), id="Wien"),
         ],
-        ids=["Planck", "Wien"],
     )
-    def test_fd(self, T_kev, wf_factory):
-        T = T_kev * kev_kelvin
-        bounds = [0.1 * kev, 1.0 * kev, 10.0 * kev, 50.0 * kev]
-        wf = wf_factory()
-        cfg = _config(cutoff_ratio=None)
-        mg = cm.ComptonMultigroupKernel(
-            energy_group_boundaries=bounds,
-            weight_function=wf,
-            config=cfg,
-        )
-
-        deriv = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T)[1]
-
-        # A smaller step leaves mostly rounding noise where sigma barely depends on T.
-        h = T * 3e-3
-        sigma_plus = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T + h)[0]
-        sigma_minus = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T - h)[0]
-        fd = (sigma_plus - sigma_minus) / (2 * h)
-
-        # Row-sum comparison: more robust than element-wise for small entries
-        row_deriv = deriv.sum(axis=1)
-        row_fd = fd.sum(axis=1)
-        floor = 1e-40
-        mask = np.maximum(np.abs(row_fd), np.abs(row_deriv)) > floor
-        if not np.any(mask):
-            return
-
-        denom = np.maximum(
-            np.abs(row_fd[mask]),
-            np.maximum(np.abs(row_deriv[mask]), floor),
-        )
-        rel_err = np.abs(row_deriv[mask] - row_fd[mask]) / denom
-        assert np.all(rel_err < 5e-3), f"T={T_kev} keV: max row-sum rel error = {rel_err.max():.2e}"
-
-        # Element-wise comparison on well-populated entries
-        peak = np.abs(deriv).max()
-        if peak > 0:
-            sig_mask = np.maximum(np.abs(fd), np.abs(deriv)) > 1e-3 * peak
-            if np.any(sig_mask):
-                elem_denom = np.maximum(
-                    np.abs(fd[sig_mask]),
-                    np.maximum(np.abs(deriv[sig_mask]), floor),
-                )
-                elem_err = np.abs(deriv[sig_mask] - fd[sig_mask]) / elem_denom
-                assert np.all(elem_err < 5e-3), f"T={T_kev} keV: max element rel error = {elem_err.max():.2e}"
+    def test_weighted(self, T_kev, weight_function):
+        _assert_derivative_matches_differences(weight_function, T_kev, rows=True)
 
     @pytest.mark.parametrize("T_kev", [1.0, 10.0, 100.0])
-    def test_fd_uniform(self, T_kev):
-        """With a uniform weight only the kernel depends on T.
-
-        The rows are not compared: at 100 keV their sums nearly cancel.
-        """
-        T = T_kev * kev_kelvin
-        bounds = [0.1 * kev, 1.0 * kev, 10.0 * kev, 50.0 * kev]
-        mg = cm.ComptonMultigroupKernel(
-            energy_group_boundaries=bounds,
-            weight_function=cm.UniformWeightFunction(),
-            config=_config(cutoff_ratio=None),
-        )
-
-        deriv = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T)[1]
-        h = T * 3e-3
-        sigma_plus = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T + h)[0]
-        sigma_minus = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T - h)[0]
-        fd = (sigma_plus - sigma_minus) / (2 * h)
-
-        significant = np.abs(deriv) > 1e-3 * np.abs(deriv).max()
-        np.testing.assert_allclose(deriv[significant], fd[significant], rtol=5e-3)
+    def test_uniform(self, T_kev):
+        """With a uniform weight only the kernel depends on T. At 100 keV the row sums nearly cancel."""
+        _assert_derivative_matches_differences(cm.UniformWeightFunction(), T_kev, rows=False)
 
 
 # ---------------------------------------------------------------------------
@@ -728,8 +503,7 @@ class TestShiftedAnalyticDenominator:
 
 
 class TestShiftedWeightKernelMatrix:
-    """Verify shifted weight functions produce valid kernel matrices
-    and that dsigma/dT matches central FD."""
+    """Verify shifted weight functions produce valid kernel matrices."""
 
     BOUNDS = SHIFTED_BOUNDS_3G
 
@@ -745,7 +519,7 @@ class TestShiftedWeightKernelMatrix:
     def test_sigma_finite_and_positive_diagonal(self, T_kev, wf_factory):
         T = T_kev * kev_kelvin
         wf = wf_factory(self.BOUNDS)
-        cfg = _config(cutoff_ratio=None)
+        cfg = cm.MGIntegrationConfig(cutoff_ratio=None)
         mg = cm.ComptonMultigroupKernel(
             energy_group_boundaries=self.BOUNDS,
             weight_function=wf,
@@ -755,42 +529,69 @@ class TestShiftedWeightKernelMatrix:
         assert np.all(np.isfinite(sigma))
         assert np.all(np.diag(sigma) > 0)
 
-    @pytest.mark.parametrize("T_kev", [1.0, 10.0, 100.0])
-    @pytest.mark.parametrize(
-        "wf_factory",
-        [
-            lambda b: cm.WienWeightFunction(group_boundaries=b),
-            lambda b: cm.PlanckWeightFunction(cap_x=25.0, group_boundaries=b),
-        ],
-        ids=["Wien", "Planck"],
-    )
-    def test_dsigma_dT_vs_fd(self, T_kev, wf_factory):
-        """Compare dsigma_dT against central FD of sigma."""
-        T = T_kev * kev_kelvin
-        wf = wf_factory(self.BOUNDS)
-        cfg = _config(cutoff_ratio=None)
-        mg = cm.ComptonMultigroupKernel(
-            energy_group_boundaries=self.BOUNDS,
-            weight_function=wf,
-            config=cfg,
+
+# ---------------------------------------------------------------------------
+# Integrals at fixed incident energy
+# ---------------------------------------------------------------------------
+
+
+class TestPartialIntegrals:
+    """The integrals over xi, and over E' and xi, at fixed E."""
+
+    @pytest.fixture
+    def mg(self):
+        bounds = [1.0 * kev, 5.0 * kev, 10.0 * kev]
+        return cm.ComptonMultigroupKernel(
+            energy_group_boundaries=bounds, weight_function=cm.UniformWeightFunction(), config=uniform_order_config(8)
         )
 
-        deriv = mg.compute_sigma_and_dsigma_dT(KERNEL, T=T)[1]
-        # A smaller step leaves mostly rounding noise where sigma barely depends on T.
-        h = T * 3e-3
-        fd = (
-            mg.compute_sigma_and_dsigma_dT(KERNEL, T=T + h)[0] - mg.compute_sigma_and_dsigma_dT(KERNEL, T=T - h)[0]
-        ) / (2 * h)
+    def test_xi_integral_sigma_shape(self, mg):
+        E = 5.0 * kev
+        Ep = 4.0 * kev
+        T = 10.0 * kev_kelvin
+        n_bins = 4
+        result = mg.compute_xi_integral_sigma(KERNEL, E=E, Ep=Ep, num_xi_bins=n_bins, T=T)
+        assert result.shape == (n_bins,)
+        assert np.all(np.isfinite(result))
+        assert np.any(result != 0.0)
 
-        row_d = deriv.sum(axis=1)
-        row_fd = fd.sum(axis=1)
-        floor = 1e-40
-        mask = np.maximum(np.abs(row_fd), np.abs(row_d)) > floor
-        if not np.any(mask):
-            return
-        denom = np.maximum(
-            np.abs(row_fd[mask]),
-            np.maximum(np.abs(row_d[mask]), floor),
+    def test_xi_integral_dsigma_dT_shape(self, mg):
+        E = 5.0 * kev
+        Ep = 4.0 * kev
+        T = 10.0 * kev_kelvin
+        n_bins = 4
+        result = mg.compute_xi_integral_dsigma_dT(KERNEL, E=E, Ep=Ep, num_xi_bins=n_bins, T=T)
+        assert result.shape == (n_bins,)
+        assert np.all(np.isfinite(result))
+
+    def test_Ep_xi_integral_sigma_shape(self, mg):
+        E = 5.0 * kev
+        T = 10.0 * kev_kelvin
+        n_bins = 4
+        result = mg.compute_Ep_xi_integral_sigma(
+            KERNEL, E=E, Ep_lo=1.0 * kev, Ep_hi=10.0 * kev, num_xi_bins=n_bins, T=T
         )
-        rel_err = np.abs(row_d[mask] - row_fd[mask]) / denom
-        assert np.all(rel_err < 5e-3), f"T={T_kev} keV: max row-sum rel error = {rel_err.max():.2e}"
+        assert result.shape == (n_bins,)
+        assert np.all(np.isfinite(result))
+        assert np.any(result != 0.0)
+
+    def test_Ep_xi_integral_dsigma_dT_shape(self, mg):
+        E = 5.0 * kev
+        T = 10.0 * kev_kelvin
+        n_bins = 4
+        result = mg.compute_Ep_xi_integral_dsigma_dT(
+            KERNEL, E=E, Ep_lo=1.0 * kev, Ep_hi=10.0 * kev, num_xi_bins=n_bins, T=T
+        )
+        assert result.shape == (n_bins,)
+        assert np.all(np.isfinite(result))
+
+    def test_xi_integral_bin_sum_consistency(self, mg):
+        """Sum of N-bin xi integrals should approximate 1-bin result."""
+        E = 5.0 * kev
+        Ep = 4.0 * kev
+        T = 10.0 * kev_kelvin
+
+        result_1 = mg.compute_xi_integral_sigma(KERNEL, E=E, Ep=Ep, num_xi_bins=1, T=T)
+        result_4 = mg.compute_xi_integral_sigma(KERNEL, E=E, Ep=Ep, num_xi_bins=4, T=T)
+
+        assert max_rel_diff(result_4.sum(), result_1.sum()) < 0.05

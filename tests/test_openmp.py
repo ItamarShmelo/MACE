@@ -12,11 +12,10 @@ separate subprocess that writes results to a temp .npy file.
 import os
 import subprocess
 import sys
-import tempfile
 import textwrap
 
 import numpy as np
-import pytest
+from numerics import assert_statistically_equal, mean_and_standard_error
 
 WORKER_DETERMINISTIC = textwrap.dedent("""\
     import sys, os, numpy as np
@@ -49,14 +48,15 @@ WORKER_MONTE_CARLO = textwrap.dedent("""\
 
     boundaries = [0.5 * kev, 1.0 * kev, 5.0 * kev, 10.0 * kev, 50.0 * kev]
     wf = cm.CappedWienWeightFunction(cap_x=25.0)
-    mc = cm.ComptonMonteCarloKernel(
-        energy_group_boundaries=boundaries,
-        weight_function=wf,
-        config=cm.MCIntegrationConfig(num_samples=2_000_000, seed=42))
 
-    T = 10.0 * kev_kelvin
-    S = mc.compute_sigma_matrix(num_angle_bins=2, T=T)
-    np.save(sys.argv[1], S)
+    def sigma(seed):
+        mc = cm.ComptonMonteCarloKernel(
+            energy_group_boundaries=boundaries,
+            weight_function=wf,
+            config=cm.MCIntegrationConfig(num_samples=200_000, seed=seed))
+        return mc.compute_sigma_matrix(num_angle_bins=2, T=10.0 * kev_kelvin)
+
+    np.save(sys.argv[1], [sigma(seed) for seed in range(1, 17)])
 """)
 
 
@@ -73,73 +73,26 @@ def _run_worker(script: str, num_threads: int, out_path: str):
         )
 
 
-class TestDeterministicParallel:
-    """Deterministic results must be bitwise identical across thread counts."""
-
-    def test_1_vs_4_threads(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            path_1 = os.path.join(tmpdir, "det_1.npy")
-            path_4 = os.path.join(tmpdir, "det_4.npy")
-
-            _run_worker(WORKER_DETERMINISTIC, 1, path_1)
-            _run_worker(WORKER_DETERMINISTIC, 4, path_4)
-
-            S1 = np.load(path_1)
-            S4 = np.load(path_4)
-
-            np.testing.assert_array_equal(S1, S4, err_msg="Deterministic results differ between 1 and 4 threads")
+def _run_with_1_and_4_threads(script, directory):
+    results = []
+    for num_threads in (1, 4):
+        path = directory / f"threads_{num_threads}.npy"
+        _run_worker(script, num_threads, str(path))
+        results.append(np.load(path))
+    return results
 
 
-class TestMonteCarloParallel:
-    """MC results must agree statistically across thread counts."""
+def test_deterministic_is_bitwise_identical(tmp_path):
+    one, four = _run_with_1_and_4_threads(WORKER_DETERMINISTIC, tmp_path)
+    assert np.any(one != 0.0)
+    np.testing.assert_array_equal(one, four)
 
-    def test_1_vs_4_threads_relative(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            path_1 = os.path.join(tmpdir, "mc_1.npy")
-            path_4 = os.path.join(tmpdir, "mc_4.npy")
 
-            _run_worker(WORKER_MONTE_CARLO, 1, path_1)
-            _run_worker(WORKER_MONTE_CARLO, 4, path_4)
-
-            S1 = np.load(path_1)
-            S4 = np.load(path_4)
-
-            assert S1.shape == S4.shape
-
-            denom = np.maximum(np.abs(S1), np.abs(S4))
-            # Only compare bins with significant signal (> 1% of peak)
-            peak = np.max(denom)
-            mask = denom > 0.01 * peak
-
-            if not np.any(mask):
-                pytest.skip("all entries near zero")
-
-            rel_diff = np.abs(S1[mask] - S4[mask]) / denom[mask]
-            max_rel = np.max(rel_diff)
-
-            assert max_rel < 0.05, f"max relative difference = {max_rel:.4e}, expected < 0.05"
-
-    def test_1_vs_4_threads_row_sums(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            path_1 = os.path.join(tmpdir, "mc_1.npy")
-            path_4 = os.path.join(tmpdir, "mc_4.npy")
-
-            _run_worker(WORKER_MONTE_CARLO, 1, path_1)
-            _run_worker(WORKER_MONTE_CARLO, 4, path_4)
-
-            S1 = np.load(path_1)
-            S4 = np.load(path_4)
-
-            rs1 = S1.reshape(S1.shape[0], -1).sum(axis=1)
-            rs4 = S4.reshape(S4.shape[0], -1).sum(axis=1)
-
-            denom = np.maximum(np.abs(rs1), np.abs(rs4))
-            mask = denom > 1e-35
-
-            if not np.any(mask):
-                pytest.skip("all row sums near zero")
-
-            rel_diff = np.abs(rs1[mask] - rs4[mask]) / denom[mask]
-            max_rel = np.max(rel_diff)
-
-            assert max_rel < 0.005, f"row-sum max relative difference = {max_rel:.4e}, expected < 0.005"
+def test_monte_carlo_agrees_statistically(tmp_path):
+    """The threads use different random numbers, so the means over seeds agree within their errors."""
+    one, four = (
+        mean_and_standard_error(samples) for samples in _run_with_1_and_4_threads(WORKER_MONTE_CARLO, tmp_path)
+    )
+    significant = one[0] > 1e-2 * one[0].max()
+    error = np.hypot(one[1], four[1])
+    assert_statistically_equal(four[0][significant], error[significant], one[0][significant])

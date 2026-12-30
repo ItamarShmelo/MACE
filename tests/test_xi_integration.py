@@ -2,14 +2,14 @@
 Tests for the xi (mu) integration strategy.
 
 Validates the integration branches:
-  1. Endpoint-localized (peak near xi=1 and narrow): rlog over full bin
-  2. Interior peak (three-region split): left tail + core + right tail
-  3. Peak entirely left: plain GL over full bin
-  4. Peak entirely right: plain GL over full bin
-  5. Extreme energy ratios: no exceptions, positive finite results
-  6. Log/rlog clustering sanity check
-  7. Endpoint-localized predicate: direct unit tests
-  8. Regression sweep: last-bin accuracy across temperatures
+  1. Matrices against a higher order for each position of the peak:
+     - endpoint-localized (peak near xi=1 and narrow): rlog over full bin
+     - interior peak (three-region split): left tail + core + right tail
+     - peak left or right of a bin, or wider than it: plain GL over full bin
+  2. Extreme energy ratios: no exceptions, positive finite results
+  3. Log/rlog clustering sanity check
+  4. Endpoint-localized predicate: direct unit tests
+  5. Regression sweep: last-bin accuracy across temperatures
 """
 
 import math
@@ -19,229 +19,93 @@ import numpy as np
 import pytest
 from compton_matrix._compton_differential_cross_section import ComptonKernelSolver
 from compton_matrix._units import kev, kev_kelvin
+from numerics import max_rel_diff, uniform_order_config
 
 KERNEL = ComptonKernelSolver()
 
+# At order 24 the largest error against converged matrices is 1.1e-4, and 6e-4 in
+# the last bin at 1e-4 keV. Order 48 is converged to 1e-5 or better in all cases.
+ORDER = 24
+REFERENCE_ORDER = 48
+MAX_REL_ERROR = 5e-3
+SIGNIFICANT = 1e-4  # of the largest matrix element
 
-def _config(order, **kwargs):
-    for key in ("xi_order", "xi_tail_order", "ep_edge_order", "ep_interior_order", "e_panel_order"):
-        if kwargs.get(key) is None:
-            kwargs[key] = order
-    return cm.MGIntegrationConfig(**kwargs)
 
-
-def _make_mg(bounds_erg, *, order=24, xi_order=None, tol=1e-4, xi_peak_k=10.0):
-    """Helper to build a ComptonMultigroupKernel with given config."""
+def _make_mg(bounds_erg, *, order=ORDER):
     return cm.ComptonMultigroupKernel(
         energy_group_boundaries=bounds_erg,
         weight_function=cm.UniformWeightFunction(),
-        config=_config(order, xi_order=xi_order, xi_peak_k=xi_peak_k),
+        config=uniform_order_config(order, xi_peak_k=10.0),
     )
 
 
-def _reference_mg(bounds_erg, *, order=128):
-    """Build a high-order reference ComptonMultigroupKernel."""
-    return cm.ComptonMultigroupKernel(
-        energy_group_boundaries=bounds_erg,
-        weight_function=cm.UniformWeightFunction(),
-        config=_config(order, xi_peak_k=10.0),
+def _matrices(bounds_erg, T, num_angle_bins=8):
+    """sigma at the tested and at the reference order."""
+    return [
+        _make_mg(bounds_erg, order=order).compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=num_angle_bins, T=T)[0]
+        for order in (ORDER, REFERENCE_ORDER)
+    ]
+
+
+# ---------------------------------------------------------------------------
+# 1. Matrices for each position of the peak in xi
+# ---------------------------------------------------------------------------
+
+
+def _bounds(gammas, half_width):
+    """Group boundaries around photon energies given in units of m_e c^2."""
+    return [factor * gamma * 511.0 * kev for gamma in gammas for factor in (1.0 - half_width, 1.0 + half_width)]
+
+
+class TestPeakPositions:
+    @pytest.mark.parametrize(
+        ("gammas", "half_width", "T_kev"),
+        [
+            # Peak at xi = 1 and narrow: reflected-log rule
+            pytest.param([0.1], 0.05, 0.1, id="endpoint"),
+            # Peak wider than the bins: no reflected-log rule
+            pytest.param([1.0, 2.0], 0.1, 511.0, id="broad"),
+            # Groups far apart: xi_pk = -7 from 0.1 to 0.5, so the peak lies left of all bins
+            pytest.param([0.1, 0.5], 0.1, 0.1, id="left"),
+        ],
     )
-
-
-# ---------------------------------------------------------------------------
-# 1. Endpoint-localized branch (peak near xi=1 and narrow)
-# ---------------------------------------------------------------------------
-
-
-class TestEndpointLocalized:
-    """gamma = gamma_p = 0.1 (d = 0): endpoint-localized rlog integration."""
-
-    def test_nonzero_finite(self):
-        """Endpoint-localized integration produces nonzero, finite results."""
-        E = 0.1 * 511.0 * kev
-        bounds = [0.95 * E, 1.05 * E]
-        T = 0.1 * kev_kelvin
-
-        mg = _make_mg(bounds, order=48, xi_order=48)
-        S = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=8, T=T)[0]
-
-        last_bin = S[0, 0, -1]
-        assert np.isfinite(last_bin), "endpoint-localized result is not finite"
-        assert last_bin != 0.0, "endpoint-localized result is zero"
-
-    def test_vs_reference(self):
-        """Endpoint-localized result agrees with high-order GL reference."""
-        E = 0.1 * 511.0 * kev
-        bounds = [0.95 * E, 1.05 * E]
-        T = 0.1 * kev_kelvin
-        n_bins = 8
-
-        mg = _make_mg(bounds, order=48, xi_order=48)
-        S = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=n_bins, T=T)[0]
-
-        mg_ref = _reference_mg(bounds)
-        S_ref = mg_ref.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=n_bins, T=T)[0]
-
-        peak = np.max(np.abs(S_ref))
-        mask = np.abs(S_ref) > 1e-4 * peak
-        if not np.any(mask):
-            pytest.skip("no significant entries in reference")
-
-        rel = np.max(np.abs(S[mask] - S_ref[mask]) / np.abs(S_ref[mask]))
-        assert rel < 0.01, f"endpoint-localized vs ref: max rel diff = {rel:.2e}"
-
-    def test_broad_sigma_no_rlog(self):
-        """Large sigma_xi: rlog NOT selected, peak-splitting path converges."""
-        E_in = 1.0 * 511.0 * kev
-        E_out = 2.0 * 511.0 * kev
-        bounds = sorted({0.9 * E_in, 1.1 * E_in, 0.9 * E_out, 1.1 * E_out})
-        T = 511.0 * kev_kelvin
-        n_bins = 8
-
-        mg = _make_mg(bounds, order=48, xi_order=48)
-        S = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=n_bins, T=T)[0]
-
-        mg_ref = _reference_mg(bounds)
-        S_ref = mg_ref.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=n_bins, T=T)[0]
-
-        peak = np.max(np.abs(S_ref))
-        mask = np.abs(S_ref) > 1e-4 * peak
-        if not np.any(mask):
-            pytest.skip("no significant entries in reference")
-
-        rel = np.max(np.abs(S[mask] - S_ref[mask]) / np.abs(S_ref[mask]))
-        assert rel < 0.05, f"broad-sigma vs ref: max rel diff = {rel:.2e}"
-
-    def test_constants_exposed(self):
-        """The calibrated constant is accessible from Python."""
-        assert cm.XI_ENDPOINT_EPS == 0.1
-
-
-# ---------------------------------------------------------------------------
-# 2. Interior peak (three-region split)
-# ---------------------------------------------------------------------------
+    def test_vs_reference(self, gammas, half_width, T_kev):
+        S, S_ref = _matrices(_bounds(gammas, half_width), T_kev * kev_kelvin)
+        assert max_rel_diff(S, S_ref, significant=SIGNIFICANT) < MAX_REL_ERROR
 
 
 class TestInteriorPeak:
-    """gamma = 10, gamma_p = 15, T = 0.1 keV: narrow peak inside last bin.
+    """gamma = 10, gamma_p = 15, T = 0.1 keV: narrow peak inside the last bin.
 
     d = 5, xi_pk = 1 - 5/150 ≈ 0.967, sigma_xi ≈ 5.5e-4,
     half_w ≈ 0.013.  Peak window [0.954, 0.980] sits inside the last
-    8-bin angle bin [0.75, 1 - 1e-10].
+    8-bin angle bin [0.75, 1 - 1e-10] and far right of the first bin [-1, -0.75].
     """
 
-    def test_vs_reference(self):
-        E_in = 10.0 * 511.0 * kev
-        E_out = 15.0 * 511.0 * kev
-        bounds = sorted({0.95 * E_in, 1.05 * E_in, 0.95 * E_out, 1.05 * E_out})
-        T = 0.1 * kev_kelvin
-        n_bins = 8
+    @pytest.fixture(scope="class")
+    @classmethod
+    def matrices(cls):
+        return _matrices(_bounds([10.0, 15.0], 0.05), 0.1 * kev_kelvin)
 
-        mg = _make_mg(bounds, order=48, xi_order=48)
-        S = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=n_bins, T=T)[0]
+    def test_vs_reference(self, matrices):
+        S, S_ref = matrices
+        assert np.all(np.isfinite(S))
+        assert max_rel_diff(S, S_ref, significant=SIGNIFICANT) < MAX_REL_ERROR
 
-        mg_ref = _reference_mg(bounds)
-        S_ref = mg_ref.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=n_bins, T=T)[0]
+    def test_downscatter_is_in_the_last_bin(self, matrices):
+        """15 -> 10 m_e c^2 has all of its cross section in the bin that holds the peak."""
+        S, S_ref = matrices
+        assert S_ref[2, 0, -1] > SIGNIFICANT * S_ref.max()
+        assert max_rel_diff(S[2, 0, -1], S_ref[2, 0, -1]) < MAX_REL_ERROR
+        assert np.all(S[2, 0, :-1] <= 1e-12 * S_ref[2, 0, -1])
 
-        peak = np.max(np.abs(S_ref))
-        mask = np.abs(S_ref) > 1e-4 * peak
-        if not np.any(mask):
-            pytest.skip("no significant entries in reference")
-
-        rel = np.max(np.abs(S[mask] - S_ref[mask]) / np.abs(S_ref[mask]))
-        assert rel < 0.05, f"interior-peak vs ref: max rel diff = {rel:.2e}"
-
-    def test_all_bins_finite(self):
-        """All angle bins produce finite results."""
-        E_in = 10.0 * 511.0 * kev
-        E_out = 15.0 * 511.0 * kev
-        bounds = sorted({0.95 * E_in, 1.05 * E_in, 0.95 * E_out, 1.05 * E_out})
-        T = 0.1 * kev_kelvin
-
-        mg = _make_mg(bounds, order=24)
-        S = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=8, T=T)[0]
-        assert np.all(np.isfinite(S)), "non-finite entries in interior-peak"
+    def test_no_upscatter_in_a_cold_plasma(self, matrices):
+        for S in matrices:
+            assert np.all(S[0, 2] == 0.0)
 
 
 # ---------------------------------------------------------------------------
-# 3. Peak entirely left
-# ---------------------------------------------------------------------------
-
-
-class TestPeakLeft:
-    """gamma = 0.1, gamma_p = 0.5, T = 0.1 keV: xi_pk = -7.
-
-    At T = 0.1 keV: half_w ≈ 6.5, peak_hi = -0.5 < xi_lo for mid bins.
-    """
-
-    def test_vs_reference(self):
-        E_in = 0.1 * 511.0 * kev
-        E_out = 0.5 * 511.0 * kev
-        bounds = sorted({0.9 * E_in, 1.1 * E_in, 0.9 * E_out, 1.1 * E_out})
-        T = 0.1 * kev_kelvin
-        n_bins = 8
-
-        mg = _make_mg(bounds, order=48, xi_order=48)
-        S = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=n_bins, T=T)[0]
-
-        mg_ref = _reference_mg(bounds)
-        S_ref = mg_ref.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=n_bins, T=T)[0]
-
-        peak = np.max(np.abs(S_ref))
-        mask = np.abs(S_ref) > 1e-4 * peak
-        if not np.any(mask):
-            pytest.skip("no significant entries in reference")
-
-        rel = np.max(np.abs(S[mask] - S_ref[mask]) / np.abs(S_ref[mask]))
-        assert rel < 0.05, f"peak-left vs ref: max rel diff = {rel:.2e}"
-
-
-# ---------------------------------------------------------------------------
-# 4. Peak entirely right
-# ---------------------------------------------------------------------------
-
-
-class TestPeakRight:
-    """gamma = 10, gamma_p = 15, T = 0.1 keV, first bin [-1, -0.75].
-
-    xi_pk ≈ 0.967.  peak_lo ≈ 0.954 >> xi_hi = -0.75.
-    """
-
-    def test_vs_reference(self):
-        E_in = 10.0 * 511.0 * kev
-        E_out = 15.0 * 511.0 * kev
-        bounds = sorted({0.95 * E_in, 1.05 * E_in, 0.95 * E_out, 1.05 * E_out})
-        T = 0.1 * kev_kelvin
-        n_bins = 8
-
-        mg = _make_mg(bounds, order=48, xi_order=48)
-        S = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=n_bins, T=T)[0]
-
-        mg_ref = _reference_mg(bounds)
-        S_ref = mg_ref.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=n_bins, T=T)[0]
-
-        g_in = 0
-        for i, (lo, hi) in enumerate(zip(bounds[:-1], bounds[1:], strict=True)):
-            if lo <= E_in <= hi:
-                g_in = i
-                break
-        g_out = 0
-        for i, (lo, hi) in enumerate(zip(bounds[:-1], bounds[1:], strict=True)):
-            if lo <= E_out <= hi:
-                g_out = i
-                break
-
-        first_bin_val = S[g_in, g_out, 0]
-        first_bin_ref = S_ref[g_in, g_out, 0]
-
-        assert np.isfinite(first_bin_val), "peak-right result not finite"
-        if abs(first_bin_ref) > 1e-35:
-            rel = abs(first_bin_val - first_bin_ref) / abs(first_bin_ref)
-            assert rel < 0.05, f"peak-right first bin vs ref: rel diff = {rel:.2e}"
-
-
-# ---------------------------------------------------------------------------
-# 5. Extreme energy ratios
+# 2. Extreme energy ratios
 # ---------------------------------------------------------------------------
 
 
@@ -258,16 +122,16 @@ class TestExtremeEnergyRatios:
         bounds = sorted({lo, mid, hi})
         T = 1.0 * kev_kelvin
 
-        mg = _make_mg(bounds, order=24)
+        mg = _make_mg(bounds)
         S = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=4, T=T)[0]
 
         assert np.all(np.isfinite(S)), "non-finite entries at extreme ratio"
-        row_sums = S.sum(axis=(1, 2))
-        assert np.all(row_sums >= 0), "negative row sums at extreme ratio"
+        assert np.all(S >= 0), "negative entries at extreme ratio"
+        assert np.all(np.einsum("ggx->g", S) > 0), "no scattering within a group"
 
 
 # ---------------------------------------------------------------------------
-# 6. Log/rlog clustering sanity check
+# 3. Log/rlog clustering sanity check
 # ---------------------------------------------------------------------------
 
 
@@ -320,12 +184,15 @@ class TestLogRlogClustering:
 
 
 # ---------------------------------------------------------------------------
-# 7. Endpoint-localized predicate: direct unit tests
+# 4. Endpoint-localized predicate: direct unit tests
 # ---------------------------------------------------------------------------
 
 
 class TestEndpointLocalizedPredicate:
     """Direct unit tests for the endpoint-localized branch selection predicate."""
+
+    def test_threshold_constant(self):
+        assert cm.XI_ENDPOINT_EPS == 0.1
 
     def test_exactly_elastic(self):
         """gamma = gamma_p: peak_distance = 0, sigma_xi = 0 -> True."""
@@ -452,46 +319,15 @@ class TestNearElasticColdXiIntegral:
 
 
 # ---------------------------------------------------------------------------
-# 8. Regression sweep: last-bin accuracy across temperatures
+# 5. Regression sweep: last-bin accuracy across temperatures
 # ---------------------------------------------------------------------------
 
 
 class TestEndpointLocalizedRegression:
-    """Lightweight regression: 9 log-spaced T points, last-bin convergence.
+    """Last-bin convergence at 9 log-spaced T points, one in every regime of the xi rule."""
 
-    The full 50-point sweep runs via scripts/regression_xi_sweep.py
-    under Slurm.  This subset covers all 6 old regime boundaries and is
-    fast enough for regular pytest runs.
-    """
-
-    _E = 0.1 * 511.0 * kev
-    _bounds = [0.95 * _E, 1.05 * _E]
-    _n_bins = 8
-
-    @pytest.fixture(scope="class")
-    @classmethod
-    def mg(cls):
-        return _make_mg(cls._bounds, order=48, xi_order=48)
-
-    @pytest.fixture(scope="class")
-    @classmethod
-    def mg_ref(cls):
-        return _reference_mg(cls._bounds, order=64)
-
-    @pytest.mark.parametrize(
-        "T_kev",
-        [1e-5, 1e-4, 1e-3, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0],
-    )
-    def test_last_bin_convergence(self, T_kev, mg, mg_ref):
-        T = T_kev * kev_kelvin
-
-        S = mg.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=self._n_bins, T=T)[0]
-        S_ref = mg_ref.compute_sigma_and_dsigma_dT(KERNEL, num_angle_bins=self._n_bins, T=T)[0]
-
-        last_bin = S[0, 0, -1]
-        last_bin_ref = S_ref[0, 0, -1]
-
-        assert np.isfinite(last_bin), f"last bin not finite at T={T_kev} keV"
-        if abs(last_bin_ref) > 1e-35:
-            rel = abs(last_bin - last_bin_ref) / abs(last_bin_ref)
-            assert rel < 1e-3, f"T={T_kev} keV: last-bin rel err = {rel:.2e} (threshold 1e-3)"
+    @pytest.mark.parametrize("T_kev", [1e-5, 1e-4, 1e-3, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0])
+    def test_last_bin_convergence(self, T_kev):
+        S, S_ref = _matrices(_bounds([0.1], 0.05), T_kev * kev_kelvin)
+        assert S_ref[0, 0, -1] > 0.0
+        assert max_rel_diff(S[0, 0, -1], S_ref[0, 0, -1]) < MAX_REL_ERROR

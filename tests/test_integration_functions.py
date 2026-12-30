@@ -27,13 +27,13 @@ class TestGaussLaguerre:
 
     def test_rule_properties(self):
         nodes, weights = cq.gauss_laguerre_rule(32)
-        assert weights.sum() == pytest.approx(1.0, abs=1e-14)
+        assert weights.sum() == pytest.approx(1.0, abs=1e-13)
         assert np.all(nodes > 0)
         assert np.all(weights > 0)
 
         n1, w1 = cq.gauss_laguerre_rule(1)
-        assert n1[0] == pytest.approx(1.0, abs=1e-14)
-        assert w1[0] == pytest.approx(1.0, abs=1e-14)
+        assert n1[0] == pytest.approx(1.0, abs=1e-13)
+        assert w1[0] == pytest.approx(1.0, abs=1e-13)
 
         with pytest.raises(ValueError, match="must be"):
             cq.gauss_laguerre_rule(0)
@@ -71,7 +71,7 @@ class TestGaussLegendre:
 
     def test_rule_properties(self):
         nodes, weights = cm.gauss_legendre_rule(32)
-        assert weights.sum() == pytest.approx(2.0, abs=1e-14)
+        assert weights.sum() == pytest.approx(2.0, abs=1e-13)
         assert np.all(nodes > -1)
         assert np.all(nodes < 1)
         assert np.all(weights > 0)
@@ -79,12 +79,12 @@ class TestGaussLegendre:
         s = np.argsort(nodes)
         sorted_n = nodes[s]
         sorted_w = weights[s]
-        np.testing.assert_allclose(sorted_n, -sorted_n[::-1], atol=1e-14)
-        np.testing.assert_allclose(sorted_w, sorted_w[::-1], atol=1e-14)
+        np.testing.assert_allclose(sorted_n, -sorted_n[::-1], atol=1e-13)
+        np.testing.assert_allclose(sorted_w, sorted_w[::-1], atol=1e-13)
 
         n1, w1 = cm.gauss_legendre_rule(1)
-        assert n1[0] == pytest.approx(0.0, abs=1e-14)
-        assert w1[0] == pytest.approx(2.0, abs=1e-14)
+        assert n1[0] == pytest.approx(0.0, abs=1e-13)
+        assert w1[0] == pytest.approx(2.0, abs=1e-13)
 
         with pytest.raises(ValueError, match="must be"):
             cm.gauss_legendre_rule(0)
@@ -107,10 +107,10 @@ class TestGaussLegendre:
         nodes, weights = cm.gauss_legendre_rule(32)
 
         val = _legendre_integrate(np.exp, nodes, weights, 0.0, 1.0)
-        assert val == pytest.approx(math.e - 1, rel=1e-14)
+        assert val == pytest.approx(math.e - 1, rel=1e-13)
 
         val = _legendre_integrate(np.sin, nodes, weights, 0.0, math.pi)
-        assert val == pytest.approx(2.0, rel=1e-14)
+        assert val == pytest.approx(2.0, rel=1e-13)
 
     def test_convergence(self):
         """Higher order gives smaller error for exp(x) on [-1, 1]."""

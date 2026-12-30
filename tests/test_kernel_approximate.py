@@ -20,14 +20,13 @@ APPROXIMATE_POINTS = [
 @pytest.mark.parametrize("E_kev,Ep_kev,xi,T_kev", APPROXIMATE_POINTS)
 def test_approximate_kernel_below_one_percent(E_kev, Ep_kev, xi, T_kev):
     approximate = mace.ComptonKernelApproximate()
-    reference = mace.ComptonKernelQuadrature(256, mace.QuadratureForm.PostIBP)
+    reference = mace.ComptonKernelSolver()
     E = E_kev * mace.kev
     E_prime = Ep_kev * mace.kev
     T = T_kev * mace.kev_kelvin
 
     expected = reference.sigma_E(E, E_prime, xi, T)
-    if expected.estimated_rel_error > 1e-5:
-        pytest.skip("quadrature reference is not converged")
+    assert expected.estimated_rel_error < 1e-5
     result = approximate.sigma_E(E, E_prime, xi, T)
     assert result.value > 0.0
     assert relative_difference(result.value, expected.value) < 0.01
