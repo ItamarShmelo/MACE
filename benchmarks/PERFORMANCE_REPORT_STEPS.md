@@ -149,7 +149,7 @@ E ≫ kT in cold material, up to 0.1 with a uniform weight at 1e4 K, and up to 2
 | 20 | End the E integral where a Planck or Wien weight has died out | 7 (Q4), simpler | done, changes values |
 | 21 | Asymptotic series: one recurrence without divisions | – | done, changes values |
 | 22 | Return zero at once where the prefactor σ₀ underflows | – | done |
-| 23 | Double-double parameters: compute only what the series needs | – | candidate |
+| 23 | Compute Ψ and A± only where they are used | – | done |
 | 24 | Double-double power series: convergence tests in double | – | candidate |
 | 25 | Rational kernel: evaluate the eight poles together | – | candidate |
 
@@ -2438,6 +2438,91 @@ have few zeros and lose about 1%. Marking the branch `[[unlikely]]` does not cha
 
 All values and error estimates at the 643,024 accuracy points are the same with both solvers, and so are all the
 matrices above. Only `terms_used` differs: it is 0 where σ₀ = 0.
+
+All tests pass on the portable and the native build: 1803 each, and 2 OpenMP tests each. No
+compiler warnings. `clang-tidy` and `clang-format` report nothing.
+
+## Step 23. Compute Ψ and A± only where they are used
+
+### 23.1 Problem
+
+`compute_params` derives all kinematic parameters of a call. In the profile of step 22 at kT = 1 keV
+(8 groups, one thread) it is third and fourth:
+
+```text
+30.83%  asymptotic_series<DoubleDouble>
+20.51%  asymptotic_series<double>
+16.14%  compute_params<DoubleDouble>
+ 7.38%  compute_params<double>
+```
+
+Three of its results are not used by every method:
+
+| Parameter | Asymptotic | Rational | Power series | Quadrature |
+|---|:-:|:-:|:-:|:-:|
+| G | yes | – | yes | yes |
+| A₊, A₋, Ψ | – | – | yes | yes |
+
+`perf annotate` gives the share of each instruction, and `addr2line` the source line it comes from.
+The lines of A± and Ψ in the double-double version:
+
+```text
+share  div+sqrt  source line
+ 1.4%     2     T const s_over_tau_a2 = p.s / (tau_t * a2);
+ 0.5%     0     p.A_plus = p.G - s_over_tau_a2;
+ 1.8%     0     p.A_minus = p.G + s_over_tau_a2;
+ 6.3%     2     p.Psi = two * tau_t * gamma_t * gamma_p_t / p.q +
+ 4.5%     2             p.s / a2 * (p.alpha_plus + p.alpha_minus) +
+ 8.3%     2             (p.rho_plus * p.alpha_plus - p.rho_minus * p.alpha_minus) / p.a;
+22.8%     8     together, of 28 divisions and 4 square roots in the function
+```
+
+In the version for `double` the same lines have 44% of the samples.
+
+### 23.2 Change
+
+- Ψ is a function of its own, `Psi_Kershaw`. The power series and the quadrature call it.
+- Both compute A± = G ∓ s/(τa²) where they need them.
+- What is left in `compute_params` does not depend on the temperature, so it has no `tau` argument.
+
+The formulas are the same.
+
+### 23.3 Result
+
+The double-double version has 20 divisions instead of 28. Time per call, hybrid solver unless noted:
+
+| Call | Before (ns) | After (ns) |
+|---|---:|---:|
+| asymptotic, double-double, 1 keV | 497 | 470 |
+| asymptotic, double, 1 keV | 88 | 90 |
+| rational, 100 keV | 682 | 676 |
+| power series, double, 100 keV | 249 | 253 |
+| power series, double-double, 100 keV, standard | 3191 | 3195 |
+
+The profile predicts the gain in double-double: `compute_params` takes about 120 ns per call, and
+22.8% of that is 27 ns. In `double` the 44% did not turn into a gain. The samples of an instruction
+include the time it waits for its inputs, here the square roots of α±, which are still needed. Without
+that wait, the few divisions probably overlap with other work.
+
+σ and dσ/dT, native build:
+
+| Matrix | Threads | Before (s) | After (s) | Less time |
+|---|---:|---:|---:|---:|
+| 8 groups, 1 keV | 1 | 3.244 | 3.121 | 3.8% |
+| 8 groups, 10 keV | 1 | 1.833 | 1.791 | 2.3% |
+| 8 groups, 100 keV | 1 | 4.880 | 4.828 | 1.1% |
+| 8 groups, 100 keV, standard solver | 1 | 9.523 | 9.485 | 0.4% |
+| 32 groups, 1 keV | 16 | 0.508 | 0.491 | 3.3% |
+| 32 groups, 10 keV | 16 | 1.012 | 0.989 | 2.3% |
+| 32 groups, 100 keV | 16 | 3.865 | 3.831 | 0.9% |
+| 80 groups up to 300 keV, 1e6 K | 16 | 1.479 | 1.409 | 4.7% |
+| 16 groups up to 500 keV, 1e5 K | 16 | 0.263 | 0.250 | 4.8% |
+
+### 23.4 Accuracy and checks
+
+All values at the 643,024 accuracy points are bit-identical with both solvers, and so are 6,000 random points
+of the quadrature in both of its forms. The matrices are bit-identical, except those of the hybrid solver at 100 keV,
+where some elements change by rounding: at most 1.3e-15 in σ and 3.3e-14 in dσ/dT.
 
 All tests pass on the portable and the native build: 1803 each, and 2 OpenMP tests each. No
 compiler warnings. `clang-tidy` and `clang-format` report nothing.

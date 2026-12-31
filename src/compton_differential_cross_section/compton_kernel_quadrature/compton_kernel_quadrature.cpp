@@ -27,6 +27,10 @@ double compute_IQ_post_ibp(
     double const tau,
     int const NL)
 {
+    double const s_over_tau_a2 = p.s / (tau * (p.a * p.a));
+    double const A_plus = p.G - s_over_tau_a2;
+    double const A_minus = p.G + s_over_tau_a2;
+
     auto integrand = [&](double const x) -> double {
         double const rho = tau * x;
 
@@ -40,8 +44,8 @@ double compute_IQ_post_ibp(
         double const inv_sqrt_Rm = 1.0 / std::sqrt(Rm);
 
         double const tau_a = tau * p.a;
-        double const H = (p.A_plus - rp / tau_a) * inv_sqrt_Rp +
-                         (-p.A_minus + rm / tau_a) * inv_sqrt_Rm;
+        double const H = (A_plus - rp / tau_a) * inv_sqrt_Rp +
+                         (-A_minus + rm / tau_a) * inv_sqrt_Rm;
 
         return tau * H;
     };
@@ -123,6 +127,9 @@ double compute_dIQ_post_ibp(
 {
     double const a2 = p.a * p.a;
     double const tau2 = tau * tau;
+    double const s_over_tau_a2 = p.s / (tau * a2);
+    double const A_plus = p.G - s_over_tau_a2;
+    double const A_minus = p.G + s_over_tau_a2;
 
     auto integrand = [&](double const x) -> double {
         double const rho = tau * x;
@@ -136,8 +143,8 @@ double compute_dIQ_post_ibp(
         double const inv_sqrt_Rp = 1.0 / std::sqrt(Rp);
         double const inv_sqrt_Rm = 1.0 / std::sqrt(Rm);
 
-        double const A_plus_rho = p.A_plus - rp / (tau * p.a);
-        double const A_minus_rho = -p.A_minus + rm / (tau * p.a);
+        double const A_plus_rho = A_plus - rp / (tau * p.a);
+        double const A_minus_rho = -A_minus + rm / (tau * p.a);
 
         double const B_plus = p.s / a2 + rp / p.a;
         double const B_minus = rm / p.a - p.s / a2;
@@ -231,14 +238,14 @@ ComptonResult ComptonKernelQuadrature::sigma_E(
     double const gamma = E / units::me_c2;
     double const gamma_p = E_prime / units::me_c2;
 
-    KershawParams<double> const p =
-        compute_params<double>(gamma, gamma_p, xi, tau);
+    KershawParams<double> const p = compute_params<double>(gamma, gamma_p, xi);
     double const sigma0 = sigma0_E(E, tau, p.lambda_plus);
 
     if (form_ == QuadratureForm::PostIntegrationByParts) {
         double const IQ_hi = compute_IQ_post_ibp(p, tau, NL_);
         double const IQ_lo = compute_IQ_post_ibp(p, tau, NL_ / 2);
-        double const value = sigma0 * (p.Psi + IQ_hi);
+        double const Psi = Psi_Kershaw(p, gamma, gamma_p, tau);
+        double const value = sigma0 * (Psi + IQ_hi);
 
         double const abs_err = std::abs(sigma0) * std::abs(IQ_hi - IQ_lo);
         double const rel_err =
@@ -276,8 +283,7 @@ ComptonResult ComptonKernelQuadrature::dsigma_E_dT(
     double const gamma = E / units::me_c2;
     double const gamma_p = E_prime / units::me_c2;
 
-    KershawParams<double> const p =
-        compute_params<double>(gamma, gamma_p, xi, tau);
+    KershawParams<double> const p = compute_params<double>(gamma, gamma_p, xi);
     double const sigma0 = sigma0_E(E, tau, p.lambda_plus);
     double const kappa_val = kappa_ratio(tau);
 
@@ -285,7 +291,8 @@ ComptonResult ComptonKernelQuadrature::dsigma_E_dT(
         double const dlnSig0 =
             (p.lambda_plus - kappa_val) / (tau * tau) - 3.0 / tau;
         double const dPsi_dtau = 2.0 * gamma * gamma_p / p.q;
-        double const non_integral = dlnSig0 * p.Psi + dPsi_dtau;
+        double const Psi = Psi_Kershaw(p, gamma, gamma_p, tau);
+        double const non_integral = dlnSig0 * Psi + dPsi_dtau;
 
         double const dIQ_hi = compute_dIQ_post_ibp(p, tau, NL_, kappa_val);
         double const dIQ_lo = compute_dIQ_post_ibp(p, tau, NL_ / 2, kappa_val);

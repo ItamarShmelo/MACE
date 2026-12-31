@@ -567,7 +567,7 @@ constexpr int SERIES_CONVERGED_STREAK = 2;
 } // namespace constants
 
 /**
- * @brief Pre-computed kinematic parameters for a given (γ, γ', ξ, τ).
+ * @brief Pre-computed kinematic parameters for a given (γ, γ', ξ).
  *
  * Derived quantities used by both quadrature and series evaluations:
  *   a  = 1 − ξ                         (related to momentum transfer)
@@ -577,27 +577,24 @@ constexpr int SERIES_CONVERGED_STREAK = 2;
  *   λ₊ = (γ'−γ)/2 + Δ                  (min electron Lorentz factor)
  *   ρ₊ = λ₊ + γ,  ρ₋ = λ₊ − γ'        (shifted momentum parameters)
  *   α± = 1/√(ρ±² + ω²)                 (appear in boundary terms)
- *   G, A±, Ψ                            (combined constants for the integrand)
+ *   G  = −γγ' + 2/a + 2/(γγ'a²)        (combined constant for the integrand)
  */
 template <typename T> struct KershawParams {
     T a, s, q, omega2;
     T Delta, lambda_plus, rho_plus, rho_minus;
     T alpha_plus, alpha_minus;
-    T G, A_plus, A_minus, Psi;
+    T G;
 };
 
 /**
  * @brief Compute all kinematic parameters from dimensionless energies.
  *
  * This is a pure function (no state); it derives (a, s, q, Δ, λ₊, ρ±, α±,
- * G, A±, Ψ) from the inputs.  Used by both quadrature and series modules.
+ * G) from the inputs.  Used by both quadrature and series modules.
  */
 template <typename T>
-inline KershawParams<T> compute_params(
-    double const gamma,
-    double const gamma_p,
-    double const xi,
-    double const tau)
+inline KershawParams<T>
+compute_params(double const gamma, double const gamma_p, double const xi)
 {
 
     KershawParams<T> p{};
@@ -605,7 +602,6 @@ inline KershawParams<T> compute_params(
     T const gamma_t = static_cast<T>(gamma);
     T const gamma_p_t = static_cast<T>(gamma_p);
     T const xi_t = static_cast<T>(xi);
-    T const tau_t = static_cast<T>(tau);
     T const one = static_cast<T>(1.0);
     T const two = static_cast<T>(2.0);
 
@@ -643,15 +639,25 @@ inline KershawParams<T> compute_params(
     T const a2 = p.a * p.a;
     p.G = -gamma_t * gamma_p_t + two / p.a + two / (gamma_t * gamma_p_t * a2);
 
-    T const s_over_tau_a2 = p.s / (tau_t * a2);
-    p.A_plus = p.G - s_over_tau_a2;
-    p.A_minus = p.G + s_over_tau_a2;
-
-    p.Psi = two * tau_t * gamma_t * gamma_p_t / p.q +
-            p.s / a2 * (p.alpha_plus + p.alpha_minus) +
-            (p.rho_plus * p.alpha_plus - p.rho_minus * p.alpha_minus) / p.a;
-
     return p;
+}
+
+/**
+ * @brief The terms outside the integral after integration by parts.
+ *
+ *   Ψ = 2τγγ'/q + (s/a²)(α₊ + α₋) + (ρ₊α₊ − ρ₋α₋)/a
+ */
+template <typename T>
+inline T Psi_Kershaw(
+    KershawParams<T> const& p,
+    double const gamma,
+    double const gamma_p,
+    double const tau)
+{
+    T const leading = static_cast<T>(2.0) * static_cast<T>(tau) *
+                      static_cast<T>(gamma) * static_cast<T>(gamma_p) / p.q;
+    return leading + p.s / (p.a * p.a) * (p.alpha_plus + p.alpha_minus) +
+           (p.rho_plus * p.alpha_plus - p.rho_minus * p.alpha_minus) / p.a;
 }
 
 /**
@@ -783,7 +789,7 @@ inline KernelParams<Real> make_kernel_params(
         gamma,
         gamma_p,
         tau,
-        compute_params<Real>(gamma, gamma_p, xi, tau)};
+        compute_params<Real>(gamma, gamma_p, xi)};
 }
 
 } // namespace compton

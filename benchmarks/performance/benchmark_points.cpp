@@ -504,8 +504,7 @@ struct Classifier {
         auto const p = compton::compute_params<double>(
             r.E / units::me_c2,
             r.E_prime / units::me_c2,
-            r.xi,
-            tau);
+            r.xi);
         if (tau * std::max(p.alpha_plus, p.alpha_minus) <
             compton::constants::ASYMP_TAU_ALPHA_THRESHOLD) {
             return matches(run(asym, r, derivative)) ? branch::asym_double
@@ -539,8 +538,7 @@ struct Classifier {
         auto const p = compton::compute_params<double>(
             r.E / units::me_c2,
             r.E_prime / units::me_c2,
-            r.xi,
-            tau);
+            r.xi);
         if (tau * std::max(p.alpha_plus, p.alpha_minus) <
             compton::constants::ASYMP_TAU_ALPHA_THRESHOLD) {
             return matches(run(asym, r, derivative)) ? branch::asym_double

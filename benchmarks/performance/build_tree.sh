@@ -11,7 +11,7 @@
 #   build/perf/<tree>/pkg/        importable compton_matrix package
 #   build/perf/<tree>-harness/    compton_points (benchmark_points.cpp)
 # The harness source always comes from the working tree, so for trees before
-# step 14 (no KernelResults) only the modules build.
+# step 23 (compute_params took tau) only the modules build.
 set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 tree="$1"; shift

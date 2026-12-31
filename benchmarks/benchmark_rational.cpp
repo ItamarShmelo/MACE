@@ -109,8 +109,7 @@ bool in_asymptotic_regime(Point const& point)
     auto const p = compton::compute_params<double>(
         point.E / units::me_c2,
         point.E_prime / units::me_c2,
-        point.xi,
-        tau);
+        point.xi);
     return tau * std::max(p.alpha_plus, p.alpha_minus) <
            compton::constants::ASYMP_TAU_ALPHA_THRESHOLD;
 }

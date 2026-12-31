@@ -43,15 +43,13 @@ template <typename T> struct SeriesSums {
 
 /// Σ_E = σ₀ (Ψ + P₊ − P₋) with its error estimate.
 template <typename T>
-ComptonResult sigma_result(
-    SeriesSums<T> const& sums,
-    KershawParams<T> const& p,
-    double const sigma0)
+ComptonResult
+sigma_result(SeriesSums<T> const& sums, T const& Psi, double const sigma0)
 {
     using namespace details;
 
     T const diff = sums.P_plus - sums.P_minus;
-    T const normalized = p.Psi + diff;
+    T const normalized = Psi + diff;
     T const value = sigma0 * normalized;
 
     constexpr double T_EPS = MachineEps<T>::value;
@@ -59,7 +57,7 @@ ComptonResult sigma_result(
 
     T const cancel_P = (param_abs(sums.P_plus) + param_abs(sums.P_minus)) /
                        (param_abs(diff) + T(EPS_TINY));
-    T const cancel_Psi = (param_abs(p.Psi) + param_abs(diff)) /
+    T const cancel_Psi = (param_abs(Psi) + param_abs(diff)) /
                          (param_abs(normalized) + T(EPS_TINY));
 
     T const trunc_rel = sums.P_term_mag / norm_abs;
@@ -79,7 +77,7 @@ ComptonResult sigma_result(
 template <typename T>
 ComptonResult dsigma_dtau_result(
     SeriesSums<T> const& sums,
-    KershawParams<T> const& p,
+    T const& Psi,
     double const sigma0,
     T const& dPsi_const,
     T const& dlnSig0)
@@ -88,7 +86,7 @@ ComptonResult dsigma_dtau_result(
 
     T const diff = sums.P_plus - sums.P_minus;
     T const ddiff = sums.dP_plus - sums.dP_minus;
-    T const sigma_term = dlnSig0 * (p.Psi + diff);
+    T const sigma_term = dlnSig0 * (Psi + diff);
     T const deriv_normalized = dPsi_const + ddiff + sigma_term;
     T const value = sigma0 * deriv_normalized;
 
@@ -104,8 +102,8 @@ ComptonResult dsigma_dtau_result(
 
     T const cancel_P = (param_abs(sums.P_plus) + param_abs(sums.P_minus)) /
                        (param_abs(diff) + T(EPS_TINY));
-    T const cancel_Psi = (param_abs(p.Psi) + param_abs(diff)) /
-                         (param_abs(p.Psi + diff) + T(EPS_TINY));
+    T const cancel_Psi = (param_abs(Psi) + param_abs(diff)) /
+                         (param_abs(Psi + diff) + T(EPS_TINY));
 
     T const abs_err_dP_path =
         param_abs(dPsi_plus_ddiff) * cancel_dP * cancel_dPsi;
@@ -170,8 +168,9 @@ ComptonPowerSeries::power_series(KernelParams<T> const& params) const
     T amp_minus(1.0);
 
     T const two_over_a = T(2.0) / p.a;
-    T coeff_inc_plus = p.A_plus;
-    T coeff_inc_minus = p.A_minus;
+    T const s_over_tau_a2 = p.s / (tau_t * (p.a * p.a));
+    T coeff_inc_plus = p.G - s_over_tau_a2;  // A_+
+    T coeff_inc_minus = p.G + s_over_tau_a2; // A_-
 
     T const lk = T(to_double(p.lambda_plus)) - T(kappa_ratio(params.tau));
     T const s_over_tau2_a2 = p.s / (tau_t * tau_t * p.a * p.a);
@@ -184,6 +183,7 @@ ComptonPowerSeries::power_series(KernelParams<T> const& params) const
     T const dPsi_const = T(2.0 * params.gamma * params.gamma_p) / p.q;
     T const dlnSig0 = lk / tau2 - T(3.0) * inv_tau;
     T const abs_dlnSig0 = param_abs(dlnSig0);
+    T const Psi = Psi_Kershaw(p, params.gamma, params.gamma_p, params.tau);
 
     SeriesSums<T> sums;
     int streak = 0;
@@ -198,7 +198,7 @@ ComptonPowerSeries::power_series(KernelParams<T> const& params) const
         sums.P_term_mag = param_abs(t_plus) + param_abs(t_minus);
         sums.terms_used = n + 1;
 
-        T const normalized = p.Psi + (sums.P_plus - sums.P_minus);
+        T const normalized = Psi + (sums.P_plus - sums.P_minus);
 
         T const n_over_tau = T(static_cast<double>(n)) * inv_tau;
 
@@ -232,9 +232,13 @@ ComptonPowerSeries::power_series(KernelParams<T> const& params) const
         streak = small ? streak + 1 : 0;
         if (streak >= SERIES_CONVERGED_STREAK) {
             return {
-                .sigma = sigma_result(sums, p, sigma0),
-                .dsigma_dT = per_kelvin(
-                    dsigma_dtau_result(sums, p, sigma0, dPsi_const, dlnSig0))};
+                .sigma = sigma_result(sums, Psi, sigma0),
+                .dsigma_dT = per_kelvin(dsigma_dtau_result(
+                    sums,
+                    Psi,
+                    sigma0,
+                    dPsi_const,
+                    dlnSig0))};
         }
 
         T const inv_np1 = T(1.0) / T(n + 1.0);
