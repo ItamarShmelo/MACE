@@ -20,7 +20,7 @@ units, defined in [units.hpp](../../src/utilities/units.hpp).
 
 ## Special functions
 
-In `compton_matrix._compton_differential_cross_section`; see
+In `compton_matrix._compton_kernels`; see
 [special functions](../algorithms/special_functions.md).
 
 | Function | Returns |
@@ -75,4 +75,4 @@ Reaching `max_depth` is not reported. The last two use the log and rlog
 [substitutions](../algorithms/multigroup_quadrature.md#panel-rules) and need
 a > 0.
 
-<!-- documents: src/utilities/units.hpp, src/utilities/bind/_units.cpp, src/utilities/bind/_utilities.cpp, src/utilities/gauss_legendre.hpp, src/utilities/gauss_laguerre.hpp, src/compton_multigroup/bind/_compton_multigroup.cpp; at: 0820449 -->
+<!-- documents: src/utilities/units.hpp, src/utilities/bind/_units.cpp, src/utilities/bind/_utilities.cpp, src/utilities/gauss_legendre.hpp, src/utilities/gauss_laguerre.hpp, src/compton_multigroup/bind/_compton_multigroup.cpp; at: f61d8d6 -->

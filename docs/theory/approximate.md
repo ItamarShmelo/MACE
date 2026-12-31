@@ -5,7 +5,7 @@ Padé approximants and one exponential. It is fast and has no series to converge
 but it is an expansion in $\tau$ and loses accuracy in hot plasma. The formula is
 derived in the appendix "Explicit Fifth-Order Thermal Compton Kernel" of the
 MACE paper, where it is called $\mathcal K_{G5}$. The code is
-[compton_kernel_approximate.cpp](../../src/compton_differential_cross_section/compton_kernel_approximate/compton_kernel_approximate.cpp).
+[compton_kernel_approximate.cpp](../../src/compton_kernel_alternatives/compton_kernel_approximate/compton_kernel_approximate.cpp).
 The symbols are those of the [kernel](kernel.md) page.
 
 ## Formula
@@ -106,4 +106,4 @@ the code to 1.4e-9 at six points, and at the seventh to 5e-5, the loss of digits
 just described. Its temperature derivative agrees with a central difference to
 5e-9 at two points.
 
-<!-- documents: src/compton_differential_cross_section/compton_kernel_approximate/compton_kernel_approximate.cpp, src/compton_differential_cross_section/compton_kernel_approximate/compton_kernel_approximate.hpp; at: 0820449 -->
+<!-- documents: src/compton_kernel_alternatives/compton_kernel_approximate/compton_kernel_approximate.cpp, src/compton_kernel_alternatives/compton_kernel_approximate/compton_kernel_approximate.hpp; at: f61d8d6 -->

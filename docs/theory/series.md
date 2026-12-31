@@ -9,7 +9,7 @@ The symbols are those of the kernel page.
 ## Power series
 
 KPB Eq. (15), coded in
-[compton_kernel_power_series.cpp](../../src/compton_differential_cross_section/compton_kernel_power_series/compton_kernel_power_series.cpp):
+[compton_kernel_power_series.cpp](../../src/compton_kernel_solver/compton_kernel_power_series/compton_kernel_power_series.cpp):
 
 $$
 \Sigma_E = \sigma_0 (\Psi + P_+ - P_-), \qquad
@@ -68,7 +68,7 @@ the sum in double-double.
 ## Asymptotic series
 
 KPB Eq. (16), in the arrangement of the MACE paper's appendix, coded in
-[compton_kernel_asymptotic_series.cpp](../../src/compton_differential_cross_section/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.cpp):
+[compton_kernel_asymptotic_series.cpp](../../src/compton_kernel_solver/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.cpp):
 
 $$
 \Sigma_E = \sigma_0\left[\frac{2\tau\gamma\gamma'}{q} + \sum_n T_n\right]
@@ -116,7 +116,7 @@ $$
 ## Which one to use
 
 Both are exact expansions of the same function, so the choice is one of cost and
-of rounding error. `ComptonKernelSolver` switches at $\tau\alpha = 0.035$; see
+of rounding error. The solvers switch at $\tau\alpha = 0.035$; see
 [solver dispatch](../algorithms/solver_dispatch.md).
 
 ## What was checked
@@ -131,7 +131,7 @@ comparing with the integral of the kernel page:
   $\tau\alpha = 0.043$, with 14 terms, 1.8e-7 for $\Sigma_E$ and 5.6e-6 for the
   derivative, which shows the limit of this series.
 
-The derivative of the power series was compared only through the output of the
-solver, which agrees with the integral to 2.4e-10.
+The derivative of the power series was compared only through the output of
+`ComptonKernelSeriesSolver`, which agrees with the integral to 2.4e-10.
 
-<!-- documents: src/compton_differential_cross_section/compton_kernel_power_series/compton_kernel_power_series.cpp, src/compton_differential_cross_section/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.cpp; at: 0820449 -->
+<!-- documents: src/compton_kernel_solver/compton_kernel_power_series/compton_kernel_power_series.cpp, src/compton_kernel_solver/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.cpp; at: f61d8d6 -->

@@ -43,7 +43,7 @@ values, abs_errors = kernel.sigma_E_vec(E, E_prime, 0.2, T)
 The second array of the `_vec` methods is the **absolute** error. The definition
 of the kernel is in [theory](../theory/kernel.md).
 
-For `ComptonKernelSolver` and `ComptonKernelHybridSolver`, `sigma_E` or
+For `ComptonKernelSolver` and `ComptonKernelSeriesSolver`, `sigma_E` or
 `dsigma_E_dT` alone costs as much as both values together.
 
 ## ComptonResult
@@ -63,10 +63,24 @@ exactly 1.
 
 They choose a method for every point. See
 [solver dispatch](../algorithms/solver_dispatch.md) for the rules and the
-accuracy. Only these classes are accepted by
-[`ComptonMultigroupKernel`](multigroup.md).
+accuracy. All three derive from the abstract class `ComptonKernelSolverBase`, which is
+what [`ComptonMultigroupKernel`](multigroup.md) accepts. To test for any solver, use
+`isinstance(kernel, cm.ComptonKernelSolverBase)`; the solvers are not subclasses of each
+other.
 
-### `ComptonKernelSolver(...)`
+### `ComptonKernelSolver(*, verbose=False)`
+
+The default: the two series and the rational kernel. With `verbose=True` it prints a
+warning to stderr if a value fails. The argument must be given by name; anything else
+raises `TypeError`.
+
+Until commit f61d8d6 this class was called `ComptonKernelHybridSolver`, and
+`ComptonKernelSolver` was the class below. Code that passes thresholds needs
+`ComptonKernelSeriesSolver` now.
+
+### `ComptonKernelSeriesSolver(...)`
+
+The two series alone. Use it to check a result without the rational kernel.
 
 | Parameter | Default | Meaning |
 |---|---|---|
@@ -80,10 +94,6 @@ accuracy. Only these classes are accepted by
 The arguments are not checked. A threshold much below 0.035 lets the power
 series run where it can
 [converge falsely](../algorithms/kernel_evaluation.md#power-series).
-
-### `ComptonKernelHybridSolver(verbose=False)`
-
-Uses the rational kernel in place of the power series in double-double.
 
 ### `ComptonKernelApproximateSolver(verbose=False)`
 
@@ -136,4 +146,4 @@ With the solvers, compare `estimated_abs_error` with 1 to recognize a failure. A
 value of 0 with an error of 0 is not a failure: the kernel is then too small for
 a double.
 
-<!-- documents: src/compton_differential_cross_section/bind/_compton_differential_cross_section.cpp, src/compton_common/bind/_compton_common.cpp, src/utilities/bind_helpers.hpp; at: 0820449 -->
+<!-- documents: src/compton_kernel_solver/bind/_compton_kernels.cpp, src/compton_common/bind/_compton_common.cpp, src/utilities/bind_helpers.hpp; at: f61d8d6 -->

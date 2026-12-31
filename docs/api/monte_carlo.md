@@ -67,4 +67,4 @@ Results with the same seed also depend on the number of OpenMP threads.
 With `discard_out_of_grid=False`, the [multipliers](multipliers.md) that look up
 groups also use the nearest group for a photon that leaves the grid.
 
-<!-- documents: src/compton_multigroup/bind/_compton_multigroup.cpp, src/compton_multigroup/compton_multigroup_monte_carlo/compton_multigroup_monte_carlo.cpp; at: 0820449 -->
+<!-- documents: src/compton_multigroup/bind/_compton_multigroup.cpp, src/compton_multigroup/compton_multigroup_monte_carlo/compton_multigroup_monte_carlo.cpp; at: f61d8d6 -->

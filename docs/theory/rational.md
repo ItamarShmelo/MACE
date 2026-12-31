@@ -3,7 +3,7 @@
 Section 5 of KPB replaces the function $1/\sqrt{R}$ in the [kernel](kernel.md)
 integral by a rational function. The integral then becomes a finite sum of
 exponential integrals, with no cancellation between long sums. The code is
-[compton_kernel_rational.cpp](../../src/compton_differential_cross_section/compton_kernel_rational/compton_kernel_rational.cpp).
+[compton_kernel_rational.cpp](../../src/compton_kernel_solver/compton_kernel_rational/compton_kernel_rational.cpp).
 The symbols are those of the kernel page.
 
 ## Fit
@@ -109,4 +109,4 @@ other. Both differ from the exact integral by 3e-13 to 6e-11, which is the error
 of the fit. The derivative was checked by reading, and by the project's own
 tests in [test_kernel_rational.py](../../tests/test_kernel_rational.py).
 
-<!-- documents: src/compton_differential_cross_section/compton_kernel_rational/compton_kernel_rational.cpp, src/compton_differential_cross_section/compton_kernel_rational/compton_kernel_rational.hpp; at: 0820449 -->
+<!-- documents: src/compton_kernel_solver/compton_kernel_rational/compton_kernel_rational.cpp, src/compton_kernel_solver/compton_kernel_rational/compton_kernel_rational.hpp; at: f61d8d6 -->

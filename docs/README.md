@@ -38,7 +38,7 @@ Measured errors and what to do about them are in
 | Task | Class |
 |---|---|
 | $\Sigma_E$ or $\partial\Sigma_E/\partial T$ at a point, any energy | `ComptonKernelSolver` |
-| The same, faster in hot plasma at low photon energy | `ComptonKernelHybridSolver` |
+| A check that does not depend on the rational kernel | `ComptonKernelSeriesSolver` |
 | Matrices for which errors of a few percent per entry are acceptable | `ComptonKernelApproximateSolver` |
 | Group matrices $\sigma$ and $d\sigma/dT$ | `ComptonMultigroupKernel` with one of the three solvers above |
 | An independent check of a matrix | `ComptonMonteCarloKernel` |
@@ -114,9 +114,11 @@ about 32 significant digits, implemented in
   [steps](https://github.com/ItamarShmelo/MACE/blob/performance-analysis/benchmarks/PERFORMANCE_REPORT_STEPS.md),
   [rational kernel](https://github.com/ItamarShmelo/MACE/blob/performance-analysis/benchmarks/COMPTON_KERNEL_RATIONAL_REPORT.md),
   [approximate kernel](https://github.com/ItamarShmelo/MACE/blob/performance-analysis/benchmarks/COMPTON_KERNEL_APPROXIMATE_REPORT.md).
+  They use the [old names](algorithms/solver_dispatch.md#why-it-is-the-default) of the
+  solvers.
 
 "Checked for these docs" marks a comparison that was run while writing them, with a
 build of commit bf33ecc. The points on the [kernel](theory/kernel.md) page and all
-Python examples were checked again at commit 0820449.
+Python examples were checked again at commit f61d8d6.
 
-<!-- documents: src/utilities/units.hpp, python/compton_matrix/__init__.py; at: 0820449 -->
+<!-- documents: src/utilities/units.hpp, python/compton_matrix/__init__.py; at: f61d8d6 -->

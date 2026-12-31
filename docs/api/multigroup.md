@@ -15,7 +15,7 @@ multigroup = cm.ComptonMultigroupKernel(
     weight_function=cm.WienWeightFunction(group_boundaries=boundaries),
 )
 sigma, dsigma_dT = multigroup.compute_sigma_and_dsigma_dT(
-    cm.ComptonKernelHybridSolver(),
+    cm.ComptonKernelSolver(),
     num_angle_bins=4,
     T=10.0 * cm.kev_kelvin,
 )
@@ -45,7 +45,7 @@ compute_sigma_and_dsigma_dT(kernel, T, multiplier=ConstantMultiplier())
 
 | Parameter | Meaning |
 |---|---|
-| `kernel` | a `ComptonKernelSolver`, `ComptonKernelHybridSolver` or `ComptonKernelApproximateSolver` |
+| `kernel` | a `ComptonKernelSolver`, or another [solver](kernels.md#solvers) (any `ComptonKernelSolverBase`) |
 | `num_angle_bins` | number $N \ge 1$ of equal bins of $\xi$ in $[-1, 1]$ |
 | `T` | electron temperature [K], > 0; also the temperature of the weight |
 | `multiplier` | a [multiplier](multipliers.md) |
@@ -123,4 +123,4 @@ are also attributes that can be assigned. **Assigned values are not checked.**
 compare. For cold material and $E \gg kT$, start with `e_panel_order`
 ([known_limitations.md](../../known_limitations.md)).
 
-<!-- documents: src/compton_multigroup/bind/_compton_multigroup.cpp, src/compton_multigroup/compton_multigroup_deterministic/compton_multigroup_deterministic.cpp; at: 0820449 -->
+<!-- documents: src/compton_multigroup/bind/_compton_multigroup.cpp, src/compton_multigroup/compton_multigroup_deterministic/compton_multigroup_deterministic.cpp; at: f61d8d6 -->

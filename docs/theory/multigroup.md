@@ -151,4 +151,4 @@ Checked for these docs with a Wien weight, $kT = 50$ keV and the groups 10–30 
 above, evaluated by plain composite Gauss–Legendre quadrature. $d\sigma/dT$ agrees
 with a central difference of $\sigma$ to 2e-7 of $\sigma/T$.
 
-<!-- documents: src/compton_multigroup/compton_multigroup_deterministic/compton_multigroup_deterministic.hpp, src/compton_multigroup/compton_multigroup_deterministic/compton_multigroup_deterministic.cpp, src/kernel_multipliers/bind/_compton_kernel_multipliers.cpp; at: 0820449 -->
+<!-- documents: src/compton_multigroup/compton_multigroup_deterministic/compton_multigroup_deterministic.hpp, src/compton_multigroup/compton_multigroup_deterministic/compton_multigroup_deterministic.cpp, src/kernel_multipliers/bind/_compton_kernel_multipliers.cpp; at: f61d8d6 -->

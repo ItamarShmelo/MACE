@@ -53,4 +53,4 @@ be two consecutive group boundaries. The methods do not check their arguments.
 A Python subclass cannot define a new weight: the matrix classes ignore
 overridden methods and call the C++ ones.
 
-<!-- documents: src/compton_multigroup/bind/_compton_multigroup.cpp, src/compton_multigroup/weight_function.cpp; at: 0820449 -->
+<!-- documents: src/compton_multigroup/bind/_compton_multigroup.cpp, src/compton_multigroup/weight_function.cpp; at: f61d8d6 -->

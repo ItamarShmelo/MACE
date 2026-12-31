@@ -202,10 +202,10 @@ Checked for these docs at seven points with $kT$ from 0.5 to 100 keV and $E$ fro
 | 300 | 250 | 0.5 | 100 |
 
 - They agree with each other to 3e-18 or better.
-- `ComptonKernelSolver` agrees with them to 3.4e-10 for $\Sigma_E$ and 2.4e-10 for
-  $\partial\Sigma_E/\partial T$.
-- `ComptonKernelSolver` satisfies detailed balance to 4e-11.
-- Other points can be less accurate, since the solver accepts reported errors of up to
+- `ComptonKernelSolver` agrees with them to 4.4e-11 for $\Sigma_E$ and 2.2e-10 for
+  $\partial\Sigma_E/\partial T$, and `ComptonKernelSeriesSolver` to 3.4e-10 and 2.4e-10.
+- Both satisfy detailed balance to 4e-11.
+- Other points can be less accurate, since the solvers accept reported errors of up to
   1e-7.
 - Both widths and both peak positions agree with finite differences of
   $\lambda_+$.

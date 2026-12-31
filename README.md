@@ -24,8 +24,8 @@ angular bins.
 ## Capabilities
 
 - Pointwise thermal Compton kernels and temperature derivatives.
-- Adaptive evaluation using convergent and asymptotic series, with an
-  optional hybrid solver that also uses Kershaw's rational approximation.
+- Adaptive evaluation using convergent and asymptotic series and Kershaw's
+  rational approximation.
 - Deterministic multigroup and multiangle integration.
 - Independent Monte Carlo matrix estimation.
 - Full multigroup temperature derivatives, including the spectral weight and
@@ -105,37 +105,41 @@ summed over angles, is below `cutoff_ratio` times the diagonal are skipped and
 stay zero in both matrices. The default is 1e-8. Pass
 `config=MACE.MGIntegrationConfig(cutoff_ratio=None)` to compute every group.
 
-### Hybrid kernel solver
+### Kernel solvers
 
-`ComptonKernelHybridSolver` selects among the asymptotic series, the
-double-precision power series and Kershaw's order-15 rational approximation
-from Section 5. Every evaluation returns the kernel and its analytic
-temperature derivative together.
+A solver chooses a method for every point and returns the kernel and its
+analytic temperature derivative together. `ComptonKernelSolver` is the default:
 
-```python
-kernel = MACE.ComptonKernelHybridSolver()
-T = 100.0 * MACE.kev_kelvin
-sigma, dsigma_dT = multigroup.compute_sigma_and_dsigma_dT(kernel, num_angle_bins=4, T=T)
-```
+- At cold points it uses the asymptotic series. Where that series reports a
+  relative error of 1e-7 or more for either value, even in double-double, and
+  both photon energies are below the electron rest energy (about 511 keV), it
+  also evaluates Kershaw's rational approximation of order 15, Eq. (38). It
+  keeps, for each value, the result with the smaller reported error.
+- At hotter points it uses the double-precision power series when the sum is
+  short and both values pass the error check, and Eq. (38) for long sums and
+  cancellation.
+- If either photon energy reaches 511 keV, hot points use the double-precision
+  power series alone.
 
-At cold points the solver uses the standard asymptotic series. At the few
-points where that series reports a relative error of 1e-7 or more for either
-value, it also evaluates Kershaw's Eq. (38) and keeps, for each value, the
-result with the smaller reported error. At hotter points it uses the
-double-precision power series when the sum is short and both values pass the
-error check. Eq. (38) handles long
-sums and cancellation.
-If either photon energy reaches the electron rest energy (about 511 keV),
-the hot branch uses the double power series alone. There is no
-double-double power-series retry. `ComptonKernelSolver` remains the default
-in the examples.
+Two other solvers can be passed to the multigroup integration in its place:
+
+| Solver | Use |
+|---|---|
+| `ComptonKernelSeriesSolver` | A check that does not depend on Eq. (38). It uses only the two series, is slower at hot points, and has adjustable thresholds |
+| `ComptonKernelApproximateSolver` | Matrices for which errors of a few percent per entry are acceptable |
+
+**Changed names.** `ComptonKernelSolver` used to be the series solver, which is
+now `ComptonKernelSeriesSolver`. The present default was called
+`ComptonKernelHybridSolver`, a name that no longer exists. Code that passes
+thresholds needs `ComptonKernelSeriesSolver`. Results of code that uses
+`ComptonKernelSolver` can change slightly.
 
 For pointwise comparisons, `ComptonKernelRational` evaluates Eq. (38)
-directly within that energy domain. Both classes support `sigma_E`,
-`dsigma_E_dT` and their `_vec` variants. The solvers also have
-`sigma_E_and_dsigma_E_dT`, which costs the same as either value alone. See the
-[accuracy and timing report](https://github.com/ItamarShmelo/MACE/blob/performance-analysis/benchmarks/COMPTON_KERNEL_RATIONAL_REPORT.md)
-for the switching criteria and measured speedups.
+directly, for photon energies below 511 keV. All of these classes support
+`sigma_E`, `dsigma_E_dT` and their `_vec` variants. The solvers also have
+`sigma_E_and_dsigma_E_dT`. See
+[choosing the method](docs/algorithms/solver_dispatch.md) for the rules, the
+reasons and the measured accuracy.
 
 ## Examples
 

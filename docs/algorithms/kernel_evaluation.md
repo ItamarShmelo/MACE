@@ -110,7 +110,8 @@ choice.
 | 0.02 – 0.035 | 0.03% |
 | above 0.035 | 0.004% |
 
-`ComptonKernelSolver` does not use this series below $\tau\alpha = 0.035$.
+With their default settings, the solvers do not use this series below
+$\tau\alpha = 0.035$.
 
 ## Asymptotic series
 
@@ -222,4 +223,4 @@ $N(\tau)$ or of the truncation after $\tau^5$. `terms_used` is 6.
 It never throws. Invalid input, a singular system or an amplitude that is not
 positive gives `FAILED_RESULT`. If the exponential underflows it returns zero.
 
-<!-- documents: src/compton_differential_cross_section/compton_kernel_quadrature/compton_kernel_quadrature.cpp, src/compton_differential_cross_section/compton_kernel_power_series/compton_kernel_power_series.cpp, src/compton_differential_cross_section/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.cpp, src/compton_differential_cross_section/compton_kernel_rational/compton_kernel_rational.cpp, src/compton_differential_cross_section/compton_kernel_approximate/compton_kernel_approximate.cpp; at: 0820449 -->
+<!-- documents: src/compton_kernel_alternatives/compton_kernel_quadrature/compton_kernel_quadrature.cpp, src/compton_kernel_solver/compton_kernel_power_series/compton_kernel_power_series.cpp, src/compton_kernel_solver/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.cpp, src/compton_kernel_solver/compton_kernel_rational/compton_kernel_rational.cpp, src/compton_kernel_alternatives/compton_kernel_approximate/compton_kernel_approximate.cpp; at: f61d8d6 -->

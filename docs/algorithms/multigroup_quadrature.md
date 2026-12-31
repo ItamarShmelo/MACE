@@ -242,4 +242,4 @@ measurements, are in known_limitations.md. The most important one is single
 elements for photons with $E \gg kT$ in cold material, which need a larger
 `e_panel_order`. The row sums are accurate there.
 
-<!-- documents: src/compton_multigroup/compton_multigroup_deterministic/compton_multigroup_deterministic.cpp, src/compton_multigroup/compton_multigroup_deterministic/compton_multigroup_deterministic.hpp, src/utilities/gauss_legendre.hpp; at: 0820449 -->
+<!-- documents: src/compton_multigroup/compton_multigroup_deterministic/compton_multigroup_deterministic.cpp, src/compton_multigroup/compton_multigroup_deterministic/compton_multigroup_deterministic.hpp, src/utilities/gauss_legendre.hpp; at: f61d8d6 -->
