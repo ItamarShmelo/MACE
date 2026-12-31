@@ -24,6 +24,9 @@ using namespace compton;
 
 namespace {
 
+constexpr char const* VEC_DOC =
+    "Return (values, estimated_abs_error), one element per E' in E_prime_arr";
+
 /// ((S, T, U), (τ∂S/∂τ, τ∂T/∂τ, τ∂U/∂τ), terms_used, cancellation)
 py::tuple pole_terms_to_tuple(ComptonKernelRational::PoleTerms const& terms)
 {
@@ -47,7 +50,7 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
 
     py::module_::import("compton_matrix._compton_common");
 
-    // --- Fast Sazonov K_G5 approximation ---
+    // --- Fast K_G5 approximation ---
     py::class_<ComptonKernelApproximate>(m, "ComptonKernelApproximate")
         .def(py::init<>())
         .def(
@@ -78,7 +81,8 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
             "E"_a,
             "E_prime_arr"_a,
             "xi"_a,
-            "T"_a)
+            "T"_a,
+            VEC_DOC)
         .def(
             "dsigma_E_dT",
             &ComptonKernelApproximate::dsigma_E_dT,
@@ -107,7 +111,8 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
             "E"_a,
             "E_prime_arr"_a,
             "xi"_a,
-            "T"_a);
+            "T"_a,
+            VEC_DOC);
 
     // --- Power Series ---
     py::class_<ComptonPowerSeries>(m, "ComptonPowerSeries")
@@ -152,7 +157,8 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
             "E"_a,
             "E_prime_arr"_a,
             "xi"_a,
-            "T"_a)
+            "T"_a,
+            VEC_DOC)
         .def(
             "dsigma_E_dT",
             &ComptonPowerSeries::dsigma_E_dT,
@@ -181,7 +187,8 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
             "E"_a,
             "E_prime_arr"_a,
             "xi"_a,
-            "T"_a)
+            "T"_a,
+            VEC_DOC)
         .def(
             "dsigma_E_dT_precision_check",
             &ComptonPowerSeries::dsigma_E_dT_precision_check,
@@ -243,7 +250,8 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
             "E"_a,
             "E_prime_arr"_a,
             "xi"_a,
-            "T"_a)
+            "T"_a,
+            VEC_DOC)
         .def(
             "dsigma_E_dT",
             &ComptonKernelAsymptoticSeries::dsigma_E_dT,
@@ -272,7 +280,8 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
             "E"_a,
             "E_prime_arr"_a,
             "xi"_a,
-            "T"_a)
+            "T"_a,
+            VEC_DOC)
         .def(
             "dsigma_E_dT_precision_check",
             &ComptonKernelAsymptoticSeries::dsigma_E_dT_precision_check,
@@ -319,7 +328,8 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
             "E"_a,
             "E_prime_arr"_a,
             "xi"_a,
-            "T"_a)
+            "T"_a,
+            VEC_DOC)
         .def(
             "dsigma_E_dT",
             &ComptonKernelQuadrature::dsigma_E_dT,
@@ -348,7 +358,8 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
             "E"_a,
             "E_prime_arr"_a,
             "xi"_a,
-            "T"_a);
+            "T"_a,
+            VEC_DOC);
 
     m.def(
         "scaled_K2",
@@ -375,7 +386,11 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
         "Compute N-point Gauss-Laguerre nodes and weights");
 
     // --- Solver ---
-    py::class_<ComptonKernelSolver>(m, "ComptonKernelSolver")
+    py::class_<ComptonKernelSolver>(
+        m,
+        "ComptonKernelSolver",
+        "Adaptive solver.  Never raises: a value that it cannot compute is 0 "
+        "with both error estimates equal to 1.")
         .def(
             py::init<double, double, double, double, double, bool>(),
             "asymp_tau_alpha_threshold"_a =
@@ -435,7 +450,8 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
             "E"_a,
             "E_prime_arr"_a,
             "xi"_a,
-            "T"_a)
+            "T"_a,
+            VEC_DOC)
         .def(
             "dsigma_E_dT_vec",
             [](ComptonKernelSolver const& self,
@@ -457,7 +473,8 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
             "E"_a,
             "E_prime_arr"_a,
             "xi"_a,
-            "T"_a);
+            "T"_a,
+            VEC_DOC);
 
     // --- Hybrid solver ---
     py::class_<ComptonKernelHybridSolver, ComptonKernelSolver>(
@@ -499,7 +516,8 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
             "E"_a,
             "E_prime_arr"_a,
             "xi"_a,
-            "T"_a)
+            "T"_a,
+            VEC_DOC)
         .def(
             "dsigma_E_dT_vec",
             [](ComptonKernelHybridSolver const& self,
@@ -521,7 +539,8 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
             "E"_a,
             "E_prime_arr"_a,
             "xi"_a,
-            "T"_a);
+            "T"_a,
+            VEC_DOC);
 
     // --- Rational kernel (Kershaw Section 5) ---
     py::class_<ComptonKernelRational>(m, "ComptonKernelRational")
@@ -561,7 +580,8 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
             "E"_a,
             "E_prime_arr"_a,
             "xi"_a,
-            "T"_a)
+            "T"_a,
+            VEC_DOC)
         .def(
             "dsigma_E_dT_vec",
             [](ComptonKernelRational const& self,
@@ -583,7 +603,8 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
             "E"_a,
             "E_prime_arr"_a,
             "xi"_a,
-            "T"_a);
+            "T"_a,
+            VEC_DOC);
 
     // Private access to the individual terms for independent accuracy tests.
     m.def(
@@ -685,7 +706,8 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
             "E"_a,
             "E_prime_arr"_a,
             "xi"_a,
-            "T"_a)
+            "T"_a,
+            VEC_DOC)
         .def(
             "dsigma_E_dT_vec",
             [](ComptonKernelApproximateSolver const& self,
@@ -707,5 +729,6 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
             "E"_a,
             "E_prime_arr"_a,
             "xi"_a,
-            "T"_a);
+            "T"_a,
+            VEC_DOC);
 }

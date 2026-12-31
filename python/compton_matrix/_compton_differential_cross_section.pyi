@@ -1,12 +1,27 @@
 """
-Compton differential cross-section kernels: power series, asymptotic series, quadrature, and adaptive solver
+Compton differential cross-section kernels: approximation, rational, power and asymptotic series, quadrature, and adaptive solvers
 """
 from __future__ import annotations
 import compton_matrix._compton_common
 import numpy
 import numpy.typing
 import typing
-__all__: list[str] = ['ComptonKernelAsymptoticSeries', 'ComptonKernelHybridSolver', 'ComptonKernelQuadrature', 'ComptonKernelRational', 'ComptonKernelSolver', 'ComptonPowerSeries', 'QuadratureForm', 'ehat_cf', 'gauss_laguerre_rule', 'kappa_ratio', 'scaled_K1', 'scaled_K2']
+__all__: list[str] = ['ComptonKernelApproximate', 'ComptonKernelApproximateSolver', 'ComptonKernelAsymptoticSeries', 'ComptonKernelHybridSolver', 'ComptonKernelQuadrature', 'ComptonKernelRational', 'ComptonKernelSolver', 'ComptonPowerSeries', 'QuadratureForm', 'ehat_cf', 'gauss_laguerre_rule', 'kappa_ratio', 'scaled_K1', 'scaled_K2']
+class ComptonKernelApproximate:
+    def __init__(self) -> None:
+        ...
+    def dsigma_E_dT(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime: typing.SupportsFloat | typing.SupportsIndex, xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> compton_matrix._compton_common.ComptonResult:
+        ...
+    def dsigma_E_dT_vec(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime_arr: typing.Annotated[numpy.typing.ArrayLike, numpy.float64], xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> tuple:
+        """
+        Return (values, estimated_abs_error), one element per E' in E_prime_arr
+        """
+    def sigma_E(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime: typing.SupportsFloat | typing.SupportsIndex, xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> compton_matrix._compton_common.ComptonResult:
+        ...
+    def sigma_E_vec(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime_arr: typing.Annotated[numpy.typing.ArrayLike, numpy.float64], xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> tuple:
+        """
+        Return (values, estimated_abs_error), one element per E' in E_prime_arr
+        """
 class ComptonKernelAsymptoticSeries:
     def __init__(self, high_precision: bool = False, eps_rel: typing.SupportsFloat | typing.SupportsIndex = 1e-08, n_min: typing.SupportsInt | typing.SupportsIndex = 4, n_max: typing.SupportsInt | typing.SupportsIndex = 200) -> None:
         ...
@@ -15,59 +30,97 @@ class ComptonKernelAsymptoticSeries:
     def dsigma_E_dT_precision_check(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime: typing.SupportsFloat | typing.SupportsIndex, xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> float:
         ...
     def dsigma_E_dT_vec(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime_arr: typing.Annotated[numpy.typing.ArrayLike, numpy.float64], xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> tuple:
-        ...
+        """
+        Return (values, estimated_abs_error), one element per E' in E_prime_arr
+        """
     def sigma_E(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime: typing.SupportsFloat | typing.SupportsIndex, xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> compton_matrix._compton_common.ComptonResult:
         ...
     def sigma_E_precision_check(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime: typing.SupportsFloat | typing.SupportsIndex, xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> float:
         ...
     def sigma_E_vec(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime_arr: typing.Annotated[numpy.typing.ArrayLike, numpy.float64], xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> tuple:
-        ...
+        """
+        Return (values, estimated_abs_error), one element per E' in E_prime_arr
+        """
 class ComptonKernelQuadrature:
     def __init__(self, NL: typing.SupportsInt | typing.SupportsIndex = 64, form: QuadratureForm = ...) -> None:
         ...
     def dsigma_E_dT(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime: typing.SupportsFloat | typing.SupportsIndex, xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> compton_matrix._compton_common.ComptonResult:
         ...
     def dsigma_E_dT_vec(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime_arr: typing.Annotated[numpy.typing.ArrayLike, numpy.float64], xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> tuple:
-        ...
+        """
+        Return (values, estimated_abs_error), one element per E' in E_prime_arr
+        """
     def sigma_E(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime: typing.SupportsFloat | typing.SupportsIndex, xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> compton_matrix._compton_common.ComptonResult:
         ...
     def sigma_E_vec(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime_arr: typing.Annotated[numpy.typing.ArrayLike, numpy.float64], xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> tuple:
-        ...
+        """
+        Return (values, estimated_abs_error), one element per E' in E_prime_arr
+        """
 class ComptonKernelSolver:
-    def __init__(self, asymp_tau_alpha_threshold: typing.SupportsFloat | typing.SupportsIndex = 0.035, power_series_self_tol: typing.SupportsFloat | typing.SupportsIndex = 1e-07, asymp_self_tol: typing.SupportsFloat | typing.SupportsIndex = 1e-07, dd_power_series_self_tol: typing.SupportsFloat | typing.SupportsIndex = 0.5, dd_asymp_self_tol: typing.SupportsFloat | typing.SupportsIndex = 0.5) -> None:
+    """
+    Adaptive solver.  Never raises: a value that it cannot compute is 0 with both error estimates equal to 1.
+    """
+    def __init__(self, asymp_tau_alpha_threshold: typing.SupportsFloat | typing.SupportsIndex = 0.035, power_series_self_tol: typing.SupportsFloat | typing.SupportsIndex = 1e-07, asymp_self_tol: typing.SupportsFloat | typing.SupportsIndex = 1e-07, dd_power_series_self_tol: typing.SupportsFloat | typing.SupportsIndex = 0.5, dd_asymp_self_tol: typing.SupportsFloat | typing.SupportsIndex = 0.5, verbose: bool = False) -> None:
         ...
     def dsigma_E_dT(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime: typing.SupportsFloat | typing.SupportsIndex, xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> compton_matrix._compton_common.ComptonResult:
         ...
     def dsigma_E_dT_vec(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime_arr: typing.Annotated[numpy.typing.ArrayLike, numpy.float64], xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> tuple:
-        ...
+        """
+        Return (values, estimated_abs_error), one element per E' in E_prime_arr
+        """
     def sigma_E(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime: typing.SupportsFloat | typing.SupportsIndex, xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> compton_matrix._compton_common.ComptonResult:
         ...
     def sigma_E_and_dsigma_E_dT(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime: typing.SupportsFloat | typing.SupportsIndex, xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> tuple[compton_matrix._compton_common.ComptonResult, compton_matrix._compton_common.ComptonResult]:
         ...
     def sigma_E_vec(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime_arr: typing.Annotated[numpy.typing.ArrayLike, numpy.float64], xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> tuple:
-        ...
+        """
+        Return (values, estimated_abs_error), one element per E' in E_prime_arr
+        """
 class ComptonKernelRational:
     def __init__(self) -> None:
         ...
     def dsigma_E_dT(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime: typing.SupportsFloat | typing.SupportsIndex, xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> compton_matrix._compton_common.ComptonResult:
         ...
     def dsigma_E_dT_vec(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime_arr: typing.Annotated[numpy.typing.ArrayLike, numpy.float64], xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> tuple:
-        ...
+        """
+        Return (values, estimated_abs_error), one element per E' in E_prime_arr
+        """
     def sigma_E(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime: typing.SupportsFloat | typing.SupportsIndex, xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> compton_matrix._compton_common.ComptonResult:
         ...
     def sigma_E_vec(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime_arr: typing.Annotated[numpy.typing.ArrayLike, numpy.float64], xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> tuple:
-        ...
+        """
+        Return (values, estimated_abs_error), one element per E' in E_prime_arr
+        """
 class ComptonKernelHybridSolver(ComptonKernelSolver):
     def __init__(self, verbose: bool = False) -> None:
         ...
     def dsigma_E_dT(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime: typing.SupportsFloat | typing.SupportsIndex, xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> compton_matrix._compton_common.ComptonResult:
         ...
     def dsigma_E_dT_vec(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime_arr: typing.Annotated[numpy.typing.ArrayLike, numpy.float64], xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> tuple:
-        ...
+        """
+        Return (values, estimated_abs_error), one element per E' in E_prime_arr
+        """
     def sigma_E(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime: typing.SupportsFloat | typing.SupportsIndex, xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> compton_matrix._compton_common.ComptonResult:
         ...
     def sigma_E_vec(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime_arr: typing.Annotated[numpy.typing.ArrayLike, numpy.float64], xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> tuple:
+        """
+        Return (values, estimated_abs_error), one element per E' in E_prime_arr
+        """
+class ComptonKernelApproximateSolver(ComptonKernelSolver):
+    def __init__(self, verbose: bool = False) -> None:
         ...
+    def dsigma_E_dT(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime: typing.SupportsFloat | typing.SupportsIndex, xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> compton_matrix._compton_common.ComptonResult:
+        ...
+    def dsigma_E_dT_vec(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime_arr: typing.Annotated[numpy.typing.ArrayLike, numpy.float64], xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> tuple:
+        """
+        Return (values, estimated_abs_error), one element per E' in E_prime_arr
+        """
+    def sigma_E(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime: typing.SupportsFloat | typing.SupportsIndex, xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> compton_matrix._compton_common.ComptonResult:
+        ...
+    def sigma_E_vec(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime_arr: typing.Annotated[numpy.typing.ArrayLike, numpy.float64], xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> tuple:
+        """
+        Return (values, estimated_abs_error), one element per E' in E_prime_arr
+        """
 class ComptonPowerSeries:
     def __init__(self, high_precision: bool = False, eps_rel: typing.SupportsFloat | typing.SupportsIndex = 1e-08, n_min: typing.SupportsInt | typing.SupportsIndex = 4, n_max: typing.SupportsInt | typing.SupportsIndex = 500) -> None:
         ...
@@ -76,13 +129,17 @@ class ComptonPowerSeries:
     def dsigma_E_dT_precision_check(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime: typing.SupportsFloat | typing.SupportsIndex, xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> float:
         ...
     def dsigma_E_dT_vec(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime_arr: typing.Annotated[numpy.typing.ArrayLike, numpy.float64], xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> tuple:
-        ...
+        """
+        Return (values, estimated_abs_error), one element per E' in E_prime_arr
+        """
     def sigma_E(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime: typing.SupportsFloat | typing.SupportsIndex, xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> compton_matrix._compton_common.ComptonResult:
         ...
     def sigma_E_precision_check(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime: typing.SupportsFloat | typing.SupportsIndex, xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> float:
         ...
     def sigma_E_vec(self, E: typing.SupportsFloat | typing.SupportsIndex, E_prime_arr: typing.Annotated[numpy.typing.ArrayLike, numpy.float64], xi: typing.SupportsFloat | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex) -> tuple:
-        ...
+        """
+        Return (values, estimated_abs_error), one element per E' in E_prime_arr
+        """
 class QuadratureForm:
     """
     Members:

@@ -136,7 +136,10 @@ double stable_lambda_plus(double const delta, double const A)
     return numerator / (root - 0.5 * delta);
 }
 
-/** Explicit derivatives F(n,p,rho) from the finite Section 9 formula. */
+/**
+ * Explicit derivatives F(n,p,rho) from the appendix "Explicit Fifth-Order
+ * Thermal Compton Kernel" of arXiv:2610.25117.
+ */
 template <int P>
 std::array<double, APPROXIMATION_ORDER + 1>
 inverse_power_derivatives(double const rho, double const omega2)

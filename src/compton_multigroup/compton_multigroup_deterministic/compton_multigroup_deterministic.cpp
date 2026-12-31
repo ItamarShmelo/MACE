@@ -192,7 +192,7 @@ KernelValues ComptonMultigroupKernel::integrate_Ep_ridge(
     // Compton ridge (width ~ sigma_lo) and a narrow near-forward elastic
     // endpoint feature (width ~ sigma_hi) centred at cold_hi ~ E.
     // The standard 3-region scheme collapses to a single GL panel that
-    // cannot resolve the meV-scale elastic feature.  Split into 4 regions:
+    // cannot resolve the meV-scale elastic feature.  Split into 5 regions:
     //   left-tail | broad-left | elastic-core | broad-right | right-tail
     if (rb.sigma_lo / rb.sigma_hi > constants::DOUBLE_PEAK_RATIO_THRESHOLD) {
         double const ec_lo =
@@ -671,9 +671,7 @@ std::vector<KernelValues> ComptonMultigroupKernel::compute_Ep_xi_integral(
 //      over the group, and D · d(w/D)/dT at the E nodes.
 //
 //   2. Iterates over target groups gp using outward-from-peak traversal:
-//          - Identify gp_peak: the target group whose energy range
-//            contains the geometric-mean energy of group g.
-//          - Evaluate gp_peak first; its angle-summed σ is the
+//          - Evaluate gp_peak = g first; its angle-summed σ is the
 //            reference "peak_sum".
 //          - When cutoff_ratio is set, expand rightward
 //            (gp_peak+1, gp_peak+2, …) until the angle-summed σ

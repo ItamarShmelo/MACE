@@ -5,7 +5,7 @@ from __future__ import annotations
 import collections.abc
 import compton_matrix._compton_multigroup
 import typing
-__all__: list[str] = ['EMinusEpMultiplier', 'EnergyMomentMultiplier', 'EnergyTransferMultiplier', 'EpMultiplier', 'EpOverEMultiplier', 'LegendreMultiplier0123', 'NumberWeightMultiplier', 'NumberWeightedEnergyTransferMultiplier']
+__all__: list[str] = ['EMinusEpMultiplier', 'EnergyMomentMultiplier', 'EnergyTransferMultiplier', 'EpMultiplier', 'EpOverEMultiplier', 'EpOverETimesXiMultiplier', 'LegendreMultiplier0123', 'NumberWeightMultiplier', 'NumberWeightedEnergyTransferMultiplier']
 class EMinusEpMultiplier(compton_matrix._compton_multigroup.KernelMultiplier):
     def __init__(self) -> None:
         ...
@@ -19,6 +19,9 @@ class EpMultiplier(compton_matrix._compton_multigroup.KernelMultiplier):
     def __init__(self) -> None:
         ...
 class EpOverEMultiplier(compton_matrix._compton_multigroup.KernelMultiplier):
+    def __init__(self) -> None:
+        ...
+class EpOverETimesXiMultiplier(compton_matrix._compton_multigroup.KernelMultiplier):
     def __init__(self) -> None:
         ...
 class LegendreMultiplier0123(compton_matrix._compton_multigroup.KernelMultiplier):

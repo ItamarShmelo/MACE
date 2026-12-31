@@ -91,11 +91,11 @@ double compute_IQ_pre_ibp(
         double const inv_Rp_32 = inv_sqrt_Rp / Rp;
         double const inv_Rm_32 = inv_sqrt_Rm / Rm;
 
-        double const num_plus = t_minus * p.s + one_plus_xi;
-        double const num_minus = t_plus * p.s - one_plus_xi;
+        double const numerator_Rm = t_minus * p.s + one_plus_xi;
+        double const numerator_Rp = t_plus * p.s - one_plus_xi;
 
         double const bracket_32 =
-            (num_plus * inv_Rm_32 + num_minus * inv_Rp_32) / a2;
+            (numerator_Rm * inv_Rm_32 + numerator_Rp * inv_Rp_32) / a2;
         double const bracket_12 = p.G * (inv_sqrt_Rp - inv_sqrt_Rm);
 
         double const F = const_term + bracket_32 + bracket_12;
@@ -197,11 +197,11 @@ double compute_dIQ_pre_ibp(
         double const inv_Rp_32 = inv_sqrt_Rp / Rp;
         double const inv_Rm_32 = inv_sqrt_Rm / Rm;
 
-        double const num_plus = t_minus * p.s + one_plus_xi;
-        double const num_minus = t_plus * p.s - one_plus_xi;
+        double const numerator_Rm = t_minus * p.s + one_plus_xi;
+        double const numerator_Rp = t_plus * p.s - one_plus_xi;
 
         double const bracket_32 =
-            (num_plus * inv_Rm_32 + num_minus * inv_Rp_32) / a2;
+            (numerator_Rm * inv_Rm_32 + numerator_Rp * inv_Rp_32) / a2;
         double const bracket_12 = p.G * (inv_sqrt_Rp - inv_sqrt_Rm);
 
         double const F = const_term + bracket_32 + bracket_12;

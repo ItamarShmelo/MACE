@@ -1,7 +1,7 @@
 #ifndef COMPTON_KERNEL_POWER_SERIES_HPP
 #define COMPTON_KERNEL_POWER_SERIES_HPP
 /**
- * @file compton_power_series.hpp
+ * @file compton_kernel_power_series.hpp
  * @brief Kershaw-Prasad-Beason thermal Compton frequency kernel via
  *        convergent power series (Poisson-weighted Ê sums).
  *
@@ -13,6 +13,10 @@
  *
  * with Poisson weights w_n±, coefficients c_n± = A± + 2n/a, and scaled
  * exponential integrals Ê_m(x) = eˣ E_m(x).
+ *
+ * @warning Use it only for τ·max(α₊, α₋) ≥ 0.035.  Below, the first weights can
+ * be so small that the sum seems converged before its main terms.  The value is
+ * then wrong by orders of magnitude, with a tiny reported error.
  *
  * The constructor flag `high_precision` selects double (~15 digits) or
  * double-double (~31 digits) arithmetic for the internal summation.

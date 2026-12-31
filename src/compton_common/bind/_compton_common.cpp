@@ -9,7 +9,11 @@ PYBIND11_MODULE(_compton_common, m)
 {
     m.doc() = "Shared types for Compton scattering kernel modules";
 
-    py::class_<ComptonResult>(m, "ComptonResult")
+    py::class_<ComptonResult>(
+        m,
+        "ComptonResult",
+        "Value and error estimates of a kernel evaluation.  A failed "
+        "evaluation has the value 0 and both error estimates equal to 1.")
         .def_readonly("value", &ComptonResult::value)
         .def_readonly("terms_used", &ComptonResult::terms_used)
         .def_readonly(

@@ -31,7 +31,7 @@
  * UNITS AND API
  * ─────────────────────────────────────────────────────────────────────────
  *
- * The function sigma_E returns the microscopic kernel in [cm²/erg]
+ * The function sigma_E returns the microscopic kernel in [cm²/(erg sr)]
  * (per free electron).
  *
  * ─────────────────────────────────────────────────────────────────────────

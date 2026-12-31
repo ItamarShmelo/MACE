@@ -80,7 +80,15 @@ ComptonMonteCarloKernel::ComptonMonteCarloKernel(
 
 namespace {
 
-/** @brief Thread-safe Maxwell-Jüttner sampling accepting external RNG state. */
+/**
+ * @brief Samples λ ≥ 1 from λ² e^{−λ/θ}, with external RNG state.
+ *
+ * This is the Maxwell-Jüttner distribution without its factor β, which
+ * mc_integrate applies as a weight.  With λ = 1 + θt the density is
+ * proportional to (1 + 2θt + θ²t²) e^{−t}: a mixture of Gamma distributions of
+ * shape 1, 2 and 3 with weights 1, 2θ and 2θ².  The branches below select shape
+ * 3, 2 and 1.
+ */
 double sample_gamma(
     double const theta,
     boost::random::mt19937_64& rng,
@@ -171,7 +179,7 @@ std::vector<double> ComptonMonteCarloKernel::mc_integrate(
 #pragma omp for schedule(static)
         for (std::size_t sample_i = 0; sample_i < num_samples_; ++sample_i) {
 
-            // Step 1: sample electron Lorentz factor from Maxwell-Jüttner
+            // Step 1: sample electron Lorentz factor (β enters as a weight)
             double const lam = sample_gamma(theta, rng, dist);
             double const beta = std::sqrt(1.0 - 1.0 / (lam * lam));
             sum_beta += beta;

@@ -162,7 +162,7 @@ class TestDDPowerSeriesCancellation:
 # ── All backends fail: the zero result is flagged ─────────────────────────
 
 # A 1 meV photon scattered forward at 100 keV: both asymptotic series report
-# self-errors above 100 and both power series underflow their Poisson weights.
+# self-errors above 100, and y exceeds the limit of both power series.
 ALL_BACKENDS_FAIL_POINT = (1e-6, 0.9999e-6, 1.0 - 1e-11, 100.0)
 
 

@@ -3,13 +3,17 @@
 
 /**
  * @file compton_kernel_approximate.hpp
- * @brief Fast order-five Sazonov thermal Compton kernel approximation.
+ * @brief Fast order-five thermal Compton kernel approximation.
  *
  * This implementation evaluates the explicit finite K_G5 coefficients with
- * two Padé approximants and the pole-suppressed blend proposed by Sazonov and
- * Sunyaev.  The six endpoint derivatives are closed-form expressions.  No jet
- * arithmetic, finite differences, logarithmic kernel, or dynamic allocation
- * is used.
+ * two Padé approximants and a pole-suppressed blend of them.  The six endpoint
+ * derivatives are closed-form expressions.  No jet arithmetic, finite
+ * differences, logarithmic kernel, or dynamic allocation is used.
+ *
+ * The coefficients, the approximants and the blend are derived in I. Giron,
+ * M. Krief and E. Steinberg, arXiv:2610.25117, appendix "Explicit Fifth-Order
+ * Thermal Compton Kernel".  The endpoint expansion builds on S. Sazonov and
+ * R. Sunyaev, ApJ 543, 28 (2000).
  */
 
 #include "compton_common/compton_common.hpp"

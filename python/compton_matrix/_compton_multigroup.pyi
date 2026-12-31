@@ -7,7 +7,7 @@ import compton_matrix._compton_differential_cross_section
 import numpy
 import numpy.typing
 import typing
-__all__: list[str] = ['CappedPlanckWeightFunction', 'CappedWienWeightFunction', 'ComptonMonteCarloKernel', 'ComptonMultigroupKernel', 'ConstantMultiplier', 'KernelMultiplier', 'MCIntegrationConfig', 'MGIntegrationConfig', 'PlanckWeightFunction', 'RidgeBounds', 'UniformWeightFunction', 'WeightFunction', 'WienWeightFunction', 'adaptive_legendre_integrate', 'adaptive_log_legendre_integrate', 'adaptive_rlog_legendre_integrate', 'cold_recoil_hi', 'cold_recoil_lo', 'compute_ridge_bounds', 'gauss_legendre_rule', 'ridge_thermal_width']
+__all__: list[str] = ['CappedPlanckWeightFunction', 'CappedWienWeightFunction', 'ComptonMonteCarloKernel', 'ComptonMultigroupKernel', 'ConstantMultiplier', 'KernelMultiplier', 'MCIntegrationConfig', 'MGIntegrationConfig', 'PlanckWeightFunction', 'RidgeBounds', 'UniformWeightFunction', 'WeightFunction', 'WienWeightFunction', 'XI_ENDPOINT_EPS', 'adaptive_legendre_integrate', 'adaptive_log_legendre_integrate', 'adaptive_rlog_legendre_integrate', 'cold_recoil_hi', 'cold_recoil_lo', 'compute_ridge_bounds', 'endpoint_localized_xi', 'gauss_legendre_rule', 'ridge_thermal_width']
 class ComptonMonteCarloKernel:
     def __init__(self, energy_group_boundaries: collections.abc.Sequence[typing.SupportsFloat | typing.SupportsIndex], weight_function: WeightFunction, config: MCIntegrationConfig = ...) -> None:
         ...
@@ -39,6 +39,9 @@ class ComptonMonteCarloKernel:
     def num_groups(self) -> int:
         ...
 class ComptonMultigroupKernel:
+    """
+    Deterministic multigroup matrix.  The kernel must be a ComptonKernelSolver or one of its subclasses.
+    """
     def __init__(self, energy_group_boundaries: collections.abc.Sequence[typing.SupportsFloat | typing.SupportsIndex], weight_function: ..., config: MGIntegrationConfig = ...) -> None:
         ...
     def compute_Ep_xi_integral_dsigma_dT(self, kernel: compton_matrix._compton_differential_cross_section.ComptonKernelSolver, E: typing.SupportsFloat | typing.SupportsIndex, Ep_lo: typing.SupportsFloat | typing.SupportsIndex, Ep_hi: typing.SupportsFloat | typing.SupportsIndex, num_xi_bins: typing.SupportsInt | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex, multiplier: KernelMultiplier = ...) -> numpy.typing.NDArray[numpy.float64]:
@@ -299,6 +302,10 @@ def compute_ridge_bounds(E: typing.SupportsFloat | typing.SupportsIndex, xi_lo: 
     """
     Ridge bounds with cold endpoints and thermal widths [erg]
     """
+def endpoint_localized_xi(gamma: typing.SupportsFloat | typing.SupportsIndex, gamma_p: typing.SupportsFloat | typing.SupportsIndex, tau: typing.SupportsFloat | typing.SupportsIndex) -> bool:
+    """
+    Test whether the endpoint-localized reflected-log condition is met
+    """
 def gauss_legendre_rule(N: typing.SupportsInt | typing.SupportsIndex) -> tuple[numpy.typing.NDArray[numpy.float64], numpy.typing.NDArray[numpy.float64]]:
     """
     Compute N-point Gauss-Legendre nodes and weights on [-1, 1]
@@ -307,3 +314,4 @@ def ridge_thermal_width(E: typing.SupportsFloat | typing.SupportsIndex, xi: typi
     """
     Local thermal width of the Compton ridge in E' [erg]
     """
+XI_ENDPOINT_EPS: float = 0.1

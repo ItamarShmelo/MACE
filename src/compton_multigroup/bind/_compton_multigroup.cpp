@@ -107,7 +107,11 @@ PYBIND11_MODULE(_compton_multigroup, m)
             "effective_e_panel_order",
             &MGIntegrationConfig::effective_e_panel_order);
 
-    py::class_<ComptonMultigroupKernel>(m, "ComptonMultigroupKernel")
+    py::class_<ComptonMultigroupKernel>(
+        m,
+        "ComptonMultigroupKernel",
+        "Deterministic multigroup matrix.  The kernel must be a "
+        "ComptonKernelSolver or one of its subclasses.")
         .def(
             py::init<
                 std::vector<double> const&,

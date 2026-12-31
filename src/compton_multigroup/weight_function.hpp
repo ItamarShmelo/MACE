@@ -11,8 +11,11 @@ namespace compton {
  *
  * A weight function w(E, T) defines how incident photon energies are
  * weighted when collapsing the continuous Compton kernel onto a multigroup
- * structure.  Subclasses provide the point-wise weight group-integrated
- * denominator.
+ * structure.  Subclasses provide the point-wise weight and the
+ * group-integrated denominator.
+ *
+ * E is in [erg] and T in [K].  w is dimensionless, so the denominator is in
+ * [erg].
  */
 class WeightFunction {
   public:
@@ -152,7 +155,8 @@ class CappedWienWeightFunction : public WeightFunction {
  * passed to ComptonMultigroupKernel or ComptonMonteCarloKernel. A mismatch
  * causes the per-group exponent shift in the numerator integration to
  * differ from the shift used in the denominator, producing incorrect
- * multigroup cross-sections.
+ * multigroup cross-sections.  compute_denominator and d_denominator_dT need
+ * the two boundaries of one group.
  */
 class WienWeightFunction : public WeightFunction {
   public:
@@ -192,7 +196,8 @@ class WienWeightFunction : public WeightFunction {
  * passed to ComptonMultigroupKernel or ComptonMonteCarloKernel. A mismatch
  * causes the per-group exponent shift in the numerator integration to
  * differ from the shift used in the denominator, producing incorrect
- * multigroup cross-sections.
+ * multigroup cross-sections.  compute_denominator and d_denominator_dT need
+ * the two boundaries of one group.
  */
 class PlanckWeightFunction : public WeightFunction {
   public:

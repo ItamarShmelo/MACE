@@ -8,6 +8,9 @@
 namespace compton {
 
 namespace constants {
+/// Largest y± for which the sums are evaluated.  e^{−500} is still a normal
+/// double, but the weights are multiplied by further factors, and those
+/// products can underflow.
 constexpr double POISSON_Y_MAX = 500.0;
 } // namespace constants
 
@@ -156,7 +159,7 @@ ComptonPowerSeries::power_series(KernelParams<T> const& params) const
     T const y_minus = b / (z_minus + r_minus);
 
     if (y_plus > POISSON_Y_MAX || y_minus > POISSON_Y_MAX) {
-        return {}; // the Poisson weights underflow
+        return {};
     }
 
     T w_plus = param_exp(-y_plus);
@@ -175,6 +178,7 @@ ComptonPowerSeries::power_series(KernelParams<T> const& params) const
     T coeff_inc_plus = p.G - s_over_tau_a2;  // A_+
     T coeff_inc_minus = p.G + s_over_tau_a2; // A_-
 
+    // Double is enough here: the truncation of the sums dominates the error.
     T const lk = T(to_double(p.lambda_plus)) - T(kappa_ratio(params.tau));
     T const s_over_tau2_a2 = p.s / (tau_t * tau_t * p.a * p.a);
     T const tau2 = tau_t * tau_t;

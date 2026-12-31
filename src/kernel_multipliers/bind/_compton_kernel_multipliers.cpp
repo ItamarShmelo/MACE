@@ -59,7 +59,16 @@ class GroupCenters {
     std::vector<double> centers_;
 };
 
-/// (E' - E) / (E_g' - E_g) for g != g', and 1 for g == g'.
+/**
+ * (E' - E) / (E_g' - E_g) for g != g', and 1 for g == g'.
+ *
+ * For a group operator that moves whole photons between group centers and so
+ * conserves their number.  Each scattering counts by its energy change relative
+ * to that of such a move.  The operator does not depend on the diagonal, so 1
+ * is only a placeholder there.  See Giron, Krief and Steinberg, "Multigroup
+ * Radiation Diffusion with Compton Scattering on a Moving Mesh", section
+ * "Compton Scattering Coefficients".
+ */
 class EnergyTransferMultiplier : public KernelMultiplier {
   public:
     EnergyTransferMultiplier(
