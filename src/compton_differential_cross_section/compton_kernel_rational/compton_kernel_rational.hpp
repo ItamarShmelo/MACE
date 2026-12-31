@@ -53,17 +53,20 @@ class ComptonKernelRational {
      *
      * evaluate() adds τ ∂ln σ₀/∂τ times the value sum to the derivative sum
      * and multiplies by σ₀/T, since ∂/∂T = (τ/T) ∂/∂τ.
+     *
+     * Complex is std::complex<double>, or ComplexSimd for several poles.
      */
-    struct PoleTerms {
-        std::complex<double> S_pole;
-        std::complex<double> T_pole;
-        std::complex<double> U_pole;
-        std::complex<double> dS_pole_dlntau;
-        std::complex<double> dT_pole_dlntau;
-        std::complex<double> dU_pole_dlntau;
+    template <typename Complex> struct BasicPoleTerms {
+        Complex S_pole;
+        Complex T_pole;
+        Complex U_pole;
+        Complex dS_pole_dlntau;
+        Complex dT_pole_dlntau;
+        Complex dU_pole_dlntau;
         int terms_used;    ///< Taylor terms summed (0 for the closed form)
         bool cancellation; ///< Closed form lost about ten bits or more
     };
+    using PoleTerms = BasicPoleTerms<std::complex<double>>;
 
     /**
      * @brief Evaluate Σ_E(E → E', ξ; T) by Eq. (38).
@@ -98,6 +101,9 @@ class ComptonKernelRational {
      *
      * Value sum:      Σ_E / Σ₀ (see the file comment)
      * Derivative sum: τ ∂(Σ_E/Σ₀)/∂τ + [(λ₊ − κ)/τ − 3] Σ_E/Σ₀, times σ₀/T
+     *
+     * Poles that fit in one vector register are summed together if all of them
+     * use the Taylor series.
      */
     [[nodiscard]] KernelResults
     evaluate(KernelParams<double> const& params) const;

@@ -45,8 +45,8 @@ tables from precomputed results without requiring a local installation.
 
 ## Installation
 
-MACE requires Python 3.11 or newer, CMake 3.25 or newer, a C++23 compiler,
-Boost, and optionally OpenMP.
+MACE requires Python 3.11 or newer, CMake 3.25 or newer, a C++23 compiler with
+GCC's standard library (for `<experimental/simd>`), Boost, and optionally OpenMP.
 
 ```bash
 uv sync

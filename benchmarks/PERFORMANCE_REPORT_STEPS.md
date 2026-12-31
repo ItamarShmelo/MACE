@@ -151,7 +151,7 @@ E ≫ kT in cold material, up to 0.1 with a uniform weight at 1e4 K, and up to 2
 | 22 | Return zero at once where the prefactor σ₀ underflows | – | done |
 | 23 | Compute Ψ and A± only where they are used | – | done |
 | 24 | Double-double power series: convergence tests and error estimates in double | – | done |
-| 25 | Rational kernel: evaluate the eight poles together | – | candidate |
+| 25 | Rational kernel: sum the Taylor series of several poles together | – | only on the branch `perf/step-25-simd`, changes values |
 
 ### Matrix times so far
 
@@ -2601,3 +2601,92 @@ bit-identical, except the hybrid matrix at 100 keV, where some elements change b
 
 All tests pass on the portable and the native build: 1803 each, and 2 OpenMP tests each. No
 compiler warnings. `clang-tidy` and `clang-format` report nothing.
+
+## Step 25. Sum the Taylor series of several poles together
+
+### 25.1 Problem
+
+At kT = 100 keV the hybrid solver spends 68% of the time in the rational kernel and the functions it calls
+(8 groups, one thread, after step 24):
+
+```text
+50.19%  ComptonKernelRational::evaluate      (83% of it in the line that calls pole_terms)
+ 8.88%  complex_ehat
+ 6.10%  power_series<double>
+ 4.93%  ehat<double>
+ 4.70%  ComptonKernelRational::pole_closed_form
+ 2.94%  complex_ehat (second copy)
+ 1.73%  reciprocal
+```
+
+Eq. (38) is a sum over eight poles, and the loop computes them one after another. A vector register holds
+2 numbers (SSE2, the portable build), 4 (AVX2) or 8 (AVX-512, the benchmark node). To use it, the poles must need
+the same operations. Each pole takes one of two paths: the Taylor series in ε/ζ if |ε/ζ| ≤ 1/32, otherwise
+the closed form. In 126,887 recorded calls of this matrix:
+
+| Poles that use the series | Calls |
+|---|---:|
+| all 8 | 83% |
+| none | 12% |
+| 1 to 7 | 5% |
+
+The series poles sum 3 to 6 terms, mostly 4 or 5, and nearly always use the same recurrence and the same formula
+for Ê.
+
+### 25.2 Change
+
+- `ComplexSimd` (`src/utilities/complex_simd.hpp`) holds one complex number per pole and has the operators of
+  `std::complex`. It is built on `std::experimental::native_simd`, which has the width of the processor.
+- The Taylor series and the Padé formula of Ê are templates over the complex type. There is one copy of the
+  formulas, for one pole or for several.
+- `evaluate` takes the poles in groups of one register. If all poles of a group use the series
+  (`use_common_series`), they are summed together, otherwise one by one as before.
+
+All poles of a group sum as many terms as the one that needs the most. This only adds terms that
+are below the tolerance of 2e-14.
+
+The complex product must be inlined (`always_inline`). Otherwise GCC makes it a function call that passes its
+arguments through memory, and the matrix takes 3.22 s instead of 2.99 s.
+
+### 25.3 Result
+
+Time per call of the rational kernel, recorded calls at 100 keV:
+
+| Build | Poles at once | Before (ns) | After (ns) |
+|---|---:|---:|---:|
+| native, benchmark node | 8 | 678 | 321 |
+| portable | 2 | 742 | 447 |
+
+σ and dσ/dT, hybrid solver:
+
+| Matrix | Build | Threads | Before (s) | After (s) | Less time |
+|---|---|---:|---:|---:|---:|
+| 8 groups, 100 keV | native | 1 | 4.864 | 2.992 | 38% |
+| 32 groups, 100 keV | native | 16 | 3.839 | 2.243 | 42% |
+| 8 groups, 100 keV | portable | 1 | 5.125 | 3.601 | 30% |
+| 8 groups, 10 keV | native | 1 | 1.787 | 1.786 | 0% |
+| 8 groups, 1 keV | native | 1 | 3.110 | 3.106 | 0% |
+
+The two colder matrices hardly use this kernel. The standard solver never does.
+
+### 25.4 Accuracy
+
+At the 643,024 accuracy points, σ changes by at most 1.3e-13. dσ/dT changes by more than 1e-12 at 29
+points and by at most 2.4e-10. Errors against 50-digit integrals, for the points of the rational kernel:
+
+| Value | Sample | Points | Median, before | after | 99%, before | after | Largest, before | after |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| σ | random | 1,834 | 6.2e-12 | 6.2e-12 | 6.1e-11 | 6.1e-11 | 7.0e-11 | 7.0e-11 |
+| σ | hard | 1,287 | 7.2e-12 | 7.2e-12 | 6.4e-11 | 6.4e-11 | 7.0e-11 | 7.0e-11 |
+| dσ/dT | random | 1,848 | 6.9e-12 | 6.9e-12 | 3.0e-10 | 3.0e-10 | 9.7e-9 | 9.7e-9 |
+| dσ/dT | hard | 1,298 | 7.6e-12 | 7.6e-12 | 2.3e-10 | 2.3e-10 | 1.6e-8 | 1.6e-8 |
+
+The portable build has the same errors. Significant matrix elements change by at most 3.4e-13.
+
+### 25.5 Checks
+
+All tests pass on the portable and the native build: 1803 each, and 2 OpenMP tests each. No
+compiler warnings. `clang-tidy` and `clang-format` report nothing.
+
+The closed form is not vectorized. In a prototype that would have saved another 13% of the kernel time (283 to
+245 ns), but it needs the cancellation test for each pole.

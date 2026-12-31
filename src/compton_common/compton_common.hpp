@@ -20,6 +20,7 @@
 #include <ostream>
 #include <sstream>
 #include <stdexcept>
+#include <type_traits>
 
 #include "utilities/double_double.hpp"
 #include "utilities/units.hpp"
@@ -338,17 +339,21 @@ complex_ehat_cf(int const m, std::complex<double> const z)
  *
  * All orders share the poles −t_i.  Real and imaginary parts are summed
  * separately with one real division per node.
+ *
+ * Complex is std::complex<double>, or ComplexSimd for several z at once.
  */
-inline std::complex<double>
-complex_ehat_pade(int const m, std::complex<double> const z)
+template <typename Complex>
+inline Complex complex_ehat_pade(int const m, Complex const& z)
 {
+    using Real = std::remove_cvref_t<decltype(z.real())>;
+
     auto const& weights = COMPLEX_EHAT_WEIGHTS[m - 1];
-    double real = 0.0;
-    double imag = 0.0;
-    double const y2 = z.imag() * z.imag();
+    Real real = 0.0;
+    Real imag = 0.0;
+    Real const y2 = z.imag() * z.imag();
     for (std::size_t i = 0; i < COMPLEX_EHAT_NODES.size(); ++i) {
-        double const x = z.real() + COMPLEX_EHAT_NODES[i];
-        double const factor = weights[i] / (x * x + y2);
+        Real const x = z.real() + COMPLEX_EHAT_NODES[i];
+        Real const factor = weights[i] / (x * x + y2);
         real += x * factor;
         imag += factor;
     }

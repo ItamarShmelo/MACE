@@ -1,5 +1,6 @@
 #include "compton_differential_cross_section/compton_kernel_rational/compton_kernel_rational.hpp"
 #include "compton_common/compton_common.hpp"
+#include "utilities/complex_simd.hpp"
 
 #include <algorithm>
 #include <array>
@@ -72,6 +73,56 @@ std::array<std::array<std::complex<double>, 8>, 2> const& pole_table()
     return table;
 }
 
+/// As many poles as one vector register holds.
+struct PoleGroup {
+    ComplexSimd z;
+    ComplexSimd residue;
+};
+
+static_assert(8 % Simd::size() == 0);
+
+std::array<PoleGroup, 8 / Simd::size()> const& pole_groups()
+{
+    static auto const groups = [] {
+        std::array<PoleGroup, 8 / Simd::size()> result{};
+        auto const& [z, residues] = pole_table();
+        for (std::size_t k = 0; k < z.size(); ++k) {
+            PoleGroup& group = result[k / Simd::size()];
+            std::size_t const i = k % Simd::size();
+            group.z.re[i] = z[k].real();
+            group.z.im[i] = z[k].imag();
+            group.residue.re[i] = residues[k].real();
+            group.residue.im[i] = residues[k].imag();
+        }
+        return result;
+    }();
+    return groups;
+}
+
+/// Whether all these poles use the Taylor series, with the backward recurrence
+/// and the Padé form of Ehat.
+bool use_common_series(
+    ComplexSimd const& zeta,
+    double const epsilon,
+    double const tau)
+{
+    Simd const zeta_norm = norm(zeta);
+    double const min_norm = smallest(zeta_norm);
+    double const tau2 = tau * tau;
+    return epsilon * epsilon * constants::RATIONAL_DIRECT_TAYLOR_INV_RATIO2 <=
+               min_norm &&
+           min_norm >= constants::RATIONAL_FORWARD_RECURRENCE_MAX_X2 * tau2 &&
+           largest(zeta_norm) < details::COMPLEX_EHAT_CF_MIN_NORM * tau2;
+}
+
+using compton::complex_ehat;
+
+/// Ehat_m for the arguments that use_common_series accepts.
+ComplexSimd complex_ehat(int const m, ComplexSimd const& x)
+{
+    return details::complex_ehat_pade(m, x);
+}
+
 } // namespace
 
 std::array<std::complex<double>, 8> const& ComptonKernelRational::poles()
@@ -134,23 +185,22 @@ ComptonKernelRational::PoleTerms ComptonKernelRational::pole_closed_form(
     return result;
 }
 
+namespace {
+
 // Inlined into the loop over the poles: as a separate function, GCC reads the
 // Ehat table 16 bytes at a time right after writing it in 8-byte halves, which
 // stalls.
-// used: the Python bindings of the numerical tests call these functions too.
-[[gnu::used, gnu::always_inline]] inline ComptonKernelRational::PoleTerms
-ComptonKernelRational::pole_taylor_series(
-    std::complex<double> const zeta,
-    double const epsilon,
-    double const tau)
+template <typename Complex>
+[[gnu::always_inline]] inline ComptonKernelRational::BasicPoleTerms<Complex>
+taylor_series(Complex const& zeta, double const epsilon, double const tau)
 {
     using namespace constants;
 
     // Eqs. (38b-d).  U starts at r³.  Count powers relative to this leading
     // term, since even a tiny absolute error is amplified by 1/p.
-    std::complex<double> const inv_zeta = reciprocal(zeta);
-    std::complex<double> const ratio = epsilon * inv_zeta;
-    double const ratio_norm2 = std::norm(ratio);
+    Complex const inv_zeta = reciprocal(zeta);
+    Complex const ratio = epsilon * inv_zeta;
+    double const ratio_norm2 = largest(norm(ratio));
     if (!(ratio_norm2 <= RATIONAL_TAYLOR_MAX_RATIO2)) {
         throw std::runtime_error("rational kernel: Taylor argument too large");
     }
@@ -163,21 +213,20 @@ ComptonKernelRational::pole_taylor_series(
 
     // Recur toward the well-conditioned orders.  At large |x| a forward
     // recurrence would amplify roundoff by successive factors |x|/k.
-    std::complex<double> const x = zeta / tau;
+    Complex const x = zeta / tau;
 
-    using EhatTable =
-        std::array<std::complex<double>, details::COMPLEX_EHAT_MAX_ORDER + 1>;
+    using EhatTable = std::array<Complex, details::COMPLEX_EHAT_MAX_ORDER + 1>;
     // Static, because a local array would be zeroed on every call.
     static thread_local EhatTable ehat_by_order{};
 
-    if (std::norm(x) < RATIONAL_FORWARD_RECURRENCE_MAX_X2) {
+    if (largest(norm(x)) < RATIONAL_FORWARD_RECURRENCE_MAX_X2) {
         ehat_by_order[2] = complex_ehat(2, x);
         for (int k = 2; k < max_order; ++k) {
             ehat_by_order[k + 1] =
                 (1.0 - x * ehat_by_order[k]) / static_cast<double>(k);
         }
     } else {
-        std::complex<double> const inv_x = tau * inv_zeta;
+        Complex const inv_x = tau * inv_zeta;
         ehat_by_order[max_order] = complex_ehat(max_order, x);
         for (int k = max_order - 1; k >= 2; --k) {
             ehat_by_order[k] =
@@ -185,17 +234,16 @@ ComptonKernelRational::pole_taylor_series(
         }
     }
 
-    PoleTerms result{};
-    std::complex<double> power = ratio;
-    std::complex<double> const ratio2 = ratio * ratio;
+    ComptonKernelRational::BasicPoleTerms<Complex> result{};
+    Complex power = ratio;
+    Complex const ratio2 = ratio * ratio;
     for (int m = 0; m < num_terms; ++m) {
         int const k = 2 * m + 2;
-        std::complex<double> const s = power * ehat_by_order[k];
+        Complex const s = power * ehat_by_order[k];
         result.S_pole += s;
         result.T_pole += static_cast<double>(k) * power * ehat_by_order[k + 1];
         result.U_pole += (2.0 * m) * s;
-        std::complex<double> const ds =
-            power * (1.0 - (x + (k - 1.0)) * ehat_by_order[k]);
+        Complex const ds = power * (1.0 - (x + (k - 1.0)) * ehat_by_order[k]);
         result.dS_pole_dlntau += ds;
         result.dT_pole_dlntau +=
             static_cast<double>(k) * power *
@@ -205,6 +253,18 @@ ComptonKernelRational::pole_taylor_series(
     }
     result.terms_used = num_terms;
     return result;
+}
+
+} // namespace
+
+// used: the Python bindings of the numerical tests call these functions too.
+[[gnu::used, gnu::always_inline]] inline ComptonKernelRational::PoleTerms
+ComptonKernelRational::pole_taylor_series(
+    std::complex<double> const zeta,
+    double const epsilon,
+    double const tau)
+{
+    return taylor_series(zeta, epsilon, tau);
 }
 
 [[gnu::used, gnu::always_inline]] inline ComptonKernelRational::PoleTerms
@@ -258,29 +318,49 @@ ComptonKernelRational::evaluate(KernelParams<double> const& params) const
     double dsum_dlntau = leading;
     double magnitude = leading;
     int terms_used = 0;
-    auto const& z = poles();
-    auto const& residues = pole_residues();
-    for (std::size_t k = 0; k < z.size(); ++k) {
-        std::complex<double> const w = omega * z[k];
-        std::complex<double> const zeta = p.Delta - w;
-        std::complex<double> const coeff_T = -w * reciprocal(zeta) / p.a;
-        PoleTerms const terms = pole_terms(zeta, epsilon, tau);
-        auto const contribution = [&](std::complex<double> const S_pole,
-                                      std::complex<double> const T_pole,
-                                      std::complex<double> const U_pole) {
-            std::complex<double> const bracket =
-                coeff_S * S_pole + coeff_T * T_pole + coeff_U * U_pole;
-            return 4.0 * (residues[k] * bracket).real();
-        };
-        double const term =
+
+    auto const add_poles = [&](auto const& w,
+                               auto const& zeta,
+                               auto const& residue,
+                               auto const& terms) {
+        using std::abs;
+        auto const coeff_T = -w * reciprocal(zeta) / p.a;
+        auto const contribution =
+            [&](auto const& S_pole, auto const& T_pole, auto const& U_pole) {
+                auto const bracket =
+                    coeff_S * S_pole + coeff_T * T_pole + coeff_U * U_pole;
+                return 4.0 * (residue * bracket).real();
+            };
+        auto const term =
             contribution(terms.S_pole, terms.T_pole, terms.U_pole);
-        sum += term;
-        magnitude += std::abs(term);
-        terms_used += 1 + terms.terms_used;
-        dsum_dlntau += contribution(
+        sum += total(term);
+        magnitude += total(abs(term));
+        dsum_dlntau += total(contribution(
             terms.dS_pole_dlntau,
             terms.dT_pole_dlntau,
-            terms.dU_pole_dlntau);
+            terms.dU_pole_dlntau));
+    };
+
+    auto const& z = poles();
+    auto const& residues = pole_residues();
+    for (std::size_t first = 0; first < z.size(); first += Simd::size()) {
+        PoleGroup const& group = pole_groups()[first / Simd::size()];
+        ComplexSimd const group_w = omega * group.z;
+        ComplexSimd const group_zeta = p.Delta - group_w;
+        if (use_common_series(group_zeta, epsilon, tau)) {
+            auto const terms = taylor_series(group_zeta, epsilon, tau);
+            add_poles(group_w, group_zeta, group.residue, terms);
+            terms_used +=
+                static_cast<int>(Simd::size()) * (1 + terms.terms_used);
+            continue;
+        }
+        for (std::size_t k = first; k < first + Simd::size(); ++k) {
+            std::complex<double> const w = omega * z[k];
+            std::complex<double> const zeta = p.Delta - w;
+            PoleTerms const terms = pole_terms(zeta, epsilon, tau);
+            add_poles(w, zeta, residues[k], terms);
+            terms_used += 1 + terms.terms_used;
+        }
     }
 
     auto const make_result = [&](double const prefactor,
