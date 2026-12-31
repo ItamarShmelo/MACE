@@ -19,7 +19,7 @@ endif()
 include(FetchContent)
 FetchContent_Declare(
   planck_integral
-  GIT_REPOSITORY git@github.com:menahemkrief/planck_integral.git
+  GIT_REPOSITORY https://github.com/menahemkrief/planck_integral.git
   GIT_TAG main
 )
 FetchContent_Populate(planck_integral)

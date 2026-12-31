@@ -40,11 +40,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends libboost-dev
 
-      # CMake fetches planck_integral over SSH. The repository is public, so
-      # HTTPS works without a key.
-      - name: Fetch GitHub repositories over HTTPS
-        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
-
       - name: Build
         run: uv sync --locked --config-setting cmake.define.COMPTON_NATIVE=OFF
 

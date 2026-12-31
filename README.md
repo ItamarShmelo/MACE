@@ -98,8 +98,9 @@ uv sync
 uv pip install -e .
 ```
 
-The build fetches the `planck_integral` dependency over SSH, so it needs GitHub SSH
-access to that repository.
+The build downloads the
+[`planck_integral`](https://github.com/menahemkrief/planck_integral) dependency from
+GitHub.
 
 <details>
 <summary><b>Portable builds and older assemblers</b></summary>
