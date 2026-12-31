@@ -32,7 +32,7 @@ For each sample, with independent uniform random numbers $r$:
    $\varphi = 2\pi r$. It is rotated by $\theta_i$ to the axes of the lab frame,
    which gives the direction $\Omega'_0$. $\Omega_e$ is the direction of the
    electron.
-5. **Transformation back**: $D' = \lambda(1 + \beta\,\Omega'_0\cdot\Omega_e)$, and the
+5. **Transformation back**: $D' = \lambda(1 + \beta \Omega'_0\cdot\Omega_e)$, and the
    lab-frame cosine
 
    $$

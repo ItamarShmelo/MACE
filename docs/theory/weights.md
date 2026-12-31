@@ -2,7 +2,7 @@
 
 The weight $w(E, T)$ is the spectrum assumed inside an incident group. Only its
 shape within the group matters, because the
-[group matrix](multigroup.md) divides by $D_g = \int_g w\,dE$. The code is in
+[group matrix](multigroup.md) divides by $D_g = \int_g w dE$. The code is in
 [weight_function.cpp](../../src/compton_multigroup/weight_function.cpp).
 
 Below, $x = E/(kT)$, and $x_{lo} = E_g/(kT)$ is the lower boundary of the group that
@@ -46,9 +46,9 @@ contains it. In the revision notes of the MACE paper that group was wrong by
 
 ## Normalization
 
-`compute_denominator(E_left, E_right, T)` returns $D = kT\int w\,dx$ in closed form.
+`compute_denominator(E_left, E_right, T)` returns $D = kT\int w dx$ in closed form.
 
-**Planck:** $\int_{x_1}^{x_2} x^3/(e^x - 1)\,dx = (\pi^4/15)\,P(x_1, x_2)$. $P$ is the
+**Planck:** $\int_{x_1}^{x_2} x^3/(e^x - 1) dx = (\pi^4/15) P(x_1, x_2)$. $P$ is the
 normalized Planck integral from the external library `planck_integral`. According to
 [known_limitations.md](../../known_limitations.md) its relative error reaches
 3.3e-5 for $x$ near 1.5 to 2.5, and is below about 1e-6 elsewhere in $[1, 5]$. The
@@ -65,7 +65,7 @@ $$
 
 The second form avoids the cancellation of the first at small $x$.
 
-**Shifted Wien:** with $\delta = x_2 - x_1$ and $I_n = \int_0^\delta t^n e^{-t}\,dt$,
+**Shifted Wien:** with $\delta = x_2 - x_1$ and $I_n = \int_0^\delta t^n e^{-t} dt$,
 
 $$
 \int_{x_1}^{x_2} x^3 e^{-(x-x_1)}\, dx = x_1^3 I_0 + 3x_1^2 I_1 + 3x_1 I_2 + I_3
@@ -110,7 +110,7 @@ $\partial p/\partial T$ together with the $x_{lo}$ in $\partial\ln w/\partial T$
 
 ## Peak
 
-`peak_energy(T)` returns $2.821439372122078893\,kT$ for the Planck weights, $3\,kT$
+`peak_energy(T)` returns $2.821439372122078893 kT$ for the Planck weights, $3 kT$
 for the Wien weights and `None` for the uniform weight. The integrator puts a
 panel boundary there. For the shifted weights it is the maximum of the
 unshifted spectrum.

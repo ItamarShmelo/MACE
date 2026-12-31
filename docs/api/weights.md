@@ -42,7 +42,7 @@ E in erg, T in K. The matrix classes call these; users rarely need them.
 | `weight(E, T)` | $w$, dimensionless |
 | `d_weight_dT(E, T)` | $\partial w/\partial T$ [1/K] |
 | `d_log_weight_dT(E, T)` | $\partial\ln w/\partial T$ [1/K] |
-| `compute_denominator(E_left, E_right, T)` | $D = \int w\,dE$ [erg] |
+| `compute_denominator(E_left, E_right, T)` | $D = \int w dE$ [erg] |
 | `d_denominator_dT(E_left, E_right, T)` | $dD/dT$ [erg/K] |
 | `peak_energy(T)` | energy of the maximum [erg], `None` for the uniform weight |
 | `cap_x()` | the cap; only the classes that have one |

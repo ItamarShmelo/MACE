@@ -40,7 +40,7 @@ In `compton_matrix._utilities`:
 | Function | Returns |
 |---|---|
 | `gauss_legendre_rule(N)` | `(nodes, weights)` on $[-1, 1]$ |
-| `gauss_laguerre_rule(N)` | `(nodes, weights)` for $\int_0^\infty f(x)\,e^{-x}\,dx$ |
+| `gauss_laguerre_rule(N)` | `(nodes, weights)` for $\int_0^\infty f(x) e^{-x} dx$ |
 
 Both use the Golub–Welsch method: the nodes are the eigenvalues of the tridiagonal
 Jacobi matrix, and the weights follow from the first components of its

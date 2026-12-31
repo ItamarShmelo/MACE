@@ -94,8 +94,8 @@ is good enough for a group matrix with an error of 5% per significant entry.
 | 4 | otherwise | power series |
 
 - For $\partial\Sigma_E/\partial T$, case 2 also requires a reported error below 1e-6.
-  For $\Sigma_E$ the approximation is accepted whenever it returns a finite result,
-  whatever error it reports.
+  For $\Sigma_E$ the approximation is accepted whenever its value and its reported
+  error are finite, however large the error is.
 - The series are accepted in double with a reported error below 5e-3 for $\Sigma_E$ and
   1e-7 for the derivative, and in double-double below 5e-3. $\Sigma_E$ must also not be
   negative. If neither passes, the result is `FAILED_RESULT`.
@@ -118,12 +118,22 @@ Single points can be off by much more than 5%; see
 ## Known weak points
 
 **Near the switch.** For $0.025 < \tau\alpha < 0.035$, `ComptonKernelSolver` returns
-derivatives with errors above 1e-7 at about 1% of the points, up to 2.5e-3. These
-errors are reported
+derivatives with errors above 1e-7 at about 1% of the points. They reach 2.5e-3 if both
+energies are below $m_ec^2$, and are reported
 ([known_limitations.md](../../known_limitations.md)). The effect on group matrices is
 at most about 1e-7 of the row maximum. The hybrid solver replaces such values by the
 rational kernel if both energies are below $m_ec^2$ and that kernel reports a smaller
 error.
+
+**Failing derivative.** In rare cases with $\rho_- \approx 0$ the derivative cannot be
+computed, and all three solvers can return `FAILED_RESULT` for it, while $\Sigma_E$ is
+right. Every second term of the asymptotic series is then small, and the
+[stopping rule](kernel_evaluation.md#asymptotic-series) is never met. In a random scan
+this happened at 25 of 114 million points with $0.01 < \tau\alpha < 0.035$, all with
+$\tau\alpha > 0.029$ and both energies above $m_ec^2$ (checked for these docs). The power
+series gives the derivative there. Details are in
+[known_limitations.md](../../known_limitations.md), and a fix is planned in
+[todo.md](../../todo.md).
 
 Before commit 5b0207e a few values in this range were wrong without a large reported
 error; see [asymptotic series](kernel_evaluation.md#asymptotic-series). In a random
@@ -135,7 +145,9 @@ zero of the derivative, and values suppressed by more than $e^{-600}$ were left 
 
 **Very soft photons.** For $\gamma$ below about 1e-6 neither series converges in part
 of the domain, and `ComptonKernelSolver` returns `FAILED_RESULT` (revision notes of
-the MACE paper).
+the MACE paper). The hybrid solver can still give the value with the rational kernel. For
+$E = 0.01$ eV, $E' = E(1 - 10^{-5})$, $1 - \xi = 10^{-8}$ and $kT = 10$ keV it is right to
+2e-13 where the standard solver fails (checked for these docs).
 
 **Extreme suppression.** If $\sigma_0$ is below about 1e-308, it has lost digits and
 the result has a large relative error that is not reported. The values are far too

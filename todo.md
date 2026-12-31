@@ -18,6 +18,13 @@ Planned work, roughly in order of value. Most items address an entry in
   other $E'$ orders.
 - [ ] **Accurate Planck normalisation.** Replace or wrap `planck_integral`
   near $x \sim 2$, where its relative error reaches 3.3e-5.
+- [ ] **Failing derivative near the series switch.** Where every second term of the
+  asymptotic series is small, `SmallestTermSum` never sees the size of the terms grow
+  twice in a row, and $\partial\Sigma_E/\partial T$ becomes `FAILED_RESULT`. Seen only
+  with both energies above $m_ec^2$. Make the test stop there, for example by also
+  counting a size that stays the same, or fall back to the power series. Then add the
+  example in `known_limitations.md` as a regression point and measure the effect on
+  group matrices.
 
 ## Guards
 

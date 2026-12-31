@@ -191,10 +191,22 @@ Checked for these docs at seven points with $kT$ from 0.5 to 100 keV and $E$ fro
 0.1 to 300 keV. Both integral forms were evaluated from the equations above in
 28-digit arithmetic.
 
+| $E$ [keV] | $E'$ [keV] | $\xi$ | $kT$ [keV] |
+|---|---|---|---|
+| 10 | 9 | 0.3 | 100 |
+| 1 | 1.3 | -0.5 | 50 |
+| 100 | 60 | -0.2 | 60 |
+| 200 | 100 | -0.7 | 20 |
+| 10 | 10.5 | 0 | 1 |
+| 0.1 | 0.101 | 0.9 | 0.5 |
+| 300 | 250 | 0.5 | 100 |
+
 - They agree with each other to 3e-18 or better.
 - `ComptonKernelSolver` agrees with them to 3.4e-10 for $\Sigma_E$ and 2.4e-10 for
   $\partial\Sigma_E/\partial T$.
 - `ComptonKernelSolver` satisfies detailed balance to 4e-11.
+- Other points can be less accurate, since the solver accepts reported errors of up to
+  1e-7.
 - Both widths and both peak positions agree with finite differences of
   $\lambda_+$.
 

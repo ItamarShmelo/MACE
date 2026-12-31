@@ -92,7 +92,7 @@ ridge. The panels cover a window that ends at the maximum over the bin of
 E'_c(xi) + k sigma(xi), with E'_c the cold Compton energy, sigma the ridge
 width (`ridge_thermal_width`) and k = `ep_k_cut` (default 5). In the most
 forward bin this maximum lies inside the bin, at
-$1 - \xi = k^2\, kT\, m_ec^2/(2E^2)$ and about $k^2\, kT/2$ above $E$ (`max_peak_plus_k_widths` in
+$1 - \xi = k^2 kT m_ec^2/(2E^2)$ and about $k^2 kT/2$ above $E$ (`max_peak_plus_k_widths` in
 `compton_multigroup_deterministic.cpp`).
 
 **What this replaced.** The window used to end at the larger value at the two
@@ -153,6 +153,30 @@ matrices is at most ~1e-7 of the row maximum. This applies to
 Before, Eq. (38) also had to report an error below 1e-7, which kept
 `dsigma_E_dT` values of the series with errors up to 1.1e-5. Above $m_ec^2$ the
 limitation remains.
+
+**The derivative can fail.** In rare cases `ComptonKernelSolver` returns
+`dsigma_E_dT` = 0 with both errors equal to 1, although $\Sigma_E$ is right. With
+$\rho_- \approx 0$, every second term of the asymptotic series is much smaller than its
+neighbors. The size $\max(|T_n|, |T_{n+1}|)$ then rises, stays the same, and rises
+again. The sum stops only if it rises twice in a row, so it runs to `n_max` and fails,
+in double and in double-double.
+
+- *Where:* 25 of 114 million random points with
+  $0.01<\tau\max(\alpha_+,\alpha_-)<0.035$, of which 21 million had an energy above
+  $m_ec^2$. In all 25, both energies were above $m_ec^2$,
+  $\tau\max(\alpha_+,\alpha_-)>0.029$ and $|\rho_-|<0.02$. $\Sigma_E$ never failed.
+  Among the derivatives that did not fail, the largest reported error was 4.5e-2.
+- *Size of what is lost:* $|T \partial\Sigma_E/\partial T|$ was at most
+  $0.26 \Sigma_E$. The group matrices count a failed value as 0. The effect on them has
+  not been measured.
+- *Example:* $\gamma=1.91983144$, $\gamma'=1.60142035$, $\xi=0.991846407$,
+  $\tau=0.531545999$. The power series in double gives the derivative to 1.5e-10.
+- `ComptonKernelHybridSolver` fails at the same points, because Eq. (38) needs energies
+  below $m_ec^2$. At the example `ComptonKernelApproximateSolver` fails too.
+- The former rule, which looked at one term, failed at the example as well.
+
+**What to do:** check for `estimated_abs_error` = 1. For such a point use
+`ComptonPowerSeries`. A fix is planned in [`todo.md`](todo.md).
 
 ## Truncation of the asymptotic series
 

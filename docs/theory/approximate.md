@@ -24,7 +24,7 @@ N(\tau) = \frac{1 + \frac{141}{208}\tau - \frac{441}{3328}\tau^2}{1 + \frac{531}
 $$
 
 **Amplitude.** $\mathcal A(\tau)$ approximates
-$\int_0^\infty F(\tau x)\,e^{-x}\,dx/(\gamma\gamma')$, where $F$ is the integrand of
+$\int_0^\infty F(\tau x) e^{-x} dx/(\gamma\gamma')$, where $F$ is the integrand of
 the first integral form. Expanding $F$ about $\rho = 0$ and integrating term by
 term gives
 

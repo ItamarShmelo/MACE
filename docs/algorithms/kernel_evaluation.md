@@ -10,8 +10,10 @@ relative error estimate, and the number of terms. The estimates are heuristic.
 They are not bounds. A value that could not be computed has the value 0 and both
 errors equal to 1 (`FAILED_RESULT`).
 
-All methods first compute the kinematic quantities with `compute_params`. It
-throws if $\lambda_+ < 1 - 10^{-12}$, and sets values between that and 1 to 1.
+All methods except the fifth-order approximation first compute the kinematic
+quantities with `compute_params`. It throws if $\lambda_+ < 1 - 10^{-12}$, and sets
+values between that and 1 to 1. The approximation computes its own, with a tolerance of
+256 machine epsilons, and returns `FAILED_RESULT` instead of throwing.
 
 ## Gauss–Laguerre quadrature
 
@@ -39,7 +41,7 @@ in double or, with `high_precision=True`, in double-double.
    fail.
 2. Start with $w_\pm = e^{-y_\pm}$ and $\widehat E_1(x_\pm)$.
 3. For $n = 0, 1, \dots, n_{max} - 1$: add term $n$ of $P_+$ and $P_-$ and of their
-   derivatives. Test for convergence. Then go to $n+1$: $w\,y/(n+1)$, $A + 2/a$, and
+   derivatives. Test for convergence. Then go to $n+1$: $w y/(n+1)$, $A + 2/a$, and
    $\widehat E_{n+2}$ by the recurrence or by a
    [new evaluation](special_functions.md#upward-recurrence-in-the-power-series).
 4. If the test never succeeds, fail.
@@ -75,7 +77,7 @@ $$
 $\varepsilon$ is 2.2e-16 in double and its square in double-double. The two
 quotients say how much the subtractions cancel. The estimate for the derivative adds
 the same products for $\partial_\tau P_\pm$ and for
-$\partial_\tau\ln\sigma_0\,(\Psi + P_+ - P_-)$.
+$\partial_\tau\ln\sigma_0 (\Psi + P_+ - P_-)$.
 
 The estimate can be too small where $P_+ - P_-$ cancels: among 10,000 random points,
 18 values of $\Sigma_E$ and 52 of the derivative were off by more than 1e-7, and most
@@ -84,8 +86,9 @@ of them reported less ([known_limitations.md](../../known_limitations.md)).
 **Limits.** 500 for $y$ is a deliberately early guard, according to the author. The
 Poisson weight itself does not underflow there ($e^{-500} \approx 7\times10^{-218}$),
 but it is then multiplied by other factors, and the product can. The first index at
-which the sum may stop, $n_{min} = 4$, was set empirically as far as the author
-knows. A parameter study to justify it is planned ([todo.md](../../todo.md)).
+which the convergence test applies, $n_{min} = 4$, was set empirically as far as the
+author knows. Since the test must succeed twice, the sum stops at $n = 5$ at the
+earliest. A parameter study to justify it is planned ([todo.md](../../todo.md)).
 
 **Do not use it for small $\tau\alpha$.** If $y$ is large, the first weights
 $e^{-y}y^n/n!$ are tiny. The test then succeeds before the sum has reached its main
@@ -95,7 +98,9 @@ $kT = 1$ keV, `ComptonPowerSeries` returns 9.8e-11 instead of 4.5e-19, with a
 reported relative error of 8e-12. In a random scan of 6.9 million points with
 $\gamma, \gamma' < 1$ and $kT$ from 0.16 to 511 keV, compared with the rational kernel
 for these docs, an error above 1e-6 that was also 100 times larger than reported
-occurred at
+occurred at the shares below. $\ln\gamma$, $\ln\tau$ and $\xi$ were uniform, and
+$\ln(\gamma'/\gamma)$ normal with the width $2\sqrt{2\tau}$. The shares depend on this
+choice.
 
 | $\tau\alpha$ | Share of the points |
 |---|---|
@@ -123,7 +128,8 @@ derivative are two sums over the same $L_n$, and each stops on its own
      sum: it returns the full sum, or
    - $t_n$ grows twice in a row, with $n \ge n_{min}$: it returns the partial sum
      that ends with $T_{n-1}$, for the $n$ at which $t_n$ was smallest.
-4. A sum that is not finished after $n_{max}$ fails.
+4. A sum that is not finished after $n_{max}$ fails. This can happen to the derivative
+   where [every second term is small](solver_dispatch.md#known-weak-points).
 
 For the derivative, $T_n$ stands for the term times its weight.
 
@@ -167,8 +173,8 @@ double. For each of the 8 poles:
    where $S_1$ and $S_2$ are the two terms of $S$. The code compares squared
    magnitudes with a factor $2^{20}$.
 
-**Taylor form.** It has at least 2 terms, and as many as are needed to bring
-$|\varepsilon/\zeta|^{2n}$ to 2e-14 or less, at most 8. If
+**Taylor form.** It uses the smallest number of terms $N \ge 2$ for which
+$|\varepsilon/\zeta|^{2(N-1)}$ is 2e-14 or less, which is at most 8. If
 $|\varepsilon/\zeta|^2 > 0.01$, it throws `std::runtime_error`. The
 $\widehat E_m(\zeta/\tau)$ come from one evaluation and the recurrence, which runs
 upward from $m = 2$ if $|\zeta/\tau|^2 < 36$ and downward from the highest order

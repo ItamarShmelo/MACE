@@ -27,7 +27,7 @@ $$
 |---|---|
 | $f$, $w$ | multiplier and spectral weight |
 | $D_0 = \lambda(1 - \beta\mu_e)$ | photon energy in the electron rest frame divided by $E$ |
-| $A = 1/\left(1 + (1 - \cos\theta_0)\,D_0E/(m_ec^2)\right)$ | energy ratio of the scattering in the rest frame |
+| $A = 1/\left(1 + (1 - \cos\theta_0) D_0E/(m_ec^2)\right)$ | energy ratio of the scattering in the rest frame |
 | $\theta_0$ | scattering angle in the rest frame |
 | $\langle\beta\rangle$, $\langle w\rangle_g$ | averages of $\beta$ and $w$ over the samples |
 
@@ -69,7 +69,7 @@ $J_2$ and $\sigma$. $D_g$ and its derivative are exact here.
 
 $T$ times the factor in $J_1$ is $(\lambda - \kappa)/\tau - 3$. It is of order 1 for a
 single sample, and its average over the electron distribution is zero. $J_1$ is
-therefore noisy wherever $T\,\partial\sigma/\partial T$ is much smaller than
+therefore noisy wherever $T \partial\sigma/\partial T$ is much smaller than
 $\sigma$.
 
 ## Comparison with the deterministic result

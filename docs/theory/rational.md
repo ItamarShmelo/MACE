@@ -32,7 +32,7 @@ $$
 \left[\left(p - \frac{2}{a}\right)S_k - \frac{\omega z_k}{a\zeta_k}\,T_k + \frac{2}{pa^2}\,U_k\right]\right\}
 $$
 
-$\mathrm{Re}\,\zeta_k > 0$, since $\mathrm{Re}\,z_k < 0$. $S$, $T$ and $U$ have two
+$\mathrm{Re}(\zeta_k) > 0$, since $\mathrm{Re}(z_k) < 0$. $S$, $T$ and $U$ have two
 equivalent forms. The index $k$ is omitted.
 
 **Closed form** (Eqs. 38e–g), with

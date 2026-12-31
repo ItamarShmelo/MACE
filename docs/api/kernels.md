@@ -109,7 +109,7 @@ point.
 |---|---|
 | `high_precision` | sum in double-double |
 | `eps_rel` | relative tolerance of the convergence test |
-| `n_min` | first index at which the sum may stop |
+| `n_min` | first index at which the convergence test applies; the sum stops one index later at the earliest |
 | `n_max` | largest number of terms (power series) or largest index (asymptotic series) |
 | `NL` | number of quadrature points: 32, 64, 128 or 256 |
 | `form` | `QuadratureForm.PostIBP` or `QuadratureForm.PreIBP`, the integral after or before integration by parts |

@@ -84,12 +84,15 @@ exceeds $2^{256}$, all four values are multiplied by $2^{-256}$, which is exact.
 
 *Why.*
 
-- At small $x$ the continued fraction converges slowly: at $x \approx 0.05$ it needs
-  more than 5000 steps (design notes at commit 9d27888). Below 4 the Taylor series
-  needs about 30 terms in double and 55 in double-double.
-- The double-double tolerance was 1e-20 before commit ae46da8. $P_+ - P_-$ can
-  cancel by 1e13, so that this error became visible in the kernel, up to 5e-5 in
-  $\Sigma_E$, while the reported error stayed below 1e-7.
+- At small $x$ the continued fraction converges slowly. For $m = 1$ and $x = 0.05$ it
+  needs 1042 steps in double and 5267 in double-double, more than the limits in the
+  table. For $x < 4$ the Taylor series needs at most 28 terms in double and 45 in
+  double-double (checked for these docs).
+- Before commit ae46da8 the factor $k/(k+1)^2$ between two terms of the Taylor series was
+  rounded to double, and the double-double tolerance of the fraction was 1e-20.
+  $P_+ - P_-$ can cancel by 1e13, so these errors became visible in the kernel: 5e-5 in
+  $\Sigma_E$ and 4e-4 in the derivative, while the reported error stayed below 1e-7
+  (commit message).
 
 `ehat` throws `std::invalid_argument` for $x \le 0$ or $m < 1$, and
 `std::runtime_error` if the fraction does not converge.
@@ -110,12 +113,12 @@ commit 9d27888).
 
 ## Complex exponential integral
 
-`complex_ehat(m, z)` evaluates $\widehat E_m(z)$ for $\mathrm{Re}\,z > 0$ and
+`complex_ehat(m, z)` evaluates $\widehat E_m(z)$ for $\mathrm{Re}(z) > 0$ and
 $1 \le m \le 17$. The [rational kernel](../theory/rational.md) needs it.
 
 | Region | Method |
 |---|---|
-| $\mathrm{Re}\,z < 1$ and $\lvert z\rvert < 3$ | Taylor series of $E_1$ (at most 40 steps), then the upward recurrence |
+| $\mathrm{Re}(z) < 1$ and $\lvert z\rvert < 3$ | Taylor series of $E_1$ (at most 40 steps), then the upward recurrence |
 | $\lvert z\rvert \ge 128$ | continued fraction of depth 6, evaluated from the inside out |
 | otherwise | 24-point rule |
 

@@ -27,7 +27,7 @@ the example: every call continues the random sequence of the object.
 ## `ComptonMonteCarloKernel(energy_group_boundaries, weight_function, config=MCIntegrationConfig())`
 
 `energy_group_boundaries` are $G + 1$ energies [erg], > 0 and strictly increasing
-(`ValueError` otherwise). `weight_function` is one of the [weights](weights.md).
+(`ValueError` otherwise). NaN and infinity are not detected. `weight_function` is one of the [weights](weights.md).
 
 Properties: `num_groups`, `group_boundaries` and `group_centers`, the geometric
 means of the boundaries [erg].
@@ -58,6 +58,9 @@ compute_kernel_derivative_contribution(num_angle_bins, T, multiplier=ConstantMul
 | `num_samples` | 1,000,000 | samples per simulation; each serves all incident groups |
 | `seed` | -1 | a non-negative seed; a negative value uses the time |
 | `discard_out_of_grid` | `True` | ignore photons that leave the grid; `False` counts them in the first or last group |
+
+`ValueError` if `num_samples` is less than 1. All parameters are also attributes that
+can be assigned. **Assigned values are not checked:** `num_samples = 0` gives NaN.
 
 Results with the same seed also depend on the number of OpenMP threads.
 

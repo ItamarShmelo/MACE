@@ -61,8 +61,8 @@ weight:
 
 | Methods | Integral | Unit for $\Sigma_E$, $f = 1$ |
 |---|---|---|
-| `compute_xi_integral_sigma`, `compute_xi_integral_dsigma_dT` | $\int_i d\xi\, f\,\Sigma_E$ | $\mathrm{cm^2/erg}$ |
-| `compute_Ep_xi_integral_sigma`, `compute_Ep_xi_integral_dsigma_dT` | $\int dE' \int_i d\xi\, f\,\Sigma_E$ | $\mathrm{cm^2}$ |
+| `compute_xi_integral_sigma`, `compute_xi_integral_dsigma_dT` | $\int_i d\xi f \Sigma_E$ | $\mathrm{cm^2/erg}$ |
+| `compute_Ep_xi_integral_sigma`, `compute_Ep_xi_integral_dsigma_dT` | $\int dE' \int_i d\xi f \Sigma_E$ | $\mathrm{cm^2}$ |
 
 The methods ending in `dsigma_dT` integrate $\partial\Sigma_E/\partial T$ instead of
 $\Sigma_E$.

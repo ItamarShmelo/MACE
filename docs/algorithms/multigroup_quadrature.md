@@ -68,7 +68,8 @@ Defaults: both orders 48, window `xi_peak_k` = 5.
 - Without $d \le \sigma_\xi$, step 1 was also used for energetic photons in cool gas,
   whose peak lies well below $\xi = 1$. The rule missed it, and the integral could
   come out 98% too low (commit 407d49c).
-- Step 1 once applied only above $kT = 0.511$ keV. Below, GL rules left errors of
+- The alternative $|\gamma'-\gamma|/\gamma \le 0.1$ in step 1 once applied only above
+  $kT = 0.511$ keV. Below, GL rules left errors of
   1e-6 to 2e-5 in whole matrices (commit dcf7720).
 - `xi_tail_order` was 16. In the top groups at 1 keV this left 11% error in the
   derivative. The error stops improving at 48 (commit 6949cb1).
@@ -145,8 +146,8 @@ Default for both orders: 24. Empty panels are skipped everywhere.
 
 `integrate_E`, over the incident group $[E_{lo}, E_{hi}]$.
 
-1. **Upper limit.** If $E_{lo} + 25\,kT < E_{hi}$ and the weight there is below 1e-8 of
-   $w(E_{lo})$, the integral ends at $E_{lo} + 25\,kT$. The normalization $D$ always
+1. **Upper limit.** If $E_{lo} + 25 kT < E_{hi}$ and the weight there is below 1e-8 of
+   $w(E_{lo})$, the integral ends at $E_{lo} + 25 kT$. The normalization $D$ always
    covers the whole group.
 2. **Boundary layers.** Panels of $5\sigma_{E'}(\xi = -1)$ at both ends
    (`e_boundary_k` = 5), if both fit.
@@ -157,7 +158,7 @@ Default for both orders: 24. Empty panels are skipped everywhere.
 
 *Why.*
 
-- Step 1: over $25\,kT$, 16 points integrate $e^{-E/kT}$ to rounding, and 1e-11 of the
+- Step 1: over $25 kT$, 16 points integrate $e^{-E/kT}$ to rounding, and 1e-11 of the
   weight lies beyond. Before commit fe7b5c1 the points were spread over the whole
   group. Rows of groups many $kT$ wide were up to 100% wrong. The part of a row
   that comes only from the upper end of such a group is lost; it is below 1e-11
@@ -217,8 +218,8 @@ I_\sigma = wK, \qquad I_{d\sigma} = w\,\partial K + D\,\frac{\partial p}{\partia
 \qquad D\,\frac{\partial p}{\partial T} = w\left[\frac{\partial\ln w}{\partial T} - \frac{1}{D}\frac{dD}{dT}\right]
 $$
 
-$K$ and $\partial K$ are the inner integrals of $f\,\Sigma_E$ and
-$f\,\partial\Sigma_E/\partial T$. `integrate_E` runs once to collect the nodes and again
+$K$ and $\partial K$ are the inner integrals of $f \Sigma_E$ and
+$f \partial\Sigma_E/\partial T$. `integrate_E` runs once to collect the nodes and again
 to sum the stored values, so both passes must visit the panels in the same order.
 
 ## Parallel execution
