@@ -28,8 +28,8 @@
  * the two series, not an accuracy boundary. For tau_alpha_max between about
  * 0.025 and the threshold, the divergent asymptotic series is
  * truncation-limited for dsigma_E_dT, and DD does not help. A2 then returns a
- * result whose error exceeds 1e-7 but is reported in estimated_rel_error (up
- * to ~5e-3 at ~0.1% of these points). sigma_E is unaffected. Replacing these
+ * result whose error exceeds 1e-7 but is reported in estimated_rel_error (at
+ * ~1% of these points, up to ~3e-3). sigma_E stays below 1e-7. Replacing these
  * values by the converged DD power series changes group matrices by at most
  * ~1e-7 of the row maximum, so the dispatch keeps its loose DD tolerances and
  * never crosses regimes. Pointwise callers that need dsigma_E_dT to 1e-7

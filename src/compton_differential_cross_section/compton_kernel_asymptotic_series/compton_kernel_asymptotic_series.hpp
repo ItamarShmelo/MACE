@@ -13,7 +13,7 @@
  *
  * with terms built from powers (−τα±)^{n+1}, factorials, and Legendre
  * polynomials P_n(ζ±).  This is a divergent asymptotic series truncated at
- * the smallest term; best suited for τ·max(α₊, α₋) < 0.05.
+ * its smallest terms; best suited for τ·max(α₊, α₋) < 0.05.
  *
  * The constructor flag `high_precision` selects double (~15 digits) or
  * double-double (~31 digits) arithmetic for the internal summation.
@@ -140,7 +140,8 @@ class ComptonKernelAsymptoticSeries {
      *
      * This is a divergent asymptotic series; truncation at the smallest
      * term gives accuracy ~ exp(−1/(τα)).  Best suited for
-     * τ · max(α₊, α₋) < 0.05.
+     * τ · max(α₊, α₋) < 0.05.  A single term can be small by chance, so the
+     * truncation looks for the smallest max(|T_n|, |T_{n+1}|).
      *
      * Derivative: since α±, ζ±, η±, G, a are all τ-independent, each term is
      * the term itself times a weight:
@@ -148,7 +149,7 @@ class ComptonKernelAsymptoticSeries {
      *   weight(n) = (λ₊ − κ)/τ² + (n − 2)/τ
      *
      * and the base term is 2γγ'/q · [(λ₊ − κ)/τ − 2].  Both series share their
-     * terms, but each is truncated at its own smallest term.
+     * terms, but each is truncated at its own smallest terms.
      *
      * Template parameter T selects double (~15 digits) or
      * double-double (~31 digits) arithmetic.

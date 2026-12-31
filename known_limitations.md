@@ -144,15 +144,35 @@ that denominator.
 
 ## Pointwise kernel derivative
 
-As documented in `compton_kernel_solver.hpp`: for tau·alpha_max between about
-0.025 and the series threshold, about 0.1% of `dsigma_E_dT` points carry
-errors up to ~5e-3, reported in `estimated_rel_error`. The effect on group
+As documented in `compton_kernel_solver.hpp`: for $\tau\max(\alpha_+,\alpha_-)$
+between about 0.025 and the series threshold, about 1% of `dsigma_E_dT` points carry
+errors above 1e-7, up to 2.5e-3, reported in `estimated_rel_error`. The effect on group
 matrices is at most ~1e-7 of the row maximum. This applies to
 `ComptonKernelSolver`. `ComptonKernelHybridSolver` replaces such values by Eq.
 (38) when both energies are below $m_ec^2$ and Eq. (38) reports a smaller error.
 Before, Eq. (38) also had to report an error below 1e-7, which kept
 `dsigma_E_dT` values of the series with errors up to 1.1e-5. Above $m_ec^2$ the
 limitation remains.
+
+## Truncation of the asymptotic series
+
+The asymptotic series diverges, so the sum is cut where its terms are smallest, and
+that size is the reported error. The size at $n$ is $\max(|T_n|, |T_{n+1}|)$.
+
+**What this replaced.** The size used to be $|T_n|$ alone. Near the upper end of the
+range, $\tau\max(\alpha_+,\alpha_-) > 0.025$, one term can be small by chance. The sum
+was then cut there, and the error was far larger than reported. In 5.9 million random
+points with $0.005<\tau\max(\alpha_+,\alpha_-)<0.035$ and both energies below
+$m_ec^2$, 165 values of $\Sigma_E$ and 3556 of $\partial\Sigma_E/\partial T$ from
+`ComptonKernelSolver` were off by more than 1e-6 with less than 1e-7 reported (at most
+2.8e-4 and 1.3e-3). `ComptonKernelHybridSolver` accepts the series by the same estimate
+and had 63 and 3556.
+
+With two terms there is no such point in the same sample, and no error above 1e-7 is
+more than ten times the reported one. The reference was `ComptonKernelRational`.
+50-digit integrals confirm it at the points that moved. Changing only the place of the
+cut, and not the test that stops the sum, left errors up to 1.3e-4 in the derivative.
+The regression points are `SMALL_TERM_POINTS` in `tests/test_kernel_accuracy.py`.
 
 ## Accepted double power series
 

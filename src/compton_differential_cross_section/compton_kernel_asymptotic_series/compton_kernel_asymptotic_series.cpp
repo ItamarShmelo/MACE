@@ -21,7 +21,11 @@ ComptonKernelAsymptoticSeries::ComptonKernelAsymptoticSeries(
 
 namespace {
 
-/// Sum of a divergent series up to convergence or its smallest term.
+/// Sum of a divergent series up to convergence or its smallest terms.
+///
+/// Where the terms change sign, one of them can be tiny by chance while the
+/// next ones are not.  The size of the terms at n is therefore the larger of
+/// |T_{n−1}| and |T_n|.  The sum is cut where this size is smallest.
 template <typename T> class SmallestTermSum {
   public:
     SmallestTermSum(T const& base, double const eps_rel, int const n_min)
@@ -39,16 +43,19 @@ template <typename T> class SmallestTermSum {
         if (finished_) {
             return;
         }
-        roundoff_ += term_roundoff;
-        sum_ += term;
-        terms_used_ = n + 1;
         double const magnitude = to_double(param_abs(term));
+        double const size = std::max(previous_magnitude_, magnitude);
 
-        if (magnitude < smallest_magnitude_) {
-            smallest_magnitude_ = magnitude;
+        // Term n is the first one left out, so save the sum before adding it.
+        if (size < smallest_size_) {
+            smallest_size_ = size;
             best_sum_ = sum_;
             best_roundoff_ = roundoff_;
         }
+
+        roundoff_ += term_roundoff;
+        sum_ += term;
+        terms_used_ = n + 1;
 
         double const sum_so_far = to_double(param_abs(base_ + sum_));
         if (n >= n_min_ &&
@@ -63,12 +70,10 @@ template <typename T> class SmallestTermSum {
             return;
         }
 
-        if (n >= n_min_ && magnitude > previous_magnitude_) {
+        if (n >= n_min_ && size > previous_size_) {
             ++increase_count_;
             if (increase_count_ >= 2) {
-                finish(
-                    best_sum_,
-                    std::max(smallest_magnitude_, best_roundoff_));
+                finish(best_sum_, std::max(smallest_size_, best_roundoff_));
                 return;
             }
         } else {
@@ -76,6 +81,7 @@ template <typename T> class SmallestTermSum {
         }
 
         previous_magnitude_ = magnitude;
+        previous_size_ = size;
     }
 
     [[nodiscard]] bool finished() const { return finished_; }
@@ -112,8 +118,9 @@ template <typename T> class SmallestTermSum {
     T best_sum_ = static_cast<T>(0.0);
     double roundoff_ = 0.0;
     double best_roundoff_ = 0.0;
-    double smallest_magnitude_ = std::numeric_limits<double>::infinity();
     double previous_magnitude_ = std::numeric_limits<double>::infinity();
+    double previous_size_ = std::numeric_limits<double>::infinity();
+    double smallest_size_ = std::numeric_limits<double>::infinity();
     int increase_count_ = 0;
     int small_streak_ = 0;
 
