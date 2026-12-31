@@ -21,7 +21,7 @@ def main() -> None:
     scattered_energy = scattered_energy_kev * kev
 
     kernel = cds.ComptonKernelSolver()
-    values, relative_errors = kernel.sigma_E_vec(
+    values, absolute_errors = kernel.sigma_E_vec(
         incident_energy_kev * kev,
         scattered_energy,
         xi,
@@ -63,7 +63,7 @@ def main() -> None:
 
     peak_index = int(np.argmax(values))
     print(f"Peak scattered energy: {scattered_energy_kev[peak_index]:.4g} keV")
-    print(f"Largest estimated relative error: {np.max(relative_errors):.3e}")
+    print(f"Largest estimated relative error: {np.max(absolute_errors / values):.3e}")
     print(f"Saved {output_path}")
 
 
