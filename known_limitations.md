@@ -91,8 +91,8 @@ For each angle bin, the E' integral is split into panels around the Compton
 ridge. The panels cover a window that ends at the maximum over the bin of
 E'_c(xi) + k sigma(xi), with E'_c the cold Compton energy, sigma the ridge
 width (`ridge_thermal_width`) and k = `ep_k_cut` (default 5). In the most
-forward bin this maximum lies inside the bin, at 1 - xi = k² kT m_e c² / (2E²)
-and about k² kT / 2 above E (`max_peak_plus_k_widths` in
+forward bin this maximum lies inside the bin, at
+$1 - \xi = k^2\, kT\, m_ec^2/(2E^2)$ and about $k^2\, kT/2$ above $E$ (`max_peak_plus_k_widths` in
 `compton_multigroup_deterministic.cpp`).
 
 **What this replaced.** The window used to end at the larger value at the two
@@ -178,7 +178,7 @@ The regression points are `SMALL_TERM_POINTS` in `tests/test_kernel_accuracy.py`
 
 `ComptonKernelSolver` accepts its double power series when the series reports
 a relative error below 1e-7. That estimate is too small at some points where
-P₊ − P₋ cancels. Among 10,000 random points of the
+$P_+ - P_-$ cancels. Among 10,000 random points of the
 [performance study](https://github.com/ItamarShmelo/MACE/blob/performance-analysis/benchmarks/PERFORMANCE_REPORT_STEPS.md), compared with
 50-digit integrals, 18 `sigma_E` and 52 `dsigma_E_dT` values were off by more
 than 1e-7 (at most 1.4e-6), and 17 and 46 of them reported less.
@@ -204,7 +204,7 @@ asymptotic series below $\tau\max(\alpha_+,\alpha_-)=0.035$, except where that
 series reports a relative error of $10^{-7}$ or more and Eq. (38) a smaller one.
 At hotter points it selects between the double power series and Eq. (38), always
 the same one for $\Sigma_E$ and $\partial\Sigma_E/\partial T$. There it does not
-compare the reported errors: where P₊ − P₋ cancels the power series reports too
+compare the reported errors: where $P_+ - P_-$ cancels the power series reports too
 small an error, and choosing by it gave derivatives that were off by up to 3e-6.
 Outside the fit's energy range only the double power series is available there.
 The solver returns the final error estimate without a double-double power-series
@@ -217,9 +217,11 @@ report](https://github.com/ItamarShmelo/MACE/blob/performance-analysis/benchmark
 
 ## Monte Carlo derivatives
 
-The Monte Carlo dsigma/dT has no passing comparison against the deterministic
-result: the tests were removed in `43cd06a` because their row-sum tolerances
-failed at the fixed sample counts. Treat it as unvalidated.
+The Monte Carlo $d\sigma/dT$ is compared with the deterministic result at one
+temperature only. `TestAgainstDeterministic` in `tests/test_monte_carlo.py` does this
+for all five weights at $kT=10$ keV, with two groups between 1 and 10 keV and two
+angle bins. The scatter between 32 seeds is the tolerance. Other temperatures and
+wider grids have not been compared.
 
 ## Silent failure modes
 
