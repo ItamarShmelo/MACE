@@ -148,7 +148,7 @@ E ≫ kT in cold material, up to 0.1 with a uniform weight at 1e4 K, and up to 2
 | 19 | Ridge sub-panels in narrow angle bins | 7 (Q3) | dropped, matters only near 1e3 K |
 | 20 | End the E integral where a Planck or Wien weight has died out | 7 (Q4), simpler | done, changes values |
 | 21 | Asymptotic series: one recurrence without divisions | – | done, changes values |
-| 22 | Return zero at once where the prefactor σ₀ underflows | – | candidate |
+| 22 | Return zero at once where the prefactor σ₀ underflows | – | done |
 | 23 | Double-double parameters: compute only what the series needs | – | candidate |
 | 24 | Double-double power series: convergence tests in double | – | candidate |
 | 25 | Rational kernel: evaluate the eight poles together | – | candidate |
@@ -2344,6 +2344,100 @@ The largest change of a significant matrix element (above 1e-8 of the maximum) i
 in the six matrices with 8 and 32 groups.
 
 ### 21.5 Checks
+
+All tests pass on the portable and the native build: 1803 each, and 2 OpenMP tests each. No
+compiler warnings. `clang-tidy` and `clang-format` report nothing.
+
+## Step 22. Return zero at once where the prefactor underflows
+
+### 22.1 Problem
+
+Every kernel value is a sum times the prefactor
+
+$$
+\sigma_0\propto\frac{e^{-(\lambda_+-1)/\tau}}{\tau\,\tilde K_2(1/\tau)} .
+$$
+
+Far from the Compton line, λ₊ − 1 is many times τ. Beyond about 700 τ the exponential is
+smaller than any `double` and σ₀ is exactly 0. The asymptotic series still summed all its terms and then
+multiplied them by 0. The rational kernel already returned early in this case.
+
+Recorded calls of the matrices with 8 groups and a Planck weight:
+
+| kT (keV) | Calls with σ₀ = 0 |
+|---:|---:|
+| 1 | 14.4% |
+| 10 | 1.9% |
+| 100 | 0.7% |
+
+All of them are in the asymptotic series in double.
+
+The power series does not need the test. The solvers use it only where
+τ·max(α₊, α₋) ≥ 0.035, which limits the exponent to
+
+$$
+\frac{\lambda_+-1}{\tau}\le\frac{(\lambda_+-1)\max(\alpha_+,\alpha_-)}{0.035} .
+$$
+
+With α₊ ≤ 1/(λ₊ + γ) and α₋ ≤ 1/(λ₊ − γ′), this is below 1/0.035 ≈ 29 if γ′ < 1. In a scan of
+1.5 million power-series points per energy limit, the exponent stayed below 125 up to 1 MeV. The
+prefactor underflowed only above 2 MeV, in 0.4% of the points up to 10 MeV. The result is correct there
+too: a finite sum times 0.
+
+### 22.2 Change
+
+- `asymptotic_series` returns zeros if σ₀ is 0, like the rational kernel.
+- `dd_abs` is always inlined, like the rest of the double-double arithmetic.
+
+The second change is needed for the first. With the early return alone, GCC no longer inlined
+`dd_abs` in the Python module, and the profile showed it as a new entry:
+
+```text
+kT = 10 keV       before                early return only
+time              1.811 s               1.859 s
+dd_abs            (inlined)             4.85%
+```
+
+Inlining alone, without the early return, changes nothing (3.306 s against 3.310 s at 1 keV).
+
+The other `dd_` and `param_` helpers stay as they are. Forcing them inline as well was slower with the
+standard solver (8 groups, one thread):
+
+| Matrix | `dd_abs` only (s) | + `param_abs`, `param_sqrt` | + all helpers |
+|---|---:|---:|---:|
+| hybrid, 1 keV | 3.245 | −0.6% | −0.6% |
+| hybrid, 10 keV | 1.832 | −0.4% | −0.3% |
+| hybrid, 100 keV | 4.882 | −0.5% | −0.4% |
+| standard, 100 keV | 9.524 | +2.3% | +3.8% |
+
+### 22.3 Result
+
+A call with σ₀ = 0 takes 46 ns instead of 98 ns. What is left are the parameters and the
+exponential. The other calls in double at 1 keV take 98.2 instead of 96.7 ns.
+
+σ and dσ/dT, hybrid solver, native build:
+
+| Matrix | Threads | Before (s) | After (s) | Change |
+|---|---:|---:|---:|---:|
+| 16 groups up to 500 keV, uniform weight, 1e5 K | 16 | 0.457 | 0.374 | −18% |
+| 16 groups up to 500 keV, Planck weight, 1e5 K | 16 | 0.303 | 0.262 | −14% |
+| 16 groups up to 500 keV, uniform weight, 1e6 K | 16 | 0.511 | 0.464 | −9% |
+| 16 groups up to 500 keV, Planck weight, 1e6 K | 16 | 0.415 | 0.389 | −6% |
+| 80 groups up to 300 keV, 1e6 K | 16 | 1.475 | 1.474 | 0% |
+| 8 groups, kT = 1 keV | 1 | 3.304 | 3.242 | −2% |
+| 8 groups, kT = 10 keV | 1 | 1.809 | 1.831 | +1% |
+| 8 groups, kT = 100 keV | 1 | 4.882 | 4.899 | 0% |
+| 32 groups, kT = 1 keV | 16 | 0.503 | 0.507 | +1% |
+| 32 groups, kT = 10 keV | 16 | 0.997 | 1.011 | +1% |
+
+Cold matrices with wide groups gain, because many of their calls are far from the line. Warm matrices
+have few zeros and lose about 1%. Marking the branch `[[unlikely]]` does not change that
+(1.830 s at 10 keV).
+
+### 22.4 Accuracy and checks
+
+All values and error estimates at the 643,024 accuracy points are the same with both solvers, and so are all the
+matrices above. Only `terms_used` differs: it is 0 where σ₀ = 0.
 
 All tests pass on the portable and the native build: 1803 each, and 2 OpenMP tests each. No
 compiler warnings. `clang-tidy` and `clang-format` report nothing.

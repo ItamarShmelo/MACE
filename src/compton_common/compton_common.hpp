@@ -51,7 +51,7 @@ inline double to_double(DD const& value)
     return dd_to_double(value);
 }
 
-inline DD dd_abs(DD const& x)
+[[gnu::always_inline]] inline DD dd_abs(DD const& x)
 {
     if (x.upper < 0.0 || (x.upper == 0.0 && x.lower < 0.0)) {
         return -x;

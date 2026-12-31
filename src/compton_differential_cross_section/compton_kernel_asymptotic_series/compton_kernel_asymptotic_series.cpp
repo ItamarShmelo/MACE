@@ -165,6 +165,9 @@ KernelResults ComptonKernelAsymptoticSeries::asymptotic_series(
     KershawParams<T> const& p = params.kershaw;
     double const sigma0 =
         sigma0_E(params.E, params.tau, to_double(p.lambda_plus));
+    if (sigma0 == 0.0) {
+        return {.sigma = ComptonResult{}, .dsigma_dT = ComptonResult{}};
+    }
 
     T const one = static_cast<T>(1.0);
     T const gamma_t = static_cast<T>(params.gamma);
