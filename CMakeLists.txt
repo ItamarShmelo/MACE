@@ -19,7 +19,7 @@ endif()
 include(FetchContent)
 FetchContent_Declare(
   planck_integral
-  GIT_REPOSITORY git@github.com:menahemkrief/planck_integral.git
+  GIT_REPOSITORY https://github.com/menahemkrief/planck_integral.git
   GIT_TAG main
 )
 FetchContent_Populate(planck_integral)
@@ -43,18 +43,19 @@ target_compile_options(_compton_common PRIVATE
     -O3 -Wall -Wextra -Wpedantic
 )
 
-pybind11_add_module(_compton_differential_cross_section
-    src/compton_differential_cross_section/bind/_compton_differential_cross_section.cpp
-    src/compton_differential_cross_section/compton_kernel_approximate/compton_kernel_approximate.cpp
-    src/compton_differential_cross_section/compton_kernel_approximate_solver/compton_kernel_approximate_solver.cpp
-    src/compton_differential_cross_section/compton_kernel_hybrid_solver/compton_kernel_hybrid_solver.cpp
-    src/compton_differential_cross_section/compton_kernel_power_series/compton_kernel_power_series.cpp
-    src/compton_differential_cross_section/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.cpp
-    src/compton_differential_cross_section/compton_kernel_quadrature/compton_kernel_quadrature.cpp
-    src/compton_differential_cross_section/compton_kernel_rational/compton_kernel_rational.cpp
-    src/compton_differential_cross_section/compton_kernel_solver/compton_kernel_solver.cpp
+pybind11_add_module(_compton_kernels
+    src/compton_kernel_solver/bind/_compton_kernels.cpp
+    src/compton_kernel_solver/compton_kernel_solver.cpp
+    src/compton_kernel_solver/compton_kernel_solver_base.cpp
+    src/compton_kernel_solver/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.cpp
+    src/compton_kernel_solver/compton_kernel_power_series/compton_kernel_power_series.cpp
+    src/compton_kernel_solver/compton_kernel_rational/compton_kernel_rational.cpp
+    src/compton_kernel_alternatives/compton_kernel_approximate/compton_kernel_approximate.cpp
+    src/compton_kernel_alternatives/compton_kernel_approximate_solver/compton_kernel_approximate_solver.cpp
+    src/compton_kernel_alternatives/compton_kernel_quadrature/compton_kernel_quadrature.cpp
+    src/compton_kernel_alternatives/compton_kernel_series_solver/compton_kernel_series_solver.cpp
 )
-target_compile_options(_compton_differential_cross_section PRIVATE
+target_compile_options(_compton_kernels PRIVATE
     -O3 -Wall -Wextra -Wpedantic
 )
 
@@ -70,10 +71,7 @@ pybind11_add_module(_compton_multigroup
     src/compton_multigroup/compton_multigroup_monte_carlo/compton_multigroup_monte_carlo.cpp
     src/compton_multigroup/weight_function.cpp
     src/compton_multigroup/bind/_compton_multigroup.cpp
-    src/compton_differential_cross_section/compton_kernel_solver/compton_kernel_solver.cpp
-    src/compton_differential_cross_section/compton_kernel_quadrature/compton_kernel_quadrature.cpp
-    src/compton_differential_cross_section/compton_kernel_power_series/compton_kernel_power_series.cpp
-    src/compton_differential_cross_section/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.cpp
+    src/compton_kernel_solver/compton_kernel_solver_base.cpp
 )
 target_compile_options(_compton_multigroup PRIVATE
     -O3 -Wall -Wextra -Wpedantic
@@ -98,7 +96,7 @@ target_compile_options(_compton_kernel_multipliers PRIVATE
 
 install(TARGETS
     _compton_common
-    _compton_differential_cross_section
+    _compton_kernels
     _compton_multigroup
     _compton_kernel_multipliers
     _units

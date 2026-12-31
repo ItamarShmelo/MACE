@@ -12,6 +12,9 @@ build-tidy/
 dist/
 cpp_modules/
 
+# Notes between agents
+docs_changes.md
+
 # Generated data & outputs
 reports/
 scripts/

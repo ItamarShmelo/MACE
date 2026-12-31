@@ -50,10 +50,30 @@ def evaluate(request):
 
 @pytest.mark.parametrize("point", ALL)
 @pytest.mark.parametrize(
-    "kernel", [cm.ComptonKernelSolver(), cm.ComptonKernelHybridSolver()], ids=["standard", "hybrid"]
+    "kernel", [cm.ComptonKernelSolver(), cm.ComptonKernelSeriesSolver()], ids=["default", "series"]
 )
 def test_solver(evaluate, kernel, point):
     """The solvers are accurate in every regime."""
+    assert_within_error(*evaluate(kernel, point), max_rel_error=3e-6)
+
+
+# Points just below the switch to the power series, where one term of the
+# asymptotic series is small by chance. Same columns as POINTS, from 50-digit
+# integrals.
+SMALL_TERM_POINTS = [
+    [0.328, 0.801, 0.134, 28.6, 2.3007528648339863e-18, 2.3732754854188425e-26],
+    [0.46, 1.81, -0.0346, 30.8, 6.442995296969658e-20, 1.1985561970239172e-27],
+    [1.59, 3.29, -0.29, 22.8, 2.5535453356379323e-18, 1.7030063745415952e-26],
+    [0.112, 0.116, -0.376, 19.9, 2.992102372680443e-16, -7.009333028947615e-25],
+    [0.568, 0.457, -0.474, 20.2, 4.2938377981859966e-17, -6.701035301048466e-26],
+]
+
+
+@pytest.mark.parametrize("point", SMALL_TERM_POINTS)
+@pytest.mark.parametrize(
+    "kernel", [cm.ComptonKernelSolver(), cm.ComptonKernelSeriesSolver()], ids=["default", "series"]
+)
+def test_solver_ignores_a_single_small_term(evaluate, kernel, point):
     assert_within_error(*evaluate(kernel, point), max_rel_error=3e-6)
 
 

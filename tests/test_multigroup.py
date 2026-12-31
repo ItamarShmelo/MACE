@@ -13,7 +13,7 @@ Validates the ComptonMultigroupKernel integration against:
 import compton_matrix._compton_multigroup as cm
 import numpy as np
 import pytest
-from compton_matrix._compton_differential_cross_section import ComptonKernelSolver
+from compton_matrix._compton_kernels import ComptonKernelSolver
 from compton_matrix._units import k_boltz, kev, kev_kelvin, me_c2
 from numerics import central_difference, max_rel_diff, uniform_order_config
 from scipy.integrate import quad as scipy_quad
@@ -403,6 +403,10 @@ class TestNewConfigFields:
         with pytest.raises(ValueError, match="log_e_panel_ratio"):
             cm.MGIntegrationConfig(log_e_panel_ratio=0.5)
 
+    def test_xi_tail_order_validation(self):
+        with pytest.raises(ValueError, match="xi_tail_order"):
+            cm.MGIntegrationConfig(xi_tail_order=0)
+
     def test_e_panel_order_validation(self):
         with pytest.raises(ValueError, match="e_panel_order"):
             cm.MGIntegrationConfig(e_panel_order=0)
@@ -608,6 +612,18 @@ class TestPartialIntegrals:
         )
         assert result.shape == (n_bins,)
         assert np.all(np.isfinite(result))
+
+    @pytest.mark.parametrize("T", [0.0, -1.0, np.nan, np.inf])
+    def test_invalid_temperature(self, mg, T):
+        E, Ep_lo, Ep_hi = 5.0 * kev, 1.0 * kev, 10.0 * kev
+        with pytest.raises(ValueError, match="T must be finite"):
+            mg.compute_sigma_and_dsigma_dT(KERNEL, T=T)
+        for integral in (mg.compute_xi_integral_sigma, mg.compute_xi_integral_dsigma_dT):
+            with pytest.raises(ValueError, match="T must be finite"):
+                integral(KERNEL, E, Ep_lo, 1, T)
+        for integral in (mg.compute_Ep_xi_integral_sigma, mg.compute_Ep_xi_integral_dsigma_dT):
+            with pytest.raises(ValueError, match="T must be finite"):
+                integral(KERNEL, E, Ep_lo, Ep_hi, 1, T)
 
     def test_xi_integral_bin_sum_consistency(self, mg):
         """Sum of N-bin xi integrals should approximate 1-bin result."""

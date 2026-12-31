@@ -3,11 +3,11 @@ Weighted multigroup-multiangle Compton scattering matrix
 """
 from __future__ import annotations
 import collections.abc
-import compton_matrix._compton_differential_cross_section
+import compton_matrix._compton_kernels
 import numpy
 import numpy.typing
 import typing
-__all__: list[str] = ['CappedPlanckWeightFunction', 'CappedWienWeightFunction', 'ComptonMonteCarloKernel', 'ComptonMultigroupKernel', 'ConstantMultiplier', 'KernelMultiplier', 'MCIntegrationConfig', 'MGIntegrationConfig', 'PlanckWeightFunction', 'RidgeBounds', 'UniformWeightFunction', 'WeightFunction', 'WienWeightFunction', 'adaptive_legendre_integrate', 'adaptive_log_legendre_integrate', 'adaptive_rlog_legendre_integrate', 'cold_recoil_hi', 'cold_recoil_lo', 'compute_ridge_bounds', 'gauss_legendre_rule', 'ridge_thermal_width']
+__all__: list[str] = ['CappedPlanckWeightFunction', 'CappedWienWeightFunction', 'ComptonMonteCarloKernel', 'ComptonMultigroupKernel', 'ConstantMultiplier', 'KernelMultiplier', 'MCIntegrationConfig', 'MGIntegrationConfig', 'PlanckWeightFunction', 'RidgeBounds', 'UniformWeightFunction', 'WeightFunction', 'WienWeightFunction', 'XI_ENDPOINT_EPS', 'adaptive_legendre_integrate', 'adaptive_log_legendre_integrate', 'adaptive_rlog_legendre_integrate', 'cold_recoil_hi', 'cold_recoil_lo', 'compute_ridge_bounds', 'endpoint_localized_xi', 'gauss_legendre_rule', 'ridge_thermal_width']
 class ComptonMonteCarloKernel:
     def __init__(self, energy_group_boundaries: collections.abc.Sequence[typing.SupportsFloat | typing.SupportsIndex], weight_function: WeightFunction, config: MCIntegrationConfig = ...) -> None:
         ...
@@ -39,31 +39,34 @@ class ComptonMonteCarloKernel:
     def num_groups(self) -> int:
         ...
 class ComptonMultigroupKernel:
+    """
+    Deterministic multigroup matrix.  The kernel must be a ComptonKernelSolver or another subclass of ComptonKernelSolverBase.
+    """
     def __init__(self, energy_group_boundaries: collections.abc.Sequence[typing.SupportsFloat | typing.SupportsIndex], weight_function: ..., config: MGIntegrationConfig = ...) -> None:
         ...
-    def compute_Ep_xi_integral_dsigma_dT(self, kernel: compton_matrix._compton_differential_cross_section.ComptonKernelSolver, E: typing.SupportsFloat | typing.SupportsIndex, Ep_lo: typing.SupportsFloat | typing.SupportsIndex, Ep_hi: typing.SupportsFloat | typing.SupportsIndex, num_xi_bins: typing.SupportsInt | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex, multiplier: KernelMultiplier = ...) -> numpy.typing.NDArray[numpy.float64]:
+    def compute_Ep_xi_integral_dsigma_dT(self, kernel: compton_matrix._compton_kernels.ComptonKernelSolverBase, E: typing.SupportsFloat | typing.SupportsIndex, Ep_lo: typing.SupportsFloat | typing.SupportsIndex, Ep_hi: typing.SupportsFloat | typing.SupportsIndex, num_xi_bins: typing.SupportsInt | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex, multiplier: KernelMultiplier = ...) -> numpy.typing.NDArray[numpy.float64]:
         """
         Integrate dsigma_E/dT over E' range and xi bins for fixed E
         """
-    def compute_Ep_xi_integral_sigma(self, kernel: compton_matrix._compton_differential_cross_section.ComptonKernelSolver, E: typing.SupportsFloat | typing.SupportsIndex, Ep_lo: typing.SupportsFloat | typing.SupportsIndex, Ep_hi: typing.SupportsFloat | typing.SupportsIndex, num_xi_bins: typing.SupportsInt | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex, multiplier: KernelMultiplier = ...) -> numpy.typing.NDArray[numpy.float64]:
+    def compute_Ep_xi_integral_sigma(self, kernel: compton_matrix._compton_kernels.ComptonKernelSolverBase, E: typing.SupportsFloat | typing.SupportsIndex, Ep_lo: typing.SupportsFloat | typing.SupportsIndex, Ep_hi: typing.SupportsFloat | typing.SupportsIndex, num_xi_bins: typing.SupportsInt | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex, multiplier: KernelMultiplier = ...) -> numpy.typing.NDArray[numpy.float64]:
         """
         Integrate sigma_E over E' range and xi bins for fixed E
         """
     @typing.overload
-    def compute_sigma_and_dsigma_dT(self, kernel: compton_matrix._compton_differential_cross_section.ComptonKernelSolver, num_angle_bins: typing.SupportsInt | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex, multiplier: KernelMultiplier = ...) -> tuple[numpy.typing.NDArray[numpy.float64], numpy.typing.NDArray[numpy.float64]]:
+    def compute_sigma_and_dsigma_dT(self, kernel: compton_matrix._compton_kernels.ComptonKernelSolverBase, num_angle_bins: typing.SupportsInt | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex, multiplier: KernelMultiplier = ...) -> tuple[numpy.typing.NDArray[numpy.float64], numpy.typing.NDArray[numpy.float64]]:
         """
         Return (sigma, dsigma_dT)
         """
     @typing.overload
-    def compute_sigma_and_dsigma_dT(self, kernel: compton_matrix._compton_differential_cross_section.ComptonKernelSolver, T: typing.SupportsFloat | typing.SupportsIndex, multiplier: KernelMultiplier = ...) -> tuple[numpy.typing.NDArray[numpy.float64], numpy.typing.NDArray[numpy.float64]]:
+    def compute_sigma_and_dsigma_dT(self, kernel: compton_matrix._compton_kernels.ComptonKernelSolverBase, T: typing.SupportsFloat | typing.SupportsIndex, multiplier: KernelMultiplier = ...) -> tuple[numpy.typing.NDArray[numpy.float64], numpy.typing.NDArray[numpy.float64]]:
         """
         Return (sigma, dsigma_dT), integrated over all angles
         """
-    def compute_xi_integral_dsigma_dT(self, kernel: compton_matrix._compton_differential_cross_section.ComptonKernelSolver, E: typing.SupportsFloat | typing.SupportsIndex, Ep: typing.SupportsFloat | typing.SupportsIndex, num_xi_bins: typing.SupportsInt | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex, multiplier: KernelMultiplier = ...) -> numpy.typing.NDArray[numpy.float64]:
+    def compute_xi_integral_dsigma_dT(self, kernel: compton_matrix._compton_kernels.ComptonKernelSolverBase, E: typing.SupportsFloat | typing.SupportsIndex, Ep: typing.SupportsFloat | typing.SupportsIndex, num_xi_bins: typing.SupportsInt | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex, multiplier: KernelMultiplier = ...) -> numpy.typing.NDArray[numpy.float64]:
         """
         Integrate dsigma_E/dT over xi bins for fixed (E, E')
         """
-    def compute_xi_integral_sigma(self, kernel: compton_matrix._compton_differential_cross_section.ComptonKernelSolver, E: typing.SupportsFloat | typing.SupportsIndex, Ep: typing.SupportsFloat | typing.SupportsIndex, num_xi_bins: typing.SupportsInt | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex, multiplier: KernelMultiplier = ...) -> numpy.typing.NDArray[numpy.float64]:
+    def compute_xi_integral_sigma(self, kernel: compton_matrix._compton_kernels.ComptonKernelSolverBase, E: typing.SupportsFloat | typing.SupportsIndex, Ep: typing.SupportsFloat | typing.SupportsIndex, num_xi_bins: typing.SupportsInt | typing.SupportsIndex, T: typing.SupportsFloat | typing.SupportsIndex, multiplier: KernelMultiplier = ...) -> numpy.typing.NDArray[numpy.float64]:
         """
         Integrate sigma_E over xi bins for fixed (E, E')
         """
@@ -299,6 +302,10 @@ def compute_ridge_bounds(E: typing.SupportsFloat | typing.SupportsIndex, xi_lo: 
     """
     Ridge bounds with cold endpoints and thermal widths [erg]
     """
+def endpoint_localized_xi(gamma: typing.SupportsFloat | typing.SupportsIndex, gamma_p: typing.SupportsFloat | typing.SupportsIndex, tau: typing.SupportsFloat | typing.SupportsIndex) -> bool:
+    """
+    Test whether the endpoint-localized reflected-log condition is met
+    """
 def gauss_legendre_rule(N: typing.SupportsInt | typing.SupportsIndex) -> tuple[numpy.typing.NDArray[numpy.float64], numpy.typing.NDArray[numpy.float64]]:
     """
     Compute N-point Gauss-Legendre nodes and weights on [-1, 1]
@@ -307,3 +314,4 @@ def ridge_thermal_width(E: typing.SupportsFloat | typing.SupportsIndex, xi: typi
     """
     Local thermal width of the Compton ridge in E' [erg]
     """
+XI_ENDPOINT_EPS: float = 0.1

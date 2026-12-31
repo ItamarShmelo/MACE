@@ -57,7 +57,7 @@ the integrand varies on a scale much smaller than the group:
 
   Whether this matters depends on E/kT. Whole matrices at the default order,
   uniform weight, up to 300 keV (fine groups, 14% wide) or 500 keV (wide groups,
-  70% wide), 8 bins, hybrid solver, compared with order 32 and panels at the
+  70% wide), 8 bins, `ComptonKernelSolver`, compared with order 32 and panels at the
   points where the Compton line crosses a group edge. "Moved" is the largest
   part of a row that ends up in the wrong entry:
 
@@ -91,8 +91,8 @@ For each angle bin, the E' integral is split into panels around the Compton
 ridge. The panels cover a window that ends at the maximum over the bin of
 E'_c(xi) + k sigma(xi), with E'_c the cold Compton energy, sigma the ridge
 width (`ridge_thermal_width`) and k = `ep_k_cut` (default 5). In the most
-forward bin this maximum lies inside the bin, at 1 - xi = k² kT m_e c² / (2E²)
-and about k² kT / 2 above E (`max_peak_plus_k_widths` in
+forward bin this maximum lies inside the bin, at
+$1 - \xi = k^2 kT m_ec^2/(2E^2)$ and about $k^2 kT/2$ above $E$ (`max_peak_plus_k_widths` in
 `compton_multigroup_deterministic.cpp`).
 
 **What this replaced.** The window used to end at the larger value at the two
@@ -144,25 +144,70 @@ that denominator.
 
 ## Pointwise kernel derivative
 
-As documented in `compton_kernel_solver.hpp`: for tau·alpha_max between about
-0.025 and the series threshold, about 0.1% of `dsigma_E_dT` points carry
-errors up to ~5e-3, reported in `estimated_rel_error`. The effect on group
+As documented in `compton_kernel_series_solver.hpp`: for $\tau\max(\alpha_+,\alpha_-)$
+between about 0.025 and the series threshold, about 1% of `dsigma_E_dT` points carry
+errors above 1e-7, up to 2.5e-3, reported in `estimated_rel_error`. The effect on group
 matrices is at most ~1e-7 of the row maximum. This applies to
-`ComptonKernelSolver`. `ComptonKernelHybridSolver` replaces such values by Eq.
+`ComptonKernelSeriesSolver`. `ComptonKernelSolver` replaces such values by Eq.
 (38) when both energies are below $m_ec^2$ and Eq. (38) reports a smaller error.
 Before, Eq. (38) also had to report an error below 1e-7, which kept
 `dsigma_E_dT` values of the series with errors up to 1.1e-5. Above $m_ec^2$ the
 limitation remains.
 
+**The derivative can fail.** In rare cases all solvers can return
+`dsigma_E_dT` = 0 with both errors equal to 1, although $\Sigma_E$ is right. With
+$\rho_- \approx 0$, every second term of the asymptotic series is much smaller than its
+neighbors. The size $\max(|T_n|, |T_{n+1}|)$ then rises, stays the same, and rises
+again. The sum stops only if it rises twice in a row, so it runs to `n_max` and fails,
+in double and in double-double.
+
+- *Where:* 25 of 114 million random points with
+  $0.01<\tau\max(\alpha_+,\alpha_-)<0.035$, of which 21 million had an energy above
+  $m_ec^2$. In all 25, both energies were above $m_ec^2$,
+  $\tau\max(\alpha_+,\alpha_-)>0.029$ and $|\rho_-|<0.02$. $\Sigma_E$ never failed.
+  Among the derivatives that did not fail, the largest reported error was 4.5e-2.
+- *Size of what is lost:* $|T \partial\Sigma_E/\partial T|$ was at most
+  $0.26 \Sigma_E$. The group matrices count a failed value as 0. The effect on them has
+  not been measured.
+- *Example:* $\gamma=1.91983144$, $\gamma'=1.60142035$, $\xi=0.991846407$,
+  $\tau=0.531545999$. The power series in double gives the derivative to 1.5e-10.
+- `ComptonKernelSolver` and `ComptonKernelSeriesSolver` fail at the same points. Eq. (38)
+  does not help, because it needs energies below $m_ec^2$. At the example
+  `ComptonKernelApproximateSolver` fails too.
+- The former rule, which looked at one term, failed at the example as well.
+
+**What to do:** check for `estimated_abs_error` = 1. For such a point use
+`ComptonPowerSeries`. A fix is planned in [`todo.md`](todo.md).
+
+## Truncation of the asymptotic series
+
+The asymptotic series diverges, so the sum is cut where its terms are smallest, and
+that size is the reported error. The size at $n$ is $\max(|T_n|, |T_{n+1}|)$.
+
+**What this replaced.** The size used to be $|T_n|$ alone. Near the upper end of the
+range, $\tau\max(\alpha_+,\alpha_-) > 0.025$, one term can be small by chance. The sum
+was then cut there, and the error was far larger than reported. In 5.9 million random
+points with $0.005<\tau\max(\alpha_+,\alpha_-)<0.035$ and both energies below
+$m_ec^2$, 165 values of $\Sigma_E$ and 3556 of $\partial\Sigma_E/\partial T$ from
+`ComptonKernelSeriesSolver` were off by more than 1e-6 with less than 1e-7 reported (at most
+2.8e-4 and 1.3e-3). `ComptonKernelSolver` accepts the series by the same estimate
+and had 63 and 3556.
+
+With two terms there is no such point in the same sample, and no error above 1e-7 is
+more than ten times the reported one. The reference was `ComptonKernelRational`.
+50-digit integrals confirm it at the points that moved. Changing only the place of the
+cut, and not the test that stops the sum, left errors up to 1.3e-4 in the derivative.
+The regression points are `SMALL_TERM_POINTS` in `tests/test_kernel_accuracy.py`.
+
 ## Accepted double power series
 
-`ComptonKernelSolver` accepts its double power series when the series reports
+`ComptonKernelSeriesSolver` accepts its double power series when the series reports
 a relative error below 1e-7. That estimate is too small at some points where
-P₊ − P₋ cancels. Among 10,000 random points of the
+$P_+ - P_-$ cancels. Among 10,000 random points of the
 [performance study](https://github.com/ItamarShmelo/MACE/blob/performance-analysis/benchmarks/PERFORMANCE_REPORT_STEPS.md), compared with
 50-digit integrals, 18 `sigma_E` and 52 `dsigma_E_dT` values were off by more
 than 1e-7 (at most 1.4e-6), and 17 and 46 of them reported less.
-`ComptonKernelHybridSolver` had 0 and 9 such points (at most 8.2e-7). These
+`ComptonKernelSolver` had 0 and 9 such points (at most 8.2e-7). These
 numbers are from before both values were computed together. Now a double
 result is accepted only if both values report an error below 1e-7, so
 `sigma_E` goes to double-double more often.
@@ -179,27 +224,32 @@ Taylor series convergent. Its error estimate is heuristic. A small
 derivative can have a large relative error even when the cross section
 is well resolved.
 
-For matrix calculations, `ComptonKernelHybridSolver` retains the standard
+`ComptonKernelSolver`, the default, uses the
 asymptotic series below $\tau\max(\alpha_+,\alpha_-)=0.035$, except where that
 series reports a relative error of $10^{-7}$ or more and Eq. (38) a smaller one.
 At hotter points it selects between the double power series and Eq. (38), always
 the same one for $\Sigma_E$ and $\partial\Sigma_E/\partial T$. There it does not
-compare the reported errors: where P₊ − P₋ cancels the power series reports too
+compare the reported errors: where $P_+ - P_-$ cancels the power series reports too
 small an error, and choosing by it gave derivatives that were off by up to 3e-6.
 Outside the fit's energy range only the double power series is available there.
 The solver returns the final error estimate without a double-double power-series
 retry. Check `estimated_rel_error` near derivative zeros. In a seeded sample one
 of 64,522 hot derivatives had a relative error above $10^{-7}$. Its error was
 $1.91\times10^{-7}$ relative to the derivative and $9.15\times10^{-12}$ relative
-to $\Sigma_E/T$. The cold derivative and matrix quadrature limitations above
+to $\Sigma_E/T$. Above $m_ec^2$, 13 of 2.4 million hot derivatives had one, all next to
+a zero of the derivative. The largest was $3.8\times10^{-5}$, or $2\times10^{-11}$
+relative to $\Sigma_E/T$. The error there was up to 34 times the reported one.
+The cold derivative and matrix quadrature limitations above
 still apply. See the [Section 5 validation
 report](https://github.com/ItamarShmelo/MACE/blob/performance-analysis/benchmarks/COMPTON_KERNEL_RATIONAL_REPORT.md).
 
 ## Monte Carlo derivatives
 
-The Monte Carlo dsigma/dT has no passing comparison against the deterministic
-result: the tests were removed in `43cd06a` because their row-sum tolerances
-failed at the fixed sample counts. Treat it as unvalidated.
+The Monte Carlo $d\sigma/dT$ is compared with the deterministic result at one
+temperature only. `TestAgainstDeterministic` in `tests/test_monte_carlo.py` does this
+for all five weights at $kT=10$ keV, with two groups between 1 and 10 keV and two
+angle bins. The scatter between 32 seeds is the tolerance. Other temperatures and
+wider grids have not been compared.
 
 ## Silent failure modes
 

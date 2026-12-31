@@ -2,7 +2,7 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
-#include "compton_differential_cross_section/compton_kernel_solver/compton_kernel_solver.hpp"
+#include "compton_kernel_solver/compton_kernel_solver_base.hpp"
 #include "compton_multigroup/compton_multigroup_deterministic/compton_multigroup_deterministic.hpp"
 #include "compton_multigroup/compton_multigroup_monte_carlo/compton_multigroup_monte_carlo.hpp"
 #include "compton_multigroup/weight_function.hpp"
@@ -45,7 +45,7 @@ PYBIND11_MODULE(_compton_multigroup, m)
     m.doc() = "Weighted multigroup-multiangle Compton scattering matrix";
 
     py::module_::import("compton_matrix._compton_common");
-    py::module_::import("compton_matrix._compton_differential_cross_section");
+    py::module_::import("compton_matrix._compton_kernels");
 
     // NOLINTNEXTLINE(bugprone-unused-raii): the constructor registers the class
     py::class_<KernelMultiplier>(m, "KernelMultiplier");
@@ -107,7 +107,12 @@ PYBIND11_MODULE(_compton_multigroup, m)
             "effective_e_panel_order",
             &MGIntegrationConfig::effective_e_panel_order);
 
-    py::class_<ComptonMultigroupKernel>(m, "ComptonMultigroupKernel")
+    py::class_<ComptonMultigroupKernel>(
+        m,
+        "ComptonMultigroupKernel",
+        "Deterministic multigroup matrix.  The kernel must be a "
+        "ComptonKernelSolver or another subclass of "
+        "ComptonKernelSolverBase.")
         .def(
             py::init<
                 std::vector<double> const&,
@@ -131,7 +136,7 @@ PYBIND11_MODULE(_compton_multigroup, m)
         .def(
             "compute_sigma_and_dsigma_dT",
             [](ComptonMultigroupKernel const& self,
-               ComptonKernelSolver const& kernel,
+               ComptonKernelSolverBase const& kernel,
                int num_angle_bins,
                double T,
                KernelMultiplier const& multiplier) {
@@ -159,7 +164,7 @@ PYBIND11_MODULE(_compton_multigroup, m)
         .def(
             "compute_sigma_and_dsigma_dT",
             [](ComptonMultigroupKernel const& self,
-               ComptonKernelSolver const& kernel,
+               ComptonKernelSolverBase const& kernel,
                double T,
                KernelMultiplier const& multiplier) {
                 int const G = self.num_groups();
@@ -177,7 +182,7 @@ PYBIND11_MODULE(_compton_multigroup, m)
         .def(
             "compute_xi_integral_sigma",
             [](ComptonMultigroupKernel const& self,
-               ComptonKernelSolver const& kernel,
+               ComptonKernelSolverBase const& kernel,
                double E,
                double Ep,
                int num_xi_bins,
@@ -204,7 +209,7 @@ PYBIND11_MODULE(_compton_multigroup, m)
         .def(
             "compute_xi_integral_dsigma_dT",
             [](ComptonMultigroupKernel const& self,
-               ComptonKernelSolver const& kernel,
+               ComptonKernelSolverBase const& kernel,
                double E,
                double Ep,
                int num_xi_bins,
@@ -231,7 +236,7 @@ PYBIND11_MODULE(_compton_multigroup, m)
         .def(
             "compute_Ep_xi_integral_sigma",
             [](ComptonMultigroupKernel const& self,
-               ComptonKernelSolver const& kernel,
+               ComptonKernelSolverBase const& kernel,
                double E,
                double Ep_lo,
                double Ep_hi,
@@ -261,7 +266,7 @@ PYBIND11_MODULE(_compton_multigroup, m)
         .def(
             "compute_Ep_xi_integral_dsigma_dT",
             [](ComptonMultigroupKernel const& self,
-               ComptonKernelSolver const& kernel,
+               ComptonKernelSolverBase const& kernel,
                double E,
                double Ep_lo,
                double Ep_hi,

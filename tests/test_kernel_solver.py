@@ -1,188 +1,156 @@
 """
-Tests for ComptonKernelSolver: thresholds, past failures, and vectorized calls.
+Tests for ComptonKernelSolver, the default solver: dispatch thresholds, and the interface that all solvers share.
 
-The accuracy in every dispatch regime is tested in test_kernel_accuracy.py.
+The accuracy in every dispatch regime is tested in test_kernel_accuracy.py, and
+the thresholds of ComptonKernelSeriesSolver in test_kernel_series_solver.py.
 """
 
-import compton_matrix._compton_differential_cross_section as cq
+import math
+
+import compton_matrix as cm
 import numpy as np
 import pytest
-from compton_matrix._compton_differential_cross_section import (
-    ComptonKernelApproximateSolver,
-    ComptonKernelAsymptoticSeries,
-    ComptonKernelHybridSolver,
-    ComptonKernelSolver,
-    ComptonPowerSeries,
-)
-from compton_matrix._units import kev, kev_kelvin, me_c2
 
-QUAD_REF = cq.ComptonKernelQuadrature(256, cq.QuadratureForm.PostIBP)
-DD_SERIES = ComptonPowerSeries(high_precision=True)
-SOLVER = ComptonKernelSolver()
+SOLVER = cm.ComptonKernelSolver()
+SERIES_SOLVER = cm.ComptonKernelSeriesSolver()
+RATIONAL = cm.ComptonKernelRational()
+POWER_SERIES = cm.ComptonPowerSeries(eps_rel=1e-10)
+DD_SERIES = cm.ComptonPowerSeries(high_precision=True, eps_rel=1e-13)
+OPS = ["sigma_E", "dsigma_E_dT"]
 
 
-def _rel_diff(a, b):
-    return abs(a - b) / (abs(b) + 1e-300)
-
-
-# ── Dispatch: which method supplies the result ───────────────────────────
-
-METHODS = {
-    "asymptotic": ComptonKernelAsymptoticSeries(),
-    "asymptotic-dd": ComptonKernelAsymptoticSeries(high_precision=True),
-    "power": ComptonPowerSeries(),
-    "power-dd": ComptonPowerSeries(high_precision=True),
-}
-
-# (E, E', xi, kT), energies in keV. The solver selects the named method here.
-DISPATCH_POINTS = {
-    "asymptotic": (10.0, 10.5, 0.0, 0.5),
-    "asymptotic-dd": (0.1, 0.101, 0.9, 0.1),
-    "power": (100.0, 101.0, 0.0, 100.0),
-    "power-dd": (1.0, 1.01, 0.0, 100.0),
-}
-
-
-def _results(kernel, point):
-    """Value and error estimate of both quantities."""
-    E, Ep, xi, kT = point
-    args = E * kev, Ep * kev, xi, kT * kev_kelvin
-    results = kernel.sigma_E(*args), kernel.dsigma_E_dT(*args)
-    return [(r.value, r.estimated_abs_error) for r in results]
+# ── Dispatch: which method supplies the result ───────────────────────────────────────────────
 
 
 class TestDispatch:
-    """The solver returns exactly the result of the method that its thresholds select."""
+    @pytest.mark.parametrize("op", OPS)
+    def test_asymptotic_threshold(self, op):
+        gamma = 0.1
+        E = gamma * cm.me_c2
+        transition = 0.035 * math.hypot(math.sqrt(1 + gamma**2 / 2) - gamma, 1) * cm.me_c2 / cm.k_boltz
+        for sign, expected in [(-1, SERIES_SOLVER), (1, RATIONAL)]:
+            args = (E, E, 0, transition * (1 + sign * 1e-8))
+            assert getattr(SOLVER, op)(*args).value == getattr(expected, op)(*args).value
 
-    @pytest.mark.parametrize("name", METHODS)
-    def test_default_thresholds(self, name):
-        point = DISPATCH_POINTS[name]
-        assert _results(SOLVER, point) == _results(METHODS[name], point)
-        other_precision = name.removesuffix("-dd") if name.endswith("-dd") else f"{name}-dd"
-        assert _results(SOLVER, point) != _results(METHODS[other_precision], point)
+    @pytest.mark.parametrize("op", OPS)
+    @pytest.mark.parametrize("gamma,gamma_p", [(0.1, 0.1), (1.2, 1.2), (0.8, 0.85)])
+    def test_cold_dispatch(self, op, gamma, gamma_p):
+        args = (gamma * cm.me_c2, gamma_p * cm.me_c2, -0.5, cm.kev_kelvin)
+        result = getattr(SOLVER, op)(*args)
+        series = getattr(SERIES_SOLVER, op)(*args)
+        assert result.value == series.value
+        assert result.estimated_abs_error == series.estimated_abs_error
 
+    # Integrals of the unfitted Eq. (11a) with 50 digits. The first two points
+    # cancel in double-double, the last two are close to the threshold.
     @pytest.mark.parametrize(
-        ("thresholds", "default", "selected"),
+        "op,args,expected",
         [
-            ({"power_series_self_tol": 0.0}, "power", "power-dd"),
-            ({"power_series_self_tol": 1.0}, "power-dd", "power"),
-            ({"asymp_self_tol": 0.0}, "asymptotic", "asymptotic-dd"),
-            ({"asymp_self_tol": 1.0}, "asymptotic-dd", "asymptotic"),
+            (
+                "sigma_E",
+                (1.602176634e-14, 1.6015428234143125e-14, 0.999, 116045.18121550081),
+                1.3509307779061711e-09,
+            ),
+            (
+                "sigma_E",
+                (1.602176634e-14, 1.601859697343867e-14, 0.999, 116045.18121550081),
+                6.055006694316359e-09,
+            ),
+            (
+                "dsigma_E_dT",
+                (2.924811118979097e-08, 2.026148320367499e-08, -0.36150895008534445, 215737879.57664937),
+                -3.0722531127740183e-29,
+            ),
+            (
+                "dsigma_E_dT",
+                (3.233106390327722e-08, 2.219246825304778e-08, 0.3671360451878487, 366390567.2800945),
+                4.1993983551857325e-28,
+            ),
         ],
     )
-    def test_self_tolerance_selects_the_precision(self, thresholds, default, selected):
-        point = DISPATCH_POINTS[default]
-        assert _results(ComptonKernelSolver(**thresholds), point) == _results(METHODS[selected], point)
+    def test_inaccurate_asymptotic_series_selects_rational(self, op, args, expected):
+        series = getattr(SERIES_SOLVER, op)(*args)
+        assert series.estimated_rel_error >= 1e-7
+        result = getattr(SOLVER, op)(*args)
+        assert result.estimated_rel_error < series.estimated_rel_error
+        assert result.value == getattr(RATIONAL, op)(*args).value
+        assert result.value == pytest.approx(expected, rel=1e-8, abs=0)
 
-    def test_series_switch(self):
-        """The series changes where tau * max(alpha+, alpha-) crosses 0.035."""
-        gamma, xi = 0.1, 0.0
-        rho_minus = np.sqrt(1.0 + gamma**2 / 2.0) - gamma
-        kT = 0.035 * np.hypot(rho_minus, 1.0) * me_c2 / kev
-        for factor, name in [(1.0 - 1e-8, "asymptotic"), (1.0 + 1e-8, "power")]:
-            point = (gamma * me_c2 / kev, gamma * me_c2 / kev, xi, kT * factor)
-            any_precision = ComptonKernelSolver(asymp_self_tol=1.0, power_series_self_tol=1.0)
-            assert _results(any_precision, point) == _results(METHODS[name], point)
+    @pytest.mark.parametrize("op", OPS)
+    def test_power_series_cancellation_threshold(self, op):
+        xi = -0.5
+        transition = math.sqrt(0.005 / (1 - xi)) * cm.me_c2
+        for sign, expected in [(-1, RATIONAL), (1, POWER_SERIES)]:
+            E = transition * (1 + sign * 1e-8)
+            args = (E, E, xi, 0.195 * cm.me_c2 / cm.k_boltz)
+            result = getattr(SOLVER, op)(*args)
+            assert result.value == getattr(expected, op)(*args).value
+            assert result.value == pytest.approx(getattr(DD_SERIES, op)(*args).value, rel=1e-7, abs=0)
 
-    @pytest.mark.parametrize(
-        ("tolerance", "name"), [("dd_asymp_self_tol", "asymptotic-dd"), ("dd_power_series_self_tol", "power-dd")]
-    )
-    def test_rejected_double_double_result_is_flagged(self, tolerance, name):
-        """There is no further method after double-double: the result is zero with unit error."""
-        solver = ComptonKernelSolver(**{tolerance: 0.0})
-        assert _results(solver, DISPATCH_POINTS[name]) == [(0.0, 1.0), (0.0, 1.0)]
+    @pytest.mark.parametrize("op", OPS)
+    def test_power_series_cost_threshold(self, op):
+        gamma = 0.2
+        rho_minus = math.sqrt(1 + gamma**2 / 2) - gamma
+        # For xi = 0, omega = 1. The larger Poisson mean equals two here.
+        transition = (math.hypot(rho_minus, 1) - rho_minus) / 4
+        for sign, expected in [(-1, RATIONAL), (1, POWER_SERIES)]:
+            T = transition * (1 + sign * 1e-8) * cm.me_c2 / cm.k_boltz
+            args = (gamma * cm.me_c2, gamma * cm.me_c2, 0, T)
+            result = getattr(SOLVER, op)(*args)
+            assert result.value == getattr(expected, op)(*args).value
+            assert result.value == pytest.approx(getattr(DD_SERIES, op)(*args).value, rel=1e-7, abs=0)
 
+    def test_power_series_error_selects_rational(self):
+        args = (75 * cm.kev, 42 * cm.kev, -0.5, 25 * cm.kev_kelvin)
+        assert POWER_SERIES.sigma_E(*args).estimated_rel_error < 3e-10
+        assert POWER_SERIES.dsigma_E_dT(*args).estimated_rel_error >= 3e-10
+        assert SOLVER.sigma_E(*args).value == RATIONAL.sigma_E(*args).value
+        assert SOLVER.dsigma_E_dT(*args).value == RATIONAL.dsigma_E_dT(*args).value
 
-# ── Series false convergence ──────────────────────────────────────────────
+    @pytest.mark.parametrize("op", OPS)
+    @pytest.mark.parametrize("gamma,gamma_p", [(1, 0.8), (0.8, 1), (1.5, 1.5)])
+    def test_energy_domain(self, op, gamma, gamma_p):
+        args = (gamma * cm.me_c2, gamma_p * cm.me_c2, -0.5, 100 * cm.kev_kelvin)
+        with pytest.raises(ValueError, match="below"):
+            getattr(RATIONAL, op)(*args)
+        result = getattr(SOLVER, op)(*args)
+        assert result.value == getattr(POWER_SERIES, op)(*args).value
+        assert result.value == pytest.approx(getattr(DD_SERIES, op)(*args).value, rel=1e-7, abs=0)
 
-# omega0 = 10, theta = 10^-0.5, omega'/omega0 = 0.6994. In a ~1e-5 wide band
-# of xi around 0.7721104 the change of the P+ - P- difference vanished at a
-# single n by cancellation, the power series stopped at n = 6, and the
-# double-double result was accepted with a 63% error.
-FALSE_CONVERGENCE_POINT = (5109.989506933239, 3573.72722041962, 161.59205661469812)
-FALSE_CONVERGENCE_XI = np.linspace(0.7721103633 - 2e-5, 0.7721103633 + 2e-5, 201)
+    @pytest.mark.parametrize("E_kev,Ep_kev,T_kev", [(150, 74.505, 50), (25, 32.586, 25)])
+    def test_rational_derivative_near_zero_without_retry(self, E_kev, Ep_kev, T_kev):
+        args = (E_kev * cm.kev, Ep_kev * cm.kev, 0.0, T_kev * cm.kev_kelvin)
+        direct = RATIONAL.dsigma_E_dT(*args)
+        assert direct.estimated_rel_error >= 1e-7
+        result = SOLVER.dsigma_E_dT(*args)
+        assert result.value == direct.value
+        assert result.estimated_rel_error == direct.estimated_rel_error
+        assert result.value == pytest.approx(DD_SERIES.dsigma_E_dT(*args).value, rel=1e-7, abs=0)
 
-
-class TestSeriesFalseConvergence:
-    @pytest.mark.parametrize("op", ["sigma_E", "dsigma_E_dT"])
-    def test_band_vs_q256(self, op):
-        E_kev, Ep_kev, T_kev = FALSE_CONVERGENCE_POINT
-        E, Ep, T = E_kev * kev, Ep_kev * kev, T_kev * kev_kelvin
-        worst = 0.0
-        for xi in FALSE_CONVERGENCE_XI:
-            qres = getattr(QUAD_REF, op)(E, Ep, xi, T)
-            assert qres.estimated_rel_error < 1e-12
-            sres = getattr(SOLVER, op)(E, Ep, xi, T)
-            worst = max(worst, _rel_diff(sres.value, qres.value))
-        assert worst < 1e-7, f"max reldiff={worst:.2e}"
-
-
-# ── DD power series under extreme P+ - P- cancellation ────────────────────
-
-# omega0 ~ 1e-4 in a relativistic plasma: x+ ~ x- and P+ - P- cancels by ~1e13,
-# so any double-rounded input to the DD series shows up at the 1e-5 level.
-# References: 60-digit adaptive quadrature of the pre-IBP Kershaw integral.
-# Before the fix the DD series returned errors of 5e-5 (sigma) and 4e-4
-# (dsigma) with self-reported errors below 1e-7.
-EXTREME_CANCELLATION_POINTS = [
-    # (E_kev, Ep_kev, xi, T_kev, sigma_ref, dsigma_ref)
-    (
-        0.06014780586977525,
-        0.004823388541701934,
-        0.3272052552830874,
-        444.1757162303742,
-        6.048319393025396e-19,
-        1.1049038505990403e-28,
-    ),
-    (
-        0.059184928497752684,
-        0.005681327669580214,
-        -0.8805526688864665,
-        266.7166781675484,
-        2.6024330782832904e-18,
-        2.75878253735444e-28,
-    ),
-]
-
-
-class TestDDPowerSeriesCancellation:
-    @pytest.mark.parametrize("E_kev,Ep_kev,xi,T_kev,sigma_ref,dsigma_ref", EXTREME_CANCELLATION_POINTS)
-    def test_sigma_E(self, E_kev, Ep_kev, xi, T_kev, sigma_ref, dsigma_ref):
-        E, Ep, T = E_kev * kev, Ep_kev * kev, T_kev * kev_kelvin
-        assert _rel_diff(DD_SERIES.sigma_E(E, Ep, xi, T).value, sigma_ref) < 1e-10
-        assert _rel_diff(SOLVER.sigma_E(E, Ep, xi, T).value, sigma_ref) < 1e-10
-
-    @pytest.mark.parametrize("E_kev,Ep_kev,xi,T_kev,sigma_ref,dsigma_ref", EXTREME_CANCELLATION_POINTS)
-    def test_dsigma_E_dT(self, E_kev, Ep_kev, xi, T_kev, sigma_ref, dsigma_ref):
-        E, Ep, T = E_kev * kev, Ep_kev * kev, T_kev * kev_kelvin
-        assert _rel_diff(DD_SERIES.dsigma_E_dT(E, Ep, xi, T).value, dsigma_ref) < 1e-10
-        assert _rel_diff(SOLVER.dsigma_E_dT(E, Ep, xi, T).value, dsigma_ref) < 1e-10
-
-
-# ── All backends fail: the zero result is flagged ─────────────────────────
-
-# A 1 meV photon scattered forward at 100 keV: both asymptotic series report
-# self-errors above 100 and both power series underflow their Poisson weights.
-ALL_BACKENDS_FAIL_POINT = (1e-6, 0.9999e-6, 1.0 - 1e-11, 100.0)
-
-
-class TestAllBackendsFail:
-    @pytest.mark.parametrize("op", ["sigma_E", "dsigma_E_dT"])
-    def test_zero_with_unit_relative_error(self, op):
-        E_kev, Ep_kev, xi, T_kev = ALL_BACKENDS_FAIL_POINT
-        E, Ep, T = E_kev * kev, Ep_kev * kev, T_kev * kev_kelvin
-        result = getattr(SOLVER, op)(E, Ep, xi, T)
-        assert result.value == 0.0
-        assert result.estimated_rel_error == 1.0
+    def test_error_estimate_at_small_derivative(self):
+        # A small change in the kernel can be large relative to its slope.
+        args = (
+            0.043586948757778535 * cm.me_c2,
+            0.022143083170657354 * cm.me_c2,
+            0.17497843704813132,
+            0.18212834273648712 * cm.me_c2 / cm.k_boltz,
+        )
+        result = SOLVER.dsigma_E_dT(*args)
+        error = abs(result.value - DD_SERIES.dsigma_E_dT(*args).value)
+        assert result.estimated_rel_error >= 1e-7
+        assert error <= result.estimated_abs_error
+        assert error * args[-1] < 1e-10 * DD_SERIES.sigma_E(*args).value
 
 
 # ── Vec methods: verify vectorized wrappers match scalar calls ────────────
 
 VEC_KERNELS = [
-    ("quadrature", lambda: cq.ComptonKernelQuadrature(64)),
-    ("power_series", lambda: ComptonPowerSeries()),
-    ("asymptotic", lambda: ComptonKernelAsymptoticSeries()),
-    ("solver", lambda: ComptonKernelSolver()),
+    ("quadrature", lambda: cm.ComptonKernelQuadrature(64)),
+    ("power_series", lambda: cm.ComptonPowerSeries()),
+    ("asymptotic", lambda: cm.ComptonKernelAsymptoticSeries()),
+    ("solver", lambda: cm.ComptonKernelSolver()),
+    ("series_solver", lambda: cm.ComptonKernelSeriesSolver()),
+    ("approximate_solver", lambda: cm.ComptonKernelApproximateSolver()),
 ]
 
 VEC_E_PRIME_KEV = np.array([9.5, 10.0, 10.5, 11.0, 12.0])
@@ -194,9 +162,9 @@ class TestVecMethods:
     @pytest.mark.parametrize("name,make_kernel", VEC_KERNELS, ids=[k[0] for k in VEC_KERNELS])
     def test_sigma_E_vec(self, name, make_kernel):
         kernel = make_kernel()
-        E = 10.0 * kev
-        Ep_arr = VEC_E_PRIME_KEV * kev
-        xi, T = 0.0, 1.0 * kev_kelvin
+        E = 10.0 * cm.kev
+        Ep_arr = VEC_E_PRIME_KEV * cm.kev
+        xi, T = 0.0, 1.0 * cm.kev_kelvin
 
         values, errors = kernel.sigma_E_vec(E, Ep_arr, xi, T)
 
@@ -208,9 +176,9 @@ class TestVecMethods:
     @pytest.mark.parametrize("name,make_kernel", VEC_KERNELS, ids=[k[0] for k in VEC_KERNELS])
     def test_dsigma_E_dT_vec(self, name, make_kernel):
         kernel = make_kernel()
-        E = 10.0 * kev
-        Ep_arr = VEC_E_PRIME_KEV * kev
-        xi, T = 0.0, 1.0 * kev_kelvin
+        E = 10.0 * cm.kev
+        Ep_arr = VEC_E_PRIME_KEV * cm.kev
+        xi, T = 0.0, 1.0 * cm.kev_kelvin
 
         values, errors = kernel.dsigma_E_dT_vec(E, Ep_arr, xi, T)
 
@@ -220,24 +188,47 @@ class TestVecMethods:
             assert errors[i] == pytest.approx(scalar.estimated_abs_error, rel=0, abs=0), f"error mismatch at i={i}"
 
 
-# ---------------------------------------------------------------------------
-# Both values together
-# ---------------------------------------------------------------------------
+# ── All solvers ──────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(
-    "solver",
-    [ComptonKernelSolver(), ComptonKernelHybridSolver(), ComptonKernelApproximateSolver()],
-    ids=["standard", "hybrid", "approximate"],
-)
+SOLVERS = [cm.ComptonKernelSolver(), cm.ComptonKernelSeriesSolver(), cm.ComptonKernelApproximateSolver()]
+SOLVER_IDS = ["default", "series", "approximate"]
+
+
+@pytest.mark.parametrize("solver", SOLVERS, ids=SOLVER_IDS)
 def test_both_values_equal_separate_calls(solver):
     """sigma_E and dsigma_E_dT return the values of sigma_E_and_dsigma_E_dT."""
     rng = np.random.default_rng(1)
     for _ in range(1000):
-        T = 10.0 ** rng.uniform(-2, 3) * kev_kelvin
-        E = 10.0 ** rng.uniform(-1, 3) * kev
+        T = 10.0 ** rng.uniform(-2, 3) * cm.kev_kelvin
+        E = 10.0 ** rng.uniform(-1, 3) * cm.kev
         E_prime = E * 10.0 ** rng.uniform(-1, 1)
         args = E, E_prime, rng.uniform(-1, 1), T
         sigma, dsigma_dT = solver.sigma_E_and_dsigma_E_dT(*args)
         assert sigma.value == solver.sigma_E(*args).value
         assert dsigma_dT.value == solver.dsigma_E_dT(*args).value
+
+
+@pytest.mark.parametrize("solver", SOLVERS, ids=SOLVER_IDS)
+def test_multigroup_accepts_every_solver(solver):
+    """The multigroup integral of each solver agrees with the default within the 5% of the approximation."""
+    assert isinstance(solver, cm.ComptonKernelSolverBase)
+    bounds = np.array([1, 10, 100]) * cm.kev
+    multigroup = cm.ComptonMultigroupKernel(bounds, cm.UniformWeightFunction())
+    args = {"num_angle_bins": 2, "T": 10 * cm.kev_kelvin}
+    actual, _ = multigroup.compute_sigma_and_dsigma_dT(solver, **args)
+    expected, _ = multigroup.compute_sigma_and_dsigma_dT(SOLVER, **args)
+    np.testing.assert_allclose(actual, expected, rtol=0.05)
+
+
+def test_thresholds_are_rejected():
+    """The thresholds belong to the series solver. A positional one must not turn on verbose."""
+    with pytest.raises(TypeError):
+        cm.ComptonKernelSolver(0.03)
+    with pytest.raises(TypeError):
+        cm.ComptonKernelSolver(power_series_self_tol=0.0)
+
+
+def test_base_is_abstract():
+    with pytest.raises(TypeError, match="No constructor"):
+        cm.ComptonKernelSolverBase()

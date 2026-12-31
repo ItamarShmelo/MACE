@@ -1,7 +1,8 @@
 """
-Number-weighted photon transfer multiplier tests.
+Energy-transfer and number-weighted multiplier tests.
 
-Validates NumberWeightedEnergyTransferMultiplier and NumberWeightMultiplier:
+Validates EnergyTransferMultiplier, NumberWeightedEnergyTransferMultiplier and
+NumberWeightMultiplier:
   1. Pointwise values (ratio to the ConstantMultiplier xi integral)
   2. Constructor validation
   3. Identity with the energy-weighted in/out matrices for sigma and dsigma/dT
@@ -13,7 +14,7 @@ import compton_matrix._compton_kernel_multipliers as km
 import compton_matrix._compton_multigroup as cm
 import numpy as np
 import pytest
-from compton_matrix._compton_differential_cross_section import ComptonKernelSolver
+from compton_matrix._compton_kernels import ComptonKernelSolver
 from compton_matrix._units import k_boltz, kev, kev_kelvin
 
 KERNEL = ComptonKernelSolver()
@@ -32,6 +33,13 @@ def _number_transfer(boundaries=BOUNDARIES_ERG, centers=CENTERS_ERG):
 
 def _number_weight(boundaries=BOUNDARIES_ERG, centers=CENTERS_ERG):
     return km.NumberWeightMultiplier(
+        energy_group_boundaries=list(boundaries),
+        energy_group_centers=list(centers),
+    )
+
+
+def _energy_transfer(boundaries=BOUNDARIES_ERG, centers=CENTERS_ERG):
+    return km.EnergyTransferMultiplier(
         energy_group_boundaries=list(boundaries),
         energy_group_centers=list(centers),
     )
@@ -89,13 +97,29 @@ class TestPointwise:
         expected = CENTERS_ERG[_group(E)] / E
         assert self._ratio(_number_weight(), E, Ep) == pytest.approx(expected, rel=1e-12)
 
+    @pytest.mark.parametrize(
+        ("E_kev", "Ep_kev"),
+        [(1.3, 30.0), (1.3, 0.3), (0.3, 3.1), (30.0, 3.1), (0.2, 0.3), (30.0, 40.0)],
+    )
+    def test_energies_outside_the_grid_use_the_nearest_group(self, E_kev, Ep_kev):
+        E, Ep = E_kev * kev, Ep_kev * kev
+        g, gp = np.clip([_group(E), _group(Ep)], 0, len(CENTERS_ERG) - 1)
+        transfer = 1.0 if g == gp else (Ep - E) / (CENTERS_ERG[gp] - CENTERS_ERG[g])
+        number = CENTERS_ERG[g] / E
+        assert self._ratio(_energy_transfer(), E, Ep) == pytest.approx(transfer, rel=1e-12)
+        assert self._ratio(_number_weight(), E, Ep) == pytest.approx(number, rel=1e-12)
+        assert self._ratio(_number_transfer(), E, Ep) == pytest.approx(number * transfer, rel=1e-12)
+
 
 # ---------------------------------------------------------------------------
 # 2. Constructor validation
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("cls", [km.NumberWeightedEnergyTransferMultiplier, km.NumberWeightMultiplier])
+@pytest.mark.parametrize(
+    "cls",
+    [km.EnergyTransferMultiplier, km.NumberWeightedEnergyTransferMultiplier, km.NumberWeightMultiplier],
+)
 class TestValidation:
     def test_size_mismatch(self, cls):
         with pytest.raises(ValueError, match="centers.size"):
@@ -199,11 +223,7 @@ class TestWienDetailedBalance:
         assert self._pair_imbalance(_number_weight()).max() < 1e-6
 
     def test_energy_weighted_transfer_does_not_balance(self):
-        energy_transfer = km.EnergyTransferMultiplier(
-            energy_group_boundaries=list(BOUNDARIES_ERG),
-            energy_group_centers=list(CENTERS_ERG),
-        )
-        assert self._pair_imbalance(energy_transfer).max() > 1e-3
+        assert self._pair_imbalance(_energy_transfer()).max() > 1e-3
 
 
 def test_kT_consistency():

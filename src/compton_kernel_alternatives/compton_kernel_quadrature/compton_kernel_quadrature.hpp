@@ -1,0 +1,110 @@
+#ifndef COMPTON_KERNEL_QUADRATURE_HPP
+#define COMPTON_KERNEL_QUADRATURE_HPP
+/**
+ * @file compton_kernel_quadrature.hpp
+ * @brief Kershaw-Prasad-Beason thermal Compton frequency kernel via direct
+ *        Gauss-Laguerre quadrature.
+ *
+ * ─────────────────────────────────────────────────────────────────────────
+ * PHYSICS
+ * ─────────────────────────────────────────────────────────────────────────
+ *
+ * Implements the differential scattering kernel Σ_E(E→E', ξ; τ) describing
+ * photon scattering off a thermal Maxwell-Jüttner electron distribution at
+ * dimensionless temperature τ = kT / m_e c².  This is the energy-domain form
+ * of the Kershaw, Prasad & Beason (1986) "frequency kernel" originally
+ * expressed in terms of photon frequency ν.
+ *
+ * The kernel factorizes as:
+ *
+ *     Σ_E = σ₀(E, τ, λ₊)  ×  I_Q(γ, γ', ξ, τ)
+ *
+ * where:
+ *   - γ = E / m_e c²,  γ' = E' / m_e c²   (dimensionless photon energies)
+ *   - ξ = cos(θ)                            (scattering angle cosine)
+ *   - σ₀ contains the exponential suppression factor exp(−(λ₊−1)/τ) and
+ *     normalization by the scaled Bessel function K̃₂(1/τ)
+ *   - I_Q is the semi-infinite integral over electron momentum, evaluated by
+ *     Gauss-Laguerre quadrature after a change of variable ρ = τ·x + ρ_offset
+ *
+ * ─────────────────────────────────────────────────────────────────────────
+ * UNITS AND API
+ * ─────────────────────────────────────────────────────────────────────────
+ *
+ * The function sigma_E returns the microscopic kernel in [cm²/(erg sr)]
+ * (per free electron).
+ *
+ * ─────────────────────────────────────────────────────────────────────────
+ * REFERENCE
+ * ─────────────────────────────────────────────────────────────────────────
+ *
+ *   D. S. Kershaw, M. K. Prasad, and J. D. Beason, "A simple and fast method
+ *   for computing the relativistic Compton scattering kernel for radiative
+ *   transfer," Journal of Quantitative Spectroscopy and Radiative Transfer
+ *   36(4):273-282, 1986. doi:10.1016/0022-4073(86)90050-6.
+ */
+
+#include "compton_common/compton_common.hpp"
+
+namespace compton {
+
+/// Selects which integral form to use for I_Q.
+enum class QuadratureForm {
+    PostIntegrationByParts, ///< Default: IBP-transformed, O(1/√R) integrand
+    PreIntegrationByParts   ///< Original O(1/R^{3/2}) integrand
+};
+
+/**
+ * @brief Main class: evaluates the Compton frequency kernel at a single
+ *        phase-space point (E, E', ξ) for temperature τ.
+ *
+ * Construction pre-selects the quadrature order NL and form.  Each call to
+ * sigma_E evaluates the kinematic parameters and performs two Gauss-Laguerre
+ * quadratures (order NL and NL/2) for the Richardson-style error estimate.
+ */
+class ComptonKernelQuadrature {
+  public:
+    /**
+     * @param NL    Number of Gauss-Laguerre nodes (32, 64, 128, or 256).
+     * @param form  Which integral representation to evaluate.
+     */
+    ComptonKernelQuadrature(
+        int NL,
+        QuadratureForm form = QuadratureForm::PostIntegrationByParts);
+
+    /**
+     * @brief Evaluate Σ_E(E → E', ξ; T).
+     *
+     * @param E        Incident photon energy [erg]
+     * @param E_prime  Scattered photon energy [erg]
+     * @param xi       cos(scattering angle), strictly in (−1, 1)
+     * @param T        Electron temperature [K]
+     * @return ComptonResult with value and error estimates
+     */
+    ComptonResult sigma_E(double E, double E_prime, double xi, double T) const;
+
+    /**
+     * @brief Evaluate ∂Σ_E/∂T at a single phase-space point.
+     *
+     * Temperature derivative of the Compton kernel with respect to T [K],
+     * computed analytically by differentiating through the Gauss-Laguerre
+     * integrand and applying the chain rule dτ/dT = k_B / (m_e c²).
+     * Uses κ(τ) = K₁(1/τ) / K₂(1/τ) via scaled Bessel functions for stability.
+     *
+     * @param E        Incident photon energy [erg]
+     * @param E_prime  Scattered photon energy [erg]
+     * @param xi       cos(scattering angle), strictly in (−1, 1)
+     * @param T        Electron temperature [K]
+     * @return ComptonResult with value and error estimates
+     */
+    ComptonResult
+    dsigma_E_dT(double E, double E_prime, double xi, double T) const;
+
+  private:
+    int NL_;
+    QuadratureForm form_;
+};
+
+} // namespace compton
+
+#endif

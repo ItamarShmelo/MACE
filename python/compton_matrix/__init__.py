@@ -7,14 +7,15 @@ quadrature or Monte Carlo sampling.
 """
 
 from compton_matrix._compton_common import ComptonResult
-from compton_matrix._compton_differential_cross_section import (
+from compton_matrix._compton_kernels import (
     ComptonKernelApproximate,
     ComptonKernelApproximateSolver,
     ComptonKernelAsymptoticSeries,
-    ComptonKernelHybridSolver,
     ComptonKernelQuadrature,
     ComptonKernelRational,
+    ComptonKernelSeriesSolver,
     ComptonKernelSolver,
+    ComptonKernelSolverBase,
     ComptonPowerSeries,
     QuadratureForm,
 )
@@ -44,10 +45,11 @@ __all__ = [
     "ComptonKernelApproximate",
     "ComptonKernelApproximateSolver",
     "ComptonKernelAsymptoticSeries",
-    "ComptonKernelHybridSolver",
     "ComptonKernelQuadrature",
     "ComptonKernelRational",
+    "ComptonKernelSeriesSolver",
     "ComptonKernelSolver",
+    "ComptonKernelSolverBase",
     "ComptonMonteCarloKernel",
     "ComptonMultigroupKernel",
     "ComptonPowerSeries",

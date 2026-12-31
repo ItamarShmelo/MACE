@@ -15,47 +15,8 @@ namespace py = pybind11;
 using namespace pybind11::literals;
 using namespace compton;
 
-class EnergyTransferMultiplier : public KernelMultiplier {
-  public:
-    EnergyTransferMultiplier(
-        std::vector<double> boundaries,
-        std::vector<double> centers)
-        : boundaries_(std::move(boundaries)),
-          centers_(std::move(centers))
-    {
-        if (boundaries_.size() != centers_.size() + 1) {
-            throw std::invalid_argument(
-                "boundaries.size() must equal centers.size() + 1");
-        }
-        for (std::size_t i = 0; i + 1 < boundaries_.size(); ++i) {
-            if (boundaries_[i] >= boundaries_[i + 1]) {
-                throw std::invalid_argument(
-                    "boundaries must be strictly increasing");
-            }
-        }
-    }
-
-    double operator()(double E, double Ep, double /*xi*/) const override
-    {
-        auto it_g = std::ranges::upper_bound(boundaries_, E);
-        auto it_gp = std::ranges::upper_bound(boundaries_, Ep);
-        int const g =
-            static_cast<int>(std::distance(boundaries_.begin(), it_g)) - 1;
-        int const gp =
-            static_cast<int>(std::distance(boundaries_.begin(), it_gp)) - 1;
-        if (g == gp) {
-            return 1.0;
-        }
-        return (Ep - E) / (centers_[gp] - centers_[g]);
-    }
-
-  private:
-    std::vector<double> boundaries_;
-    std::vector<double> centers_;
-};
-
 /**
- * Group lookup shared by the number-weighted multipliers.
+ * Group lookup shared by the energy-transfer and number-weighted multipliers.
  *
  * With the energy weight B(E) and its denominator B_g, the factor E_g/E turns
  * the group integral into (E_g/B_g) int (B(E)/E) ..., the photon-number
@@ -79,10 +40,13 @@ class GroupCenters {
         }
     }
 
+    /// The group that contains E, or the nearest one if E is outside the grid.
     int group_of(double const E) const
     {
         auto const it = std::ranges::upper_bound(boundaries_, E);
-        return static_cast<int>(std::distance(boundaries_.begin(), it)) - 1;
+        int const g =
+            static_cast<int>(std::distance(boundaries_.begin(), it)) - 1;
+        return std::clamp(g, 0, static_cast<int>(centers_.size()) - 1);
     }
 
     double center(int const g) const
@@ -93,6 +57,38 @@ class GroupCenters {
   private:
     std::vector<double> boundaries_;
     std::vector<double> centers_;
+};
+
+/**
+ * (E' - E) / (E_g' - E_g) for g != g', and 1 for g == g'.
+ *
+ * For a group operator that moves whole photons between group centers and so
+ * conserves their number.  Each scattering counts by its energy change relative
+ * to that of such a move.  The operator does not depend on the diagonal, so 1
+ * is only a placeholder there.  See Giron, Krief and Steinberg, "Multigroup
+ * Radiation Diffusion with Compton Scattering on a Moving Mesh", section
+ * "Compton Scattering Coefficients".
+ */
+class EnergyTransferMultiplier : public KernelMultiplier {
+  public:
+    EnergyTransferMultiplier(
+        std::vector<double> boundaries,
+        std::vector<double> centers)
+        : groups_(std::move(boundaries), std::move(centers))
+    {}
+
+    double operator()(double E, double Ep, double /*xi*/) const override
+    {
+        int const g = groups_.group_of(E);
+        int const gp = groups_.group_of(Ep);
+        if (g == gp) {
+            return 1.0;
+        }
+        return (Ep - E) / (groups_.center(gp) - groups_.center(g));
+    }
+
+  private:
+    GroupCenters groups_;
 };
 
 /**

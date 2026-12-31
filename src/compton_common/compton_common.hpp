@@ -175,9 +175,9 @@ template <> struct EulerMascheroni<DD> {
  * then Ehat_1(x) = exp(x) * E_1(x).
  *
  * The series converges for all x > 0 but is used only for x < 4 where
- * the continued fraction is slow.  For x < 1 the sum has no cancellation
- * (all terms positive); in [1, 4) mild cancellation is well within double
- * precision (~2 digits lost at x = 4).
+ * the continued fraction is slow.  The sum alternates in sign, but for x < 1
+ * its terms fall fast enough that little cancels; in [1, 4) mild cancellation
+ * is well within double precision (~2 digits lost at x = 4).
  */
 template <typename T> inline T ehat_series(T const& x, double const tol)
 {
@@ -678,7 +678,8 @@ sigma0_E(double const E, double const tau, double const lambda_plus)
 
 /// Result of a kernel evaluation: value plus heuristic error estimates.
 struct ComptonResult {
-    /// Σ_E in [cm²/erg] (microscopic, per free electron)
+    /// Σ_E in [cm²/(erg sr)], or ∂Σ_E/∂T in [cm²/(erg sr K)]
+    /// (microscopic, per free electron)
     double value = 0.0;
     double estimated_abs_error = 0.0;
     /// abs_error / |value|

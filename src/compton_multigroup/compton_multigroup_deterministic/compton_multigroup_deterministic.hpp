@@ -1,7 +1,7 @@
 #ifndef COMPTON_MULTIGROUP_DETERMINISTIC_HPP
 #define COMPTON_MULTIGROUP_DETERMINISTIC_HPP
 /**
- * @file compton_multigroup.hpp
+ * @file compton_multigroup_deterministic.hpp
  * @brief Planck-weighted multigroup-multiangle Compton scattering matrix.
  *
  * ─────────────────────────────────────────────────────────────────────────
@@ -16,18 +16,18 @@
  *         ─────────────────────────────────────────────────────────────
  *                        ∫_{ΔEg} w(E,T) dE
  *
- * where the weight function w(E, T),
+ * where w(E, T) is the weight function.
  *
  * The 2π factor accounts for azimuthal symmetry (dΩ = 2π dξ), ensuring
  * that summing over all angle bins gives the total group-to-group cross
- * section, consistent with the CMMC Monte Carlo convention.
+ * section, as in ComptonMonteCarloKernel.
  *
  * Energy groups are defined by boundaries E_{1/2} < E_{3/2} < … < E_{G+1/2}
  * with centers at the geometric mean √(E_{g−1/2} E_{g+1/2}).
  * Angle bins divide [−1, 1] into N equal segments of width 2/N.
  *
- * The numerator is evaluated by tensor-product Gauss-Legendre quadrature
- * over the three finite intervals (E, E', ξ).  The denominator is computed
+ * The numerator is evaluated by nested Gauss-Legendre quadrature.  The panels
+ * in E' depend on E, and those in ξ on E and E'.  The denominator is computed
  * by the weight function.
  *
  * ─────────────────────────────────────────────────────────────────────────
@@ -38,7 +38,7 @@
  * - Temperature T is in [K].
  * - The returned matrix entries have units [cm²] (microscopic, per free
  * electron).
- * - Angle-integrated overloads (no num_angle_bins) integrate ξ over [−1,1].
+ * - The Python overload without num_angle_bins integrates ξ over [−1,1].
  *
  * compute_sigma_and_dsigma_dT returns σ and its full derivative dσ/dT, which
  * includes the temperature dependence of the weight and of the denominator.
@@ -54,7 +54,7 @@
  */
 
 #include "compton_common/compton_common.hpp"
-#include "compton_differential_cross_section/compton_kernel_solver/compton_kernel_solver.hpp"
+#include "compton_kernel_solver/compton_kernel_solver_base.hpp"
 #include "compton_multigroup/weight_function.hpp"
 #include "utilities/gauss_legendre.hpp"
 #include "utilities/units.hpp"
@@ -74,9 +74,8 @@ namespace compton {
  *
  * Controls the GL order for each integration axis and E' sub-region,
  * the ridge-based E' truncation parameters, and
- * the outward-from-peak group cutoff ratio.  All parameter validation
- * is performed by the constructor so that invalid configurations are
- * rejected early.
+ * the outward-from-peak group cutoff ratio.  The constructor validates all
+ * parameters.  Fields that are assigned later are not validated.
  */
 struct MGIntegrationConfig {
     std::optional<int> xi_order;
@@ -285,9 +284,11 @@ class ComptonMultigroupKernel {
      * @param T               Electron temperature [K].
      * @param multiplier      Pointwise kernel multiplier applied before
      * integration.
+     * @throws std::invalid_argument if num_angle_bins < 1, or if T is not
+     * finite and positive.
      */
     MultigroupMatrices compute_sigma_and_dsigma_dT(
-        ComptonKernelSolver const& kernel,
+        ComptonKernelSolverBase const& kernel,
         int num_angle_bins,
         double T,
         KernelMultiplier const& multiplier) const;
@@ -310,7 +311,7 @@ class ComptonMultigroupKernel {
      * @return ∫_{xi_lo}^{xi_hi} multiplier · kernel dξ, for both values
      */
     KernelValues integrate_xi_bin(
-        ComptonKernelSolver const& kernel,
+        ComptonKernelSolverBase const& kernel,
         double E,
         double Ep,
         double xi_lo,
@@ -327,7 +328,7 @@ class ComptonMultigroupKernel {
      * for both values
      */
     KernelValues integrate_Ep_xi_bin(
-        ComptonKernelSolver const& kernel,
+        ComptonKernelSolverBase const& kernel,
         double E,
         double Ep_lo,
         double Ep_hi,
@@ -395,7 +396,7 @@ class ComptonMultigroupKernel {
      * @return Flat vector indexed as node_values[a * E_nodes.size() + node].
      */
     std::vector<KernelValues> integrate_kernel_at_E_nodes(
-        ComptonKernelSolver const& kernel,
+        ComptonKernelSolverBase const& kernel,
         std::vector<double> const& E_nodes,
         int gp,
         int num_angle_bins,
@@ -411,7 +412,7 @@ class ComptonMultigroupKernel {
      * @return Σ |sigma_bins|, for the cutoff test.
      */
     double compute_group_pair(
-        ComptonKernelSolver const& kernel,
+        ComptonKernelSolverBase const& kernel,
         int g,
         int gp,
         WeightedENodes const& E_nodes,
@@ -423,7 +424,7 @@ class ComptonMultigroupKernel {
   public:
     /** @brief Integrate Σ_E and ∂Σ_E/∂T over ξ bins for fixed (E, E'). */
     std::vector<KernelValues> compute_xi_integral(
-        ComptonKernelSolver const& kernel,
+        ComptonKernelSolverBase const& kernel,
         double E,
         double Ep,
         int num_xi_bins,
@@ -432,7 +433,7 @@ class ComptonMultigroupKernel {
 
     /** @brief Integrate Σ_E and ∂Σ_E/∂T over E' and ξ bins for fixed E. */
     std::vector<KernelValues> compute_Ep_xi_integral(
-        ComptonKernelSolver const& kernel,
+        ComptonKernelSolverBase const& kernel,
         double E,
         double Ep_lo,
         double Ep_hi,
@@ -449,8 +450,7 @@ class ComptonMultigroupKernel {
 
     /// GL rule for the ξ (scattering-angle) axis.
     GaussLegendreRule xi_rule_;
-    /// GL rule for ξ tails in peak-focused splitting (low order, tails are
-    /// exponentially small).
+    /// GL rule for ξ tails in peak-focused splitting.
     GaussLegendreRule xi_tail_rule_;
 
     /// GL rule for E' left and right edge regions.
@@ -460,7 +460,7 @@ class ComptonMultigroupKernel {
     /// Fixed low-order GL rule for the double-peak elastic-core panel.
     GaussLegendreRule ep_elastic_core_rule_;
 
-    /// GL rule for E-axis sub-panels (per panel, typically 12 points).
+    /// GL rule for E-axis sub-panels (per panel).
     GaussLegendreRule e_panel_rule_;
 
     double xi_peak_k_;

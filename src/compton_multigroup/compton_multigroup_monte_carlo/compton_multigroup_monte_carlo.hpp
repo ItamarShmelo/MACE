@@ -1,7 +1,7 @@
 #ifndef COMPTON_MULTIGROUP_MONTE_CARLO_HPP
 #define COMPTON_MULTIGROUP_MONTE_CARLO_HPP
 /**
- * @file compton_monte_carlo.hpp
+ * @file compton_multigroup_monte_carlo.hpp
  * @brief Monte Carlo multigroup-multiangle Compton scattering matrix.
  *
  * ─────────────────────────────────────────────────────────────────────────

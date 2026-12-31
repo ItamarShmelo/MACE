@@ -17,7 +17,7 @@ import math
 import compton_matrix._compton_multigroup as cm
 import numpy as np
 import pytest
-from compton_matrix._compton_differential_cross_section import ComptonKernelSolver
+from compton_matrix._compton_kernels import ComptonKernelSolver
 from compton_matrix._units import kev, kev_kelvin
 from numerics import max_rel_diff, uniform_order_config
 

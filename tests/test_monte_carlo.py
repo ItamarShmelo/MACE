@@ -13,7 +13,7 @@ import math
 import compton_matrix._compton_multigroup as cm
 import numpy as np
 import pytest
-from compton_matrix._compton_differential_cross_section import ComptonKernelSolver
+from compton_matrix._compton_kernels import ComptonKernelSolver
 from compton_matrix._units import kev, kev_kelvin
 from numerics import assert_statistically_equal, mean_and_standard_error
 
@@ -203,10 +203,15 @@ class TestBasicSanity:
                 energy_group_boundaries=[5.0 * kev, 1.0 * kev], weight_function=cm.CappedWienWeightFunction(cap_x=25.0)
             )
 
-    def test_invalid_temperature(self):
+    @pytest.mark.parametrize("T", [0.0, -1.0, np.nan, np.inf])
+    @pytest.mark.parametrize(
+        "method",
+        ["compute_sigma_matrix", "compute_kernel_derivative_contribution", "compute_dsigma_dT_matrix"],
+    )
+    def test_invalid_temperature(self, method, T):
         mc_obj = _make_mc(BOUNDARIES_ERG, num_samples=100)
-        with pytest.raises(ValueError, match="[Tt]emperature"):
-            mc_obj.compute_sigma_matrix(T=-1.0)
+        with pytest.raises(ValueError, match="T must be finite"):
+            getattr(mc_obj, method)(T=T)
 
 
 # ---------------------------------------------------------------------------
