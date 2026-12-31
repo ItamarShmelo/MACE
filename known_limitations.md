@@ -159,7 +159,7 @@ limitation remains.
 `ComptonKernelSolver` accepts its double power series when the series reports
 a relative error below 1e-7. That estimate is too small at some points where
 P₊ − P₋ cancels. Among 10,000 random points of the
-[performance study](benchmarks/PERFORMANCE_REPORT_STEPS.md), compared with
+[performance study](https://github.com/ItamarShmelo/MACE/blob/performance-analysis/benchmarks/PERFORMANCE_REPORT_STEPS.md), compared with
 50-digit integrals, 18 `sigma_E` and 52 `dsigma_E_dT` values were off by more
 than 1e-7 (at most 1.4e-6), and 17 and 46 of them reported less.
 `ComptonKernelHybridSolver` had 0 and 9 such points (at most 8.2e-7). These
@@ -193,7 +193,7 @@ of 64,522 hot derivatives had a relative error above $10^{-7}$. Its error was
 $1.91\times10^{-7}$ relative to the derivative and $9.15\times10^{-12}$ relative
 to $\Sigma_E/T$. The cold derivative and matrix quadrature limitations above
 still apply. See the [Section 5 validation
-report](benchmarks/COMPTON_KERNEL_RATIONAL_REPORT.md).
+report](https://github.com/ItamarShmelo/MACE/blob/performance-analysis/benchmarks/COMPTON_KERNEL_RATIONAL_REPORT.md).
 
 ## Monte Carlo derivatives
 

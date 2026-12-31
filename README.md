@@ -66,7 +66,7 @@ uv pip install -e . -C cmake.define.COMPTON_NATIVE=OFF
 
 The native build is up to 15% faster. Results differ between the two by
 rounding, at most about 1e-7 in a matrix element. See Step 12 of the
-[performance report](benchmarks/PERFORMANCE_REPORT_STEPS.md).
+[performance report](https://github.com/ItamarShmelo/MACE/blob/performance-analysis/benchmarks/PERFORMANCE_REPORT_STEPS.md).
 
 If a native build stops with `no such instruction: vmovw`, the assembler is
 older than the CPU. Use a newer one (binutils 2.38 or later), or add
@@ -134,7 +134,7 @@ For pointwise comparisons, `ComptonKernelRational` evaluates Eq. (38)
 directly within that energy domain. Both classes support `sigma_E`,
 `dsigma_E_dT` and their `_vec` variants. The solvers also have
 `sigma_E_and_dsigma_E_dT`, which costs the same as either value alone. See the
-[accuracy and timing report](benchmarks/COMPTON_KERNEL_RATIONAL_REPORT.md)
+[accuracy and timing report](https://github.com/ItamarShmelo/MACE/blob/performance-analysis/benchmarks/COMPTON_KERNEL_RATIONAL_REPORT.md)
 for the switching criteria and measured speedups.
 
 ## Examples

@@ -235,7 +235,8 @@ inline double hankel_scaled_K_sum(double const mu, double const x)
  *        [0, ∞), used by complex_ehat_pade.
  *
  * The rule matches moments at z = 4 and z = ∞.  Reproduce the nodes and
- * weights with `benchmarks/generate_rational_references.py --rule`.
+ * weights with `benchmarks/generate_rational_references.py --rule` on the
+ * performance-analysis branch.
  */
 inline constexpr std::array<double, 24> COMPLEX_EHAT_NODES = {
     0.015242734716085997, 0.08086102652713055, 0.20116494267925691,

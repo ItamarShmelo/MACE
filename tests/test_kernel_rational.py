@@ -6,7 +6,7 @@ closed-form and Taylor-series pole terms with their analytic derivatives, the
 kernel against independent high-precision references, the hybrid solver's
 dispatch thresholds, vectorization and complete multigroup matrices.  The
 references were generated at 90 decimal digits by
-benchmarks/generate_rational_references.py.
+benchmarks/generate_rational_references.py on the performance-analysis branch.
 """
 
 import json
