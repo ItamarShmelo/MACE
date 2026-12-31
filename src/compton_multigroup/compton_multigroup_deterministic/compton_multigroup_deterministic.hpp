@@ -285,6 +285,8 @@ class ComptonMultigroupKernel {
      * @param T               Electron temperature [K].
      * @param multiplier      Pointwise kernel multiplier applied before
      * integration.
+     * @throws std::invalid_argument if num_angle_bins < 1, or if T is not
+     * finite and positive.
      */
     MultigroupMatrices compute_sigma_and_dsigma_dT(
         ComptonKernelSolver const& kernel,

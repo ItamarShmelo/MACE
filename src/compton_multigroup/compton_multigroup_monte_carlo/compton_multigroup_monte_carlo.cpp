@@ -106,6 +106,13 @@ double sample_gamma(
     return 1.0 - theta * std::log(r1);
 }
 
+void require_valid_temperature(double const T)
+{
+    if (!(T > 0.0) || !std::isfinite(T)) {
+        throw std::invalid_argument("temperature T must be finite and > 0");
+    }
+}
+
 } // anonymous namespace
 
 // ── Core MC integration ──────────────────────────────────────────────────
@@ -118,9 +125,6 @@ std::vector<double> ComptonMonteCarloKernel::mc_integrate(
 {
     if (num_angle_bins < 1) {
         throw std::invalid_argument("num_angle_bins must be >= 1");
-    }
-    if (T <= 0.0) {
-        throw std::invalid_argument("temperature T must be > 0");
     }
 
     int const G = num_groups();
@@ -288,6 +292,8 @@ std::vector<double> ComptonMonteCarloKernel::compute_sigma_matrix(
     double const T,
     KernelMultiplier const& multiplier) const
 {
+    require_valid_temperature(T);
+
     return mc_integrate(
         num_angle_bins,
         T,
@@ -309,6 +315,8 @@ ComptonMonteCarloKernel::compute_kernel_derivative_contribution(
     double const T,
     KernelMultiplier const& multiplier) const
 {
+    require_valid_temperature(T);
+
     double const tau = units::k_boltz * T / units::me_c2;
     double const tau2 = tau * tau;
     double const kappa_val = kappa_ratio(tau);
@@ -341,6 +349,8 @@ std::vector<double> ComptonMonteCarloKernel::compute_dsigma_dT_matrix(
     double const T,
     KernelMultiplier const& multiplier) const
 {
+    require_valid_temperature(T);
+
     double const tau = units::k_boltz * T / units::me_c2;
     double const tau2 = tau * tau;
     double const kappa_val = kappa_ratio(tau);

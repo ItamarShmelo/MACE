@@ -62,6 +62,9 @@ MGIntegrationConfig::MGIntegrationConfig(
     if (xi_order.has_value() && xi_order.value() < 1) {
         throw std::invalid_argument("xi_order must be >= 1");
     }
+    if (xi_tail_order.has_value() && xi_tail_order.value() < 1) {
+        throw std::invalid_argument("xi_tail_order must be >= 1");
+    }
     if (!(xi_peak_k > 0.0)) {
         throw std::invalid_argument("xi_peak_k must be > 0");
     }
@@ -593,6 +596,9 @@ std::vector<KernelValues> ComptonMultigroupKernel::compute_xi_integral(
     if (!(Ep > 0.0) || !std::isfinite(Ep)) {
         throw std::invalid_argument("Ep must be finite and > 0");
     }
+    if (!(T > 0.0) || !std::isfinite(T)) {
+        throw std::invalid_argument("T must be finite and > 0");
+    }
 
     double const dxi = 2.0 / static_cast<double>(num_xi_bins);
 
@@ -630,6 +636,9 @@ std::vector<KernelValues> ComptonMultigroupKernel::compute_Ep_xi_integral(
     }
     if (Ep_lo >= Ep_hi) {
         throw std::invalid_argument("Ep_lo must be < Ep_hi");
+    }
+    if (!(T > 0.0) || !std::isfinite(T)) {
+        throw std::invalid_argument("T must be finite and > 0");
     }
 
     double const dxi = 2.0 / static_cast<double>(num_xi_bins);
@@ -696,6 +705,9 @@ MultigroupMatrices ComptonMultigroupKernel::compute_sigma_and_dsigma_dT(
 {
     if (num_angle_bins < 1) {
         throw std::invalid_argument("num_angle_bins must be >= 1");
+    }
+    if (!(T > 0.0) || !std::isfinite(T)) {
+        throw std::invalid_argument("T must be finite and > 0");
     }
 
     int const G = num_groups();
