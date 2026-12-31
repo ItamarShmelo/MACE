@@ -9,7 +9,7 @@ which amplifies an error in kappa by 1/tau^2.
 
 import numpy as np
 import pytest
-from compton_matrix._compton_differential_cross_section import (
+from compton_matrix._compton_kernels import (
     kappa_ratio,
     scaled_K1,
     scaled_K2,

@@ -5,7 +5,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-import compton_matrix._compton_differential_cross_section as cds
+import compton_matrix._compton_kernels as cds
 from compton_matrix._units import kev, kev_kelvin
 
 

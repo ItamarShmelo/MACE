@@ -3,14 +3,16 @@
 #include <pybind11/pybind11.h>
 
 #include "compton_common/compton_common.hpp"
-#include "compton_differential_cross_section/compton_kernel_approximate/compton_kernel_approximate.hpp"
-#include "compton_differential_cross_section/compton_kernel_approximate_solver/compton_kernel_approximate_solver.hpp"
-#include "compton_differential_cross_section/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.hpp"
-#include "compton_differential_cross_section/compton_kernel_hybrid_solver/compton_kernel_hybrid_solver.hpp"
-#include "compton_differential_cross_section/compton_kernel_power_series/compton_kernel_power_series.hpp"
-#include "compton_differential_cross_section/compton_kernel_quadrature/compton_kernel_quadrature.hpp"
-#include "compton_differential_cross_section/compton_kernel_rational/compton_kernel_rational.hpp"
-#include "compton_differential_cross_section/compton_kernel_solver/compton_kernel_solver.hpp"
+#include "compton_kernel_alternatives/compton_kernel_approximate/compton_kernel_approximate.hpp"
+#include "compton_kernel_alternatives/compton_kernel_approximate_solver/compton_kernel_approximate_solver.hpp"
+#include "compton_kernel_alternatives/compton_kernel_quadrature/compton_kernel_quadrature.hpp"
+#include "compton_kernel_alternatives/compton_kernel_series_solver/compton_kernel_series_solver.hpp"
+#include "compton_kernel_solver/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.hpp"
+#include "compton_kernel_solver/compton_kernel_power_series/compton_kernel_power_series.hpp"
+#include "compton_kernel_solver/compton_kernel_rational/compton_kernel_rational.hpp"
+#include "compton_kernel_solver/compton_kernel_solver.hpp"
+#include "compton_kernel_solver/compton_kernel_solver_base.hpp"
+#include "compton_kernel_solver/series_dispatch.hpp"
 #include "utilities/bind_helpers.hpp"
 #include "utilities/gauss_laguerre.hpp"
 
@@ -42,11 +44,10 @@ py::tuple pole_terms_to_tuple(ComptonKernelRational::PoleTerms const& terms)
 
 } // namespace
 
-PYBIND11_MODULE(_compton_differential_cross_section, m)
+PYBIND11_MODULE(_compton_kernels, m)
 {
-    m.doc() = "Compton differential cross-section kernels: approximation, "
-              "rational, power and asymptotic series, quadrature, and "
-              "adaptive solvers";
+    m.doc() = "Compton differential cross-section kernels: the default "
+              "solver, the methods it selects from, and alternatives";
 
     py::module_::import("compton_matrix._compton_common");
 
@@ -385,38 +386,29 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
         "N"_a,
         "Compute N-point Gauss-Laguerre nodes and weights");
 
-    // --- Solver ---
-    py::class_<ComptonKernelSolver>(
+    // --- Solvers ---
+    py::class_<ComptonKernelSolverBase>(
         m,
-        "ComptonKernelSolver",
-        "Adaptive solver.  Never raises: a value that it cannot compute is 0 "
-        "with both error estimates equal to 1.")
-        .def(
-            py::init<double, double, double, double, double, bool>(),
-            "asymp_tau_alpha_threshold"_a =
-                constants::ASYMP_TAU_ALPHA_THRESHOLD,
-            "power_series_self_tol"_a = 1e-7,
-            "asymp_self_tol"_a = 1e-7,
-            "dd_power_series_self_tol"_a = 0.5,
-            "dd_asymp_self_tol"_a = 0.5,
-            "verbose"_a = false)
+        "ComptonKernelSolverBase",
+        "Abstract base of the solvers.  They never raise: a value that they "
+        "cannot compute is 0 with both error estimates equal to 1.")
         .def(
             "sigma_E",
-            &ComptonKernelSolver::sigma_E,
+            &ComptonKernelSolverBase::sigma_E,
             "E"_a,
             "E_prime"_a,
             "xi"_a,
             "T"_a)
         .def(
             "dsigma_E_dT",
-            &ComptonKernelSolver::dsigma_E_dT,
+            &ComptonKernelSolverBase::dsigma_E_dT,
             "E"_a,
             "E_prime"_a,
             "xi"_a,
             "T"_a)
         .def(
             "sigma_E_and_dsigma_E_dT",
-            [](ComptonKernelSolver const& self,
+            [](ComptonKernelSolverBase const& self,
                double E,
                double E_prime,
                double xi,
@@ -431,7 +423,7 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
             "T"_a)
         .def(
             "sigma_E_vec",
-            [](ComptonKernelSolver const& self,
+            [](ComptonKernelSolverBase const& self,
                double E,
                py::array_t<
                    double,
@@ -445,7 +437,7 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
                     E_prime_arr,
                     xi,
                     T,
-                    &ComptonKernelSolver::sigma_E);
+                    &ComptonKernelSolverBase::sigma_E);
             },
             "E"_a,
             "E_prime_arr"_a,
@@ -454,7 +446,7 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
             VEC_DOC)
         .def(
             "dsigma_E_dT_vec",
-            [](ComptonKernelSolver const& self,
+            [](ComptonKernelSolverBase const& self,
                double E,
                py::array_t<
                    double,
@@ -468,7 +460,7 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
                     E_prime_arr,
                     xi,
                     T,
-                    &ComptonKernelSolver::dsigma_E_dT);
+                    &ComptonKernelSolverBase::dsigma_E_dT);
             },
             "E"_a,
             "E_prime_arr"_a,
@@ -476,71 +468,36 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
             "T"_a,
             VEC_DOC);
 
-    // --- Hybrid solver ---
-    py::class_<ComptonKernelHybridSolver, ComptonKernelSolver>(
+    py::class_<ComptonKernelSolver, ComptonKernelSolverBase>(
         m,
-        "ComptonKernelHybridSolver")
-        .def(py::init<bool>(), "verbose"_a = false)
+        "ComptonKernelSolver",
+        "Default solver.  Selects among the asymptotic series, the power "
+        "series and the rational kernel.")
+        // Keyword only: the first positional argument used to be a threshold,
+        // which would silently convert to verbose=True.
+        .def(py::init<bool>(), py::kw_only(), "verbose"_a = false);
+
+    py::class_<ComptonKernelSeriesSolver, ComptonKernelSolverBase>(
+        m,
+        "ComptonKernelSeriesSolver",
+        "Solver that uses only the asymptotic and the power series, with "
+        "double-double retries and adjustable thresholds.")
         .def(
-            "sigma_E",
-            &ComptonKernelHybridSolver::sigma_E,
-            "E"_a,
-            "E_prime"_a,
-            "xi"_a,
-            "T"_a)
-        .def(
-            "dsigma_E_dT",
-            &ComptonKernelHybridSolver::dsigma_E_dT,
-            "E"_a,
-            "E_prime"_a,
-            "xi"_a,
-            "T"_a)
-        .def(
-            "sigma_E_vec",
-            [](ComptonKernelHybridSolver const& self,
-               double E,
-               py::array_t<
-                   double,
-                   py::array::c_style | py::array::forcecast> const&
-                   E_prime_arr,
-               double xi,
-               double T) {
-                return compton::bind::vectorize_sigma(
-                    self,
-                    E,
-                    E_prime_arr,
-                    xi,
-                    T,
-                    &ComptonKernelHybridSolver::sigma_E);
-            },
-            "E"_a,
-            "E_prime_arr"_a,
-            "xi"_a,
-            "T"_a,
-            VEC_DOC)
-        .def(
-            "dsigma_E_dT_vec",
-            [](ComptonKernelHybridSolver const& self,
-               double E,
-               py::array_t<
-                   double,
-                   py::array::c_style | py::array::forcecast> const&
-                   E_prime_arr,
-               double xi,
-               double T) {
-                return compton::bind::vectorize_sigma(
-                    self,
-                    E,
-                    E_prime_arr,
-                    xi,
-                    T,
-                    &ComptonKernelHybridSolver::dsigma_E_dT);
-            },
-            "E"_a,
-            "E_prime_arr"_a,
-            "xi"_a,
-            "T"_a,
-            VEC_DOC);
+            py::init<double, double, double, double, double, bool>(),
+            "asymp_tau_alpha_threshold"_a =
+                constants::ASYMP_TAU_ALPHA_THRESHOLD,
+            "power_series_self_tol"_a = 1e-7,
+            "asymp_self_tol"_a = 1e-7,
+            "dd_power_series_self_tol"_a = 0.5,
+            "dd_asymp_self_tol"_a = 0.5,
+            "verbose"_a = false);
+
+    py::class_<ComptonKernelApproximateSolver, ComptonKernelSolverBase>(
+        m,
+        "ComptonKernelApproximateSolver",
+        "Fast solver that uses the fifth-order approximation where it is good "
+        "enough for group matrices.  Single points can be much worse.")
+        .def(py::init<bool>(), "verbose"_a = false);
 
     // --- Rational kernel (Kershaw Section 5) ---
     py::class_<ComptonKernelRational>(m, "ComptonKernelRational")
@@ -665,70 +622,4 @@ PYBIND11_MODULE(_compton_differential_cross_section, m)
         "epsilon"_a,
         "tau"_a,
         "Pole terms by the method the rational kernel selects");
-
-    // --- Fast three-case solver ---
-    py::class_<ComptonKernelApproximateSolver, ComptonKernelSolver>(
-        m,
-        "ComptonKernelApproximateSolver")
-        .def(py::init<bool>(), "verbose"_a = false)
-        .def(
-            "sigma_E",
-            &ComptonKernelApproximateSolver::sigma_E,
-            "E"_a,
-            "E_prime"_a,
-            "xi"_a,
-            "T"_a)
-        .def(
-            "dsigma_E_dT",
-            &ComptonKernelApproximateSolver::dsigma_E_dT,
-            "E"_a,
-            "E_prime"_a,
-            "xi"_a,
-            "T"_a)
-        .def(
-            "sigma_E_vec",
-            [](ComptonKernelApproximateSolver const& self,
-               double E,
-               py::array_t<
-                   double,
-                   py::array::c_style | py::array::forcecast> const&
-                   E_prime_arr,
-               double xi,
-               double T) {
-                return compton::bind::vectorize_sigma(
-                    self,
-                    E,
-                    E_prime_arr,
-                    xi,
-                    T,
-                    &ComptonKernelApproximateSolver::sigma_E);
-            },
-            "E"_a,
-            "E_prime_arr"_a,
-            "xi"_a,
-            "T"_a,
-            VEC_DOC)
-        .def(
-            "dsigma_E_dT_vec",
-            [](ComptonKernelApproximateSolver const& self,
-               double E,
-               py::array_t<
-                   double,
-                   py::array::c_style | py::array::forcecast> const&
-                   E_prime_arr,
-               double xi,
-               double T) {
-                return compton::bind::vectorize_sigma(
-                    self,
-                    E,
-                    E_prime_arr,
-                    xi,
-                    T,
-                    &ComptonKernelApproximateSolver::dsigma_E_dT);
-            },
-            "E"_a,
-            "E_prime_arr"_a,
-            "xi"_a,
-            "T"_a,
-            VEC_DOC);
 }

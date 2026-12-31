@@ -54,7 +54,7 @@
  */
 
 #include "compton_common/compton_common.hpp"
-#include "compton_differential_cross_section/compton_kernel_solver/compton_kernel_solver.hpp"
+#include "compton_kernel_solver/compton_kernel_solver_base.hpp"
 #include "compton_multigroup/weight_function.hpp"
 #include "utilities/gauss_legendre.hpp"
 #include "utilities/units.hpp"
@@ -288,7 +288,7 @@ class ComptonMultigroupKernel {
      * finite and positive.
      */
     MultigroupMatrices compute_sigma_and_dsigma_dT(
-        ComptonKernelSolver const& kernel,
+        ComptonKernelSolverBase const& kernel,
         int num_angle_bins,
         double T,
         KernelMultiplier const& multiplier) const;
@@ -311,7 +311,7 @@ class ComptonMultigroupKernel {
      * @return ∫_{xi_lo}^{xi_hi} multiplier · kernel dξ, for both values
      */
     KernelValues integrate_xi_bin(
-        ComptonKernelSolver const& kernel,
+        ComptonKernelSolverBase const& kernel,
         double E,
         double Ep,
         double xi_lo,
@@ -328,7 +328,7 @@ class ComptonMultigroupKernel {
      * for both values
      */
     KernelValues integrate_Ep_xi_bin(
-        ComptonKernelSolver const& kernel,
+        ComptonKernelSolverBase const& kernel,
         double E,
         double Ep_lo,
         double Ep_hi,
@@ -396,7 +396,7 @@ class ComptonMultigroupKernel {
      * @return Flat vector indexed as node_values[a * E_nodes.size() + node].
      */
     std::vector<KernelValues> integrate_kernel_at_E_nodes(
-        ComptonKernelSolver const& kernel,
+        ComptonKernelSolverBase const& kernel,
         std::vector<double> const& E_nodes,
         int gp,
         int num_angle_bins,
@@ -412,7 +412,7 @@ class ComptonMultigroupKernel {
      * @return Σ |sigma_bins|, for the cutoff test.
      */
     double compute_group_pair(
-        ComptonKernelSolver const& kernel,
+        ComptonKernelSolverBase const& kernel,
         int g,
         int gp,
         WeightedENodes const& E_nodes,
@@ -424,7 +424,7 @@ class ComptonMultigroupKernel {
   public:
     /** @brief Integrate Σ_E and ∂Σ_E/∂T over ξ bins for fixed (E, E'). */
     std::vector<KernelValues> compute_xi_integral(
-        ComptonKernelSolver const& kernel,
+        ComptonKernelSolverBase const& kernel,
         double E,
         double Ep,
         int num_xi_bins,
@@ -433,7 +433,7 @@ class ComptonMultigroupKernel {
 
     /** @brief Integrate Σ_E and ∂Σ_E/∂T over E' and ξ bins for fixed E. */
     std::vector<KernelValues> compute_Ep_xi_integral(
-        ComptonKernelSolver const& kernel,
+        ComptonKernelSolverBase const& kernel,
         double E,
         double Ep_lo,
         double Ep_hi,

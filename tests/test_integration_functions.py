@@ -7,7 +7,7 @@ against known analytic integrals.
 
 import math
 
-import compton_matrix._compton_differential_cross_section as cq
+import compton_matrix._compton_kernels as cq
 import compton_matrix._compton_multigroup as cm
 import numpy as np
 import pytest

@@ -20,7 +20,7 @@ from numerics import assert_statistically_equal, mean_and_standard_error
 WORKER_DETERMINISTIC = textwrap.dedent("""\
     import sys, os, numpy as np
     import compton_matrix._compton_multigroup as cm
-    import compton_matrix._compton_differential_cross_section as cq
+    import compton_matrix._compton_kernels as cq
     from compton_matrix._units import kev, kev_kelvin
 
     boundaries = [0.5 * kev, 1.0 * kev, 5.0 * kev, 10.0 * kev, 50.0 * kev]

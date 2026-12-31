@@ -21,7 +21,7 @@
  * (Eqs. 38b-d) where the closed form cancels.  The temperature derivative
  * is analytic.  The approximation requires γ, γ' < 1.
  *
- * Use ComptonKernelHybridSolver for automatic regime selection.
+ * Use ComptonKernelSolver for automatic regime selection.
  *
  * ─────────────────────────────────────────────────────────────────────────
  * REFERENCE

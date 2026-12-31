@@ -14,7 +14,7 @@ import compton_matrix._compton_kernel_multipliers as km
 import compton_matrix._compton_multigroup as cm
 import numpy as np
 import pytest
-from compton_matrix._compton_differential_cross_section import ComptonKernelSolver
+from compton_matrix._compton_kernels import ComptonKernelSolver
 from compton_matrix._units import k_boltz, kev, kev_kelvin
 
 KERNEL = ComptonKernelSolver()

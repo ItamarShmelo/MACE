@@ -1,10 +1,10 @@
 """
-Tests for the Kershaw Section 5 rational kernel and the hybrid solver.
+Tests for the Kershaw Section 5 rational kernel.
 
 Checks the complex scaled exponential integral, the pole decomposition, the
 closed-form and Taylor-series pole terms with their analytic derivatives, the
-kernel against independent high-precision references, the hybrid solver's
-dispatch thresholds, vectorization and complete multigroup matrices.  The
+kernel against independent high-precision references, vectorization and
+complete multigroup matrices of the default solver, which uses the kernel.  The
 references were generated at 90 decimal digits by
 benchmarks/generate_rational_references.py on the performance-analysis branch.
 """
@@ -14,16 +14,15 @@ import math
 from pathlib import Path
 
 import compton_matrix as cm
-import compton_matrix._compton_differential_cross_section as cq
+import compton_matrix._compton_kernels as cq
 import numpy as np
 import pytest
 from scipy.special import expn, kve
 
 REFERENCE = json.loads(Path(__file__).with_name("rational_references.json").read_text())
 RATIONAL = cm.ComptonKernelRational()
-HYBRID = cm.ComptonKernelHybridSolver()
-STANDARD = cm.ComptonKernelSolver()
-POWER_SERIES = cm.ComptonPowerSeries(eps_rel=1e-10)
+SOLVER = cm.ComptonKernelSolver()
+SERIES_SOLVER = cm.ComptonKernelSeriesSolver()
 DD_SERIES = cm.ComptonPowerSeries(high_precision=True, eps_rel=1e-13)
 OPS = ["sigma_E", "dsigma_E_dT"]
 
@@ -161,7 +160,7 @@ class TestRationalKernel:
         quadrature = cm.ComptonKernelQuadrature(256, cm.QuadratureForm.PreIBP)
         reference = getattr(DD_SERIES, op)(*args).value
         integrated = getattr(quadrature, op)(*args).value
-        for kernel in (RATIONAL, HYBRID):
+        for kernel in (RATIONAL, SOLVER):
             result = getattr(kernel, op)(*args)
             assert result.value == pytest.approx(integrated, rel=1e-8, abs=0)
             assert result.value == pytest.approx(reference, rel=1e-8, abs=0)
@@ -181,12 +180,12 @@ class TestRationalKernel:
     def test_invalid_inputs_and_underflow(self, op):
         with pytest.raises(ValueError, match="xi"):
             getattr(RATIONAL, op)(cm.kev, cm.kev, 1.0, cm.kev_kelvin)
-        failure = getattr(HYBRID, op)(cm.kev, cm.kev, 1.0, 100 * cm.kev_kelvin)
+        failure = getattr(SOLVER, op)(cm.kev, cm.kev, 1.0, 100 * cm.kev_kelvin)
         assert (failure.value, failure.estimated_abs_error, failure.estimated_rel_error) == (0.0, 1.0, 1.0)
         assert getattr(RATIONAL, op)(cm.kev, 300 * cm.kev, 0.9, cm.kev_kelvin).value == 0.0
 
     @pytest.mark.parametrize("op", OPS)
-    @pytest.mark.parametrize("kernel", [RATIONAL, HYBRID])
+    @pytest.mark.parametrize("kernel", [RATIONAL, SOLVER])
     def test_vectorization(self, op, kernel):
         E, T = 12 * cm.kev, 60 * cm.kev_kelvin
         energies = np.array([6, 10, 12, 14, 50]) * cm.kev
@@ -194,129 +193,6 @@ class TestRationalKernel:
         results = [getattr(kernel, op)(E, Ep, 0, T) for Ep in energies]
         np.testing.assert_array_equal(values, [r.value for r in results])
         np.testing.assert_array_equal(errors, [r.estimated_abs_error for r in results])
-
-
-# ── Hybrid solver dispatch ───────────────────────────────────────────────
-
-
-class TestHybridDispatch:
-    @pytest.mark.parametrize("op", OPS)
-    def test_asymptotic_threshold(self, op):
-        gamma = 0.1
-        E = gamma * cm.me_c2
-        transition = 0.035 * math.hypot(math.sqrt(1 + gamma**2 / 2) - gamma, 1) * cm.me_c2 / cm.k_boltz
-        for sign, expected in [(-1, STANDARD), (1, RATIONAL)]:
-            args = (E, E, 0, transition * (1 + sign * 1e-8))
-            assert getattr(HYBRID, op)(*args).value == getattr(expected, op)(*args).value
-
-    @pytest.mark.parametrize("op", OPS)
-    @pytest.mark.parametrize("gamma,gamma_p", [(0.1, 0.1), (1.2, 1.2), (0.8, 0.85)])
-    def test_cold_dispatch(self, op, gamma, gamma_p):
-        args = (gamma * cm.me_c2, gamma_p * cm.me_c2, -0.5, cm.kev_kelvin)
-        result = getattr(HYBRID, op)(*args)
-        standard = getattr(STANDARD, op)(*args)
-        assert result.value == standard.value
-        assert result.estimated_abs_error == standard.estimated_abs_error
-
-    # Integrals of the unfitted Eq. (11a) with 50 digits. The first two points
-    # cancel in double-double, the last two are close to the threshold.
-    @pytest.mark.parametrize(
-        "op,args,expected",
-        [
-            (
-                "sigma_E",
-                (1.602176634e-14, 1.6015428234143125e-14, 0.999, 116045.18121550081),
-                1.3509307779061711e-09,
-            ),
-            (
-                "sigma_E",
-                (1.602176634e-14, 1.601859697343867e-14, 0.999, 116045.18121550081),
-                6.055006694316359e-09,
-            ),
-            (
-                "dsigma_E_dT",
-                (2.924811118979097e-08, 2.026148320367499e-08, -0.36150895008534445, 215737879.57664937),
-                -3.0722531127740183e-29,
-            ),
-            (
-                "dsigma_E_dT",
-                (3.233106390327722e-08, 2.219246825304778e-08, 0.3671360451878487, 366390567.2800945),
-                4.1993983551857325e-28,
-            ),
-        ],
-    )
-    def test_inaccurate_asymptotic_series_selects_rational(self, op, args, expected):
-        standard = getattr(STANDARD, op)(*args)
-        assert standard.estimated_rel_error >= 1e-7
-        result = getattr(HYBRID, op)(*args)
-        assert result.estimated_rel_error < standard.estimated_rel_error
-        assert result.value == getattr(RATIONAL, op)(*args).value
-        assert result.value == pytest.approx(expected, rel=1e-8, abs=0)
-
-    @pytest.mark.parametrize("op", OPS)
-    def test_power_series_cancellation_threshold(self, op):
-        xi = -0.5
-        transition = math.sqrt(0.005 / (1 - xi)) * cm.me_c2
-        for sign, expected in [(-1, RATIONAL), (1, POWER_SERIES)]:
-            E = transition * (1 + sign * 1e-8)
-            args = (E, E, xi, 0.195 * cm.me_c2 / cm.k_boltz)
-            result = getattr(HYBRID, op)(*args)
-            assert result.value == getattr(expected, op)(*args).value
-            assert result.value == pytest.approx(getattr(DD_SERIES, op)(*args).value, rel=1e-7, abs=0)
-
-    @pytest.mark.parametrize("op", OPS)
-    def test_power_series_cost_threshold(self, op):
-        gamma = 0.2
-        rho_minus = math.sqrt(1 + gamma**2 / 2) - gamma
-        # For xi = 0, omega = 1. The larger Poisson mean equals two here.
-        transition = (math.hypot(rho_minus, 1) - rho_minus) / 4
-        for sign, expected in [(-1, RATIONAL), (1, POWER_SERIES)]:
-            T = transition * (1 + sign * 1e-8) * cm.me_c2 / cm.k_boltz
-            args = (gamma * cm.me_c2, gamma * cm.me_c2, 0, T)
-            result = getattr(HYBRID, op)(*args)
-            assert result.value == getattr(expected, op)(*args).value
-            assert result.value == pytest.approx(getattr(DD_SERIES, op)(*args).value, rel=1e-7, abs=0)
-
-    def test_power_series_error_selects_rational(self):
-        args = (75 * cm.kev, 42 * cm.kev, -0.5, 25 * cm.kev_kelvin)
-        assert POWER_SERIES.sigma_E(*args).estimated_rel_error < 3e-10
-        assert POWER_SERIES.dsigma_E_dT(*args).estimated_rel_error >= 3e-10
-        assert HYBRID.sigma_E(*args).value == RATIONAL.sigma_E(*args).value
-        assert HYBRID.dsigma_E_dT(*args).value == RATIONAL.dsigma_E_dT(*args).value
-
-    @pytest.mark.parametrize("op", OPS)
-    @pytest.mark.parametrize("gamma,gamma_p", [(1, 0.8), (0.8, 1), (1.5, 1.5)])
-    def test_energy_domain(self, op, gamma, gamma_p):
-        args = (gamma * cm.me_c2, gamma_p * cm.me_c2, -0.5, 100 * cm.kev_kelvin)
-        with pytest.raises(ValueError, match="below"):
-            getattr(RATIONAL, op)(*args)
-        result = getattr(HYBRID, op)(*args)
-        assert result.value == getattr(POWER_SERIES, op)(*args).value
-        assert result.value == pytest.approx(getattr(DD_SERIES, op)(*args).value, rel=1e-7, abs=0)
-
-    @pytest.mark.parametrize("E_kev,Ep_kev,T_kev", [(150, 74.505, 50), (25, 32.586, 25)])
-    def test_rational_derivative_near_zero_without_retry(self, E_kev, Ep_kev, T_kev):
-        args = (E_kev * cm.kev, Ep_kev * cm.kev, 0.0, T_kev * cm.kev_kelvin)
-        direct = RATIONAL.dsigma_E_dT(*args)
-        assert direct.estimated_rel_error >= 1e-7
-        result = HYBRID.dsigma_E_dT(*args)
-        assert result.value == direct.value
-        assert result.estimated_rel_error == direct.estimated_rel_error
-        assert result.value == pytest.approx(DD_SERIES.dsigma_E_dT(*args).value, rel=1e-7, abs=0)
-
-    def test_error_estimate_at_small_derivative(self):
-        # A small change in the kernel can be large relative to its slope.
-        args = (
-            0.043586948757778535 * cm.me_c2,
-            0.022143083170657354 * cm.me_c2,
-            0.17497843704813132,
-            0.18212834273648712 * cm.me_c2 / cm.k_boltz,
-        )
-        result = HYBRID.dsigma_E_dT(*args)
-        error = abs(result.value - DD_SERIES.dsigma_E_dT(*args).value)
-        assert result.estimated_rel_error >= 1e-7
-        assert error <= result.estimated_abs_error
-        assert error * args[-1] < 1e-10 * DD_SERIES.sigma_E(*args).value
 
 
 # ── Multigroup matrices ──────────────────────────────────────────────────
@@ -333,9 +209,9 @@ class TestMultigroup:
         args = {"num_angle_bins": 2, "T": 100 * cm.kev_kelvin}
         # Cellwise cancellation in the full derivative can expose roundoff
         # in the baseline double power series. Force its DD verification path.
-        references = compute(cm.ComptonKernelSolver(power_series_self_tol=0.0), **args)
-        baselines = compute(STANDARD, **args)
-        actuals = compute(HYBRID, **args)
+        references = compute(cm.ComptonKernelSeriesSolver(power_series_self_tol=0.0), **args)
+        baselines = compute(SERIES_SOLVER, **args)
+        actuals = compute(SOLVER, **args)
         assert (actuals[0] >= 0).all()
         for actual, baseline, reference in zip(actuals, baselines, references, strict=True):
             assert np.isfinite(actual).all()

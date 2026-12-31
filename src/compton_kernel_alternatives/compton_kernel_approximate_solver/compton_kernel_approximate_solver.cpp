@@ -1,4 +1,4 @@
-#include "compton_differential_cross_section/compton_kernel_approximate_solver/compton_kernel_approximate_solver.hpp"
+#include "compton_kernel_alternatives/compton_kernel_approximate_solver/compton_kernel_approximate_solver.hpp"
 
 #include "compton_common/compton_common.hpp"
 #include "utilities/units.hpp"

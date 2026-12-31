@@ -1,4 +1,4 @@
-#include "compton_differential_cross_section/compton_kernel_rational/compton_kernel_rational.hpp"
+#include "compton_kernel_solver/compton_kernel_rational/compton_kernel_rational.hpp"
 #include "compton_common/compton_common.hpp"
 
 #include <algorithm>

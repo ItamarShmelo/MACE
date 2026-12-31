@@ -1,11 +1,13 @@
-#ifndef COMPTON_KERNEL_SOLVER_HPP
-#define COMPTON_KERNEL_SOLVER_HPP
+#ifndef COMPTON_KERNEL_SERIES_SOLVER_HPP
+#define COMPTON_KERNEL_SERIES_SOLVER_HPP
 /**
- * @file compton_kernel_solver.hpp
- * @brief Adaptive dispatch kernel for Compton scattering.
+ * @file compton_kernel_series_solver.hpp
+ * @brief Compton kernel solver that uses only the two series.
  *
- * ComptonKernelSolver selects the fastest accurate method at each
- * phase-space point via mutually exclusive regime dispatch:
+ * It was the default before ComptonKernelSolver, which is faster at hot points
+ * and more accurate, replaced it.  It serves as a check that does not depend
+ * on the rational kernel.  It selects a series at each phase-space point via
+ * mutually exclusive regime dispatch:
  *
  *   Asymptotic regime (tau_alpha_max < threshold):
  *     A1. Asymptotic series (double) -- accepted if both self-errors are below
@@ -42,24 +44,14 @@
  */
 
 #include "compton_common/compton_common.hpp"
-#include "compton_differential_cross_section/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.hpp"
-#include "compton_differential_cross_section/compton_kernel_power_series/compton_kernel_power_series.hpp"
+#include "compton_kernel_solver/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.hpp"
+#include "compton_kernel_solver/compton_kernel_power_series/compton_kernel_power_series.hpp"
+#include "compton_kernel_solver/compton_kernel_solver_base.hpp"
+#include "compton_kernel_solver/series_dispatch.hpp"
 
 namespace compton {
 
-namespace constants {
-constexpr double ASYMP_TAU_ALPHA_THRESHOLD = 0.035;
-} // namespace constants
-
-/// Whether both relative error estimates are below tolerance.
-[[nodiscard]] inline bool
-is_accurate(KernelResults const& results, double const tolerance)
-{
-    return results.sigma.estimated_rel_error < tolerance &&
-           results.dsigma_dT.estimated_rel_error < tolerance;
-}
-
-class ComptonKernelSolver {
+class ComptonKernelSeriesSolver final : public ComptonKernelSolverBase {
   public:
     /**
      * @param asymp_tau_alpha_threshold  Dispatch to asymptotic series when
@@ -75,7 +67,7 @@ class ComptonKernelSolver {
      * @param dd_asymp_self_tol  The same for the DD asymptotic series.
      * @param verbose  Print a warning when a value is FAILED_RESULT.
      */
-    ComptonKernelSolver(
+    ComptonKernelSeriesSolver(
         double asymp_tau_alpha_threshold = constants::ASYMP_TAU_ALPHA_THRESHOLD,
         double power_series_self_tol = 1e-7,
         double asymp_self_tol = 1e-7,
@@ -83,31 +75,16 @@ class ComptonKernelSolver {
         double dd_asymp_self_tol = 0.5,
         bool verbose = false);
 
-    virtual ~ComptonKernelSolver() = default;
-
-    /**
-     * @brief Σ_E and ∂Σ_E/∂T at one point, in one evaluation.
-     *
-     * Never throws: for invalid arguments both values are FAILED_RESULT.
-     */
-    [[nodiscard]] virtual KernelResults
+    /// Both values come from one evaluation.
+    [[nodiscard]] KernelResults
     sigma_E_and_dsigma_E_dT(double E, double E_prime, double xi, double T)
-        const;
-
-    /// Σ_E alone.  Costs as much as sigma_E_and_dsigma_E_dT.
-    [[nodiscard]] virtual ComptonResult
-    sigma_E(double E, double E_prime, double xi, double T) const;
-
-    /// ∂Σ_E/∂T alone.  Costs as much as sigma_E_and_dsigma_E_dT.
-    [[nodiscard]] virtual ComptonResult
-    dsigma_E_dT(double E, double E_prime, double xi, double T) const;
-
-  protected:
-    /// Chooses the method and evaluates it.
-    [[nodiscard]] virtual KernelResults
-    evaluate(KernelParams<double> const& params) const;
+        const override;
 
   private:
+    /// Chooses the method and evaluates it.
+    [[nodiscard]] KernelResults
+    evaluate(KernelParams<double> const& params) const;
+
     double asymp_tau_alpha_threshold_;
     double power_series_self_tol_;
     double asymp_self_tol_;

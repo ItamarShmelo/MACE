@@ -24,10 +24,10 @@
  */
 
 #include "compton_common/compton_common.hpp"
-#include "compton_differential_cross_section/compton_kernel_approximate/compton_kernel_approximate.hpp"
-#include "compton_differential_cross_section/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.hpp"
-#include "compton_differential_cross_section/compton_kernel_power_series/compton_kernel_power_series.hpp"
-#include "compton_differential_cross_section/compton_kernel_solver/compton_kernel_solver.hpp"
+#include "compton_kernel_alternatives/compton_kernel_approximate/compton_kernel_approximate.hpp"
+#include "compton_kernel_solver/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.hpp"
+#include "compton_kernel_solver/compton_kernel_power_series/compton_kernel_power_series.hpp"
+#include "compton_kernel_solver/compton_kernel_solver_base.hpp"
 
 namespace compton {
 
@@ -42,7 +42,7 @@ constexpr double DOUBLE_DERIVATIVE_SERIES_SELF_TOL = 1e-7;
 constexpr double DD_SERIES_SELF_TOL = 5e-3;
 } // namespace approximate_solver_constants
 
-class ComptonKernelApproximateSolver : public ComptonKernelSolver {
+class ComptonKernelApproximateSolver : public ComptonKernelSolverBase {
   public:
     enum class KernelOp { sigma, dsigma_dT };
 

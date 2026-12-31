@@ -50,7 +50,7 @@ def evaluate(request):
 
 @pytest.mark.parametrize("point", ALL)
 @pytest.mark.parametrize(
-    "kernel", [cm.ComptonKernelSolver(), cm.ComptonKernelHybridSolver()], ids=["standard", "hybrid"]
+    "kernel", [cm.ComptonKernelSolver(), cm.ComptonKernelSeriesSolver()], ids=["default", "series"]
 )
 def test_solver(evaluate, kernel, point):
     """The solvers are accurate in every regime."""
@@ -71,7 +71,7 @@ SMALL_TERM_POINTS = [
 
 @pytest.mark.parametrize("point", SMALL_TERM_POINTS)
 @pytest.mark.parametrize(
-    "kernel", [cm.ComptonKernelSolver(), cm.ComptonKernelHybridSolver()], ids=["standard", "hybrid"]
+    "kernel", [cm.ComptonKernelSolver(), cm.ComptonKernelSeriesSolver()], ids=["default", "series"]
 )
 def test_solver_ignores_a_single_small_term(evaluate, kernel, point):
     assert_within_error(*evaluate(kernel, point), max_rel_error=3e-6)

@@ -1,6 +1,6 @@
 #include "compton_multigroup/compton_multigroup_deterministic/compton_multigroup_deterministic.hpp"
 #include "compton_common/compton_common.hpp"
-#include "compton_differential_cross_section/compton_kernel_solver/compton_kernel_solver.hpp"
+#include "compton_kernel_solver/compton_kernel_solver_base.hpp"
 #include "compton_multigroup/weight_function.hpp"
 #include "utilities/compute_logger.hpp"
 #include "utilities/gauss_legendre.hpp"
@@ -294,7 +294,7 @@ KernelValues ComptonMultigroupKernel::integrate_Ep_ridge(
 }
 
 KernelValues ComptonMultigroupKernel::integrate_xi_bin(
-    ComptonKernelSolver const& kernel,
+    ComptonKernelSolverBase const& kernel,
     double const E,
     double const Ep,
     double const xi_lo,
@@ -374,7 +374,7 @@ KernelValues ComptonMultigroupKernel::integrate_xi_bin(
 }
 
 KernelValues ComptonMultigroupKernel::integrate_Ep_xi_bin(
-    ComptonKernelSolver const& kernel,
+    ComptonKernelSolverBase const& kernel,
     double const E,
     double const Ep_lo,
     double const Ep_hi,
@@ -506,7 +506,7 @@ KernelValues ComptonMultigroupKernel::integrate_E_from_node_values(
 // default(shared): otherwise GCC makes the reference `multiplier` firstprivate,
 // copying it as the abstract KernelMultiplier.
 std::vector<KernelValues> ComptonMultigroupKernel::integrate_kernel_at_E_nodes(
-    ComptonKernelSolver const& kernel,
+    ComptonKernelSolverBase const& kernel,
     std::vector<double> const& E_nodes,
     int const gp,
     int const num_angle_bins,
@@ -539,7 +539,7 @@ std::vector<KernelValues> ComptonMultigroupKernel::integrate_kernel_at_E_nodes(
 }
 
 double ComptonMultigroupKernel::compute_group_pair(
-    ComptonKernelSolver const& kernel,
+    ComptonKernelSolverBase const& kernel,
     int const g,
     int const gp,
     WeightedENodes const& E_nodes,
@@ -580,7 +580,7 @@ double ComptonMultigroupKernel::compute_group_pair(
 }
 
 std::vector<KernelValues> ComptonMultigroupKernel::compute_xi_integral(
-    ComptonKernelSolver const& kernel,
+    ComptonKernelSolverBase const& kernel,
     double const E,
     double const Ep,
     int const num_xi_bins,
@@ -614,7 +614,7 @@ std::vector<KernelValues> ComptonMultigroupKernel::compute_xi_integral(
 }
 
 std::vector<KernelValues> ComptonMultigroupKernel::compute_Ep_xi_integral(
-    ComptonKernelSolver const& kernel,
+    ComptonKernelSolverBase const& kernel,
     double const E,
     double const Ep_lo,
     double const Ep_hi,
@@ -696,7 +696,7 @@ std::vector<KernelValues> ComptonMultigroupKernel::compute_Ep_xi_integral(
 // Convergence is controlled by ep_edge_order and ep_interior_order.
 
 MultigroupMatrices ComptonMultigroupKernel::compute_sigma_and_dsigma_dT(
-    ComptonKernelSolver const& kernel,
+    ComptonKernelSolverBase const& kernel,
     int const num_angle_bins,
     double const T,
     KernelMultiplier const& multiplier) const
