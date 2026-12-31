@@ -16,6 +16,7 @@ cpp_modules/
 docs_changes.md
 
 # Generated data & outputs
+logs/
 reports/
 scripts/
 experiments

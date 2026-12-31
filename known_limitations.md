@@ -281,5 +281,5 @@ wider grids have not been compared.
   `cutoff_ratio=None` where their relative accuracy matters.
 - The bindings do not release the GIL, so run parallel computations as
   separate processes.
-- Every matrix call appends to `compton_multigroup_<pid>.log` in the current
+- Every matrix call appends to `logs/compton_multigroup_<pid>.log` in the current
   directory; this cannot be turned off.

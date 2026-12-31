@@ -33,7 +33,7 @@ Planned work, roughly in order of value. Most items address an entry in
 
 ## Performance
 
-- [ ] Allow turning off the `compton_multigroup_<pid>.log` files, or choosing
+- [ ] Allow turning off the `logs/compton_multigroup_<pid>.log` files, or choosing
   where they are written.
 
 ## Validation

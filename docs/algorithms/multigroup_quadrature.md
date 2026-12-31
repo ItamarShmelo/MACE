@@ -232,7 +232,7 @@ one thread (comment at `integrate_kernel_at_E_nodes`).
 The bindings do not release the Python GIL. Use separate processes to run
 several matrices at once.
 
-Every matrix calculation appends two lines to `compton_multigroup_<pid>.log` in
+Every matrix calculation appends two lines to `logs/compton_multigroup_<pid>.log` in
 the current directory.
 
 ## Accuracy

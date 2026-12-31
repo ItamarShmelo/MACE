@@ -65,7 +65,8 @@ the multiplier. `dsigma_dT` is the full derivative, including the weight.
 - Kernel values that fail count as 0 and are not reported. A solver with
   `verbose=True` prints them.
 - Elements skipped by the cutoff are exactly 0.
-- It appends to `compton_multigroup_<pid>.log` in the current directory.
+- It appends to `logs/compton_multigroup_<pid>.log` in the current directory, and
+  creates `logs/` if needed.
 - It uses all OpenMP threads. Set `OMP_NUM_THREADS` to limit them. The GIL is not
   released.
 
