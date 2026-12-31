@@ -150,7 +150,7 @@ E ≫ kT in cold material, up to 0.1 with a uniform weight at 1e4 K, and up to 2
 | 21 | Asymptotic series: one recurrence without divisions | – | done, changes values |
 | 22 | Return zero at once where the prefactor σ₀ underflows | – | done |
 | 23 | Compute Ψ and A± only where they are used | – | done |
-| 24 | Double-double power series: convergence tests in double | – | candidate |
+| 24 | Double-double power series: convergence tests and error estimates in double | – | done |
 | 25 | Rational kernel: evaluate the eight poles together | – | candidate |
 
 ### Matrix times so far
@@ -2523,6 +2523,81 @@ that wait, the few divisions probably overlap with other work.
 All values at the 643,024 accuracy points are bit-identical with both solvers, and so are 6,000 random points
 of the quadrature in both of its forms. The matrices are bit-identical, except those of the hybrid solver at 100 keV,
 where some elements change by rounding: at most 1.3e-15 in σ and 3.3e-14 in dσ/dT.
+
+All tests pass on the portable and the native build: 1803 each, and 2 OpenMP tests each. No
+compiler warnings. `clang-tidy` and `clang-format` report nothing.
+
+## Step 24. Convergence tests of the double-double power series in double
+
+### 24.1 Problem
+
+With the standard solver at kT = 100 keV, 24% of the calls need the power series in double-double, at 3.2 µs
+each. The profile (8 groups, one thread, after step 23):
+
+```text
+35.00%  power_series<DoubleDouble>
+21.73%  ehat<DoubleDouble>
+ 9.28%  power_series<double>
+ 7.28%  param_exp<DoubleDouble>
+ 6.51%  ehat<double>
+ 6.25%  param_abs<DoubleDouble>
+```
+
+The lines of `power_series<DoubleDouble>` that decide when to stop and how large the error is, with their share
+of the function (from `perf annotate` and `addr2line`, as in step 23):
+
+```text
+share  div   source line
+ 1.8%   0    sums.P_diff_change = param_abs(t_plus - t_minus);
+ 1.9%   0    sums.P_term_mag = param_abs(t_plus) + param_abs(t_minus);
+ 1.2%   0    sums.dP_diff_change = param_abs(dt_plus - dt_minus);
+ 1.7%   0    sums.dP_term_mag = param_abs(dt_plus) + param_abs(dt_minus);
+ 4.8%   4    sigma_change = sums.P_diff_change / (param_abs(normalized) + EPS_TINY);
+ 3.2%   4    dsigma_change = (sums.dP_diff_change + ...) / (param_abs(deriv_normalized) + EPS_TINY);
+ 2.1%   0    small = n >= n_min_ && sigma_change < eps_rel_ && dsigma_change < eps_rel_;
+ 4.2%   0    amp_plus = amp_plus * x_plus * inv_np1;  if (amp_plus < ...)   (and amp_minus)
+ 3.3%  18    sigma_result(...), dsigma_dtau_result(...)
+24.2%        together
+```
+
+`param_abs` adds to that. Its samples are counted separately, because it is a function call.
+These numbers are only compared with a tolerance, so 32 digits are of no use.
+
+### 24.2 Change
+
+The sums and every difference that can cancel stay in double-double. Their result is converted to `double`
+before its size is taken:
+
+- `abs_to_double(x)` is |x| in `double`. It replaces `param_abs` in this file.
+- The changes per term, the convergence tests and the error estimates are `double`.
+- So is `amp`, which estimates how much the recurrence of Ê has amplified the rounding error and only decides
+  when to compute Ê afresh.
+
+### 24.3 Result
+
+| Call | Before (ns) | After (ns) | Less time |
+|---|---:|---:|---:|
+| power series, double-double | 3199 | 2527 | 21% |
+| power series, double | 261 | 261 | 0% |
+
+σ and dσ/dT, native build:
+
+| Matrix | Solver | Threads | Before (s) | After (s) | Change |
+|---|---|---:|---:|---:|---:|
+| 8 groups, 100 keV | standard | 1 | 9.486 | 8.122 | −14% |
+| 32 groups, 100 keV | standard | 16 | 8.153 | 6.920 | −15% |
+| 32 groups, 10 keV | standard | 16 | 0.969 | 0.976 | +1% |
+| 8 groups, 1 keV | hybrid | 1 | 3.120 | 3.105 | −0.5% |
+| 8 groups, 10 keV | hybrid | 1 | 1.791 | 1.786 | −0.3% |
+| 8 groups, 100 keV | hybrid | 1 | 4.825 | 4.849 | +0.5% |
+
+The hybrid solver uses the power series only in double, so it does not gain.
+
+### 24.4 Accuracy and checks
+
+At the 643,024 accuracy points, all values and the number of terms are identical with both solvers. The error
+estimates of the double-double series change in the last digit (4.4e-16). The matrices are
+bit-identical, except the hybrid matrix at 100 keV, where some elements change by rounding (at most 6.4e-15).
 
 All tests pass on the portable and the native build: 1803 each, and 2 OpenMP tests each. No
 compiler warnings. `clang-tidy` and `clang-format` report nothing.

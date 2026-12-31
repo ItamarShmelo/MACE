@@ -26,17 +26,21 @@ namespace {
 
 constexpr double EPS_TINY = 1e-300;
 
+/// |x| in double, for error estimates and convergence tests.
+template <typename T> double abs_to_double(T const& x)
+{
+    return std::abs(details::to_double(x));
+}
+
 /// The sums over n of the power series and what their error estimates need.
 template <typename T> struct SeriesSums {
     T P_plus = T(0.0);
     T P_minus = T(0.0);
-    T P_term_mag = T(0.0);
-    T P_diff_change = T(0.0);
+    double P_term_mag = 0.0;
 
     T dP_plus = T(0.0);
     T dP_minus = T(0.0);
-    T dP_term_mag = T(0.0);
-    T dP_diff_change = T(0.0);
+    double dP_term_mag = 0.0;
 
     int terms_used = 0;
 };
@@ -52,23 +56,22 @@ sigma_result(SeriesSums<T> const& sums, T const& Psi, double const sigma0)
     T const normalized = Psi + diff;
     T const value = sigma0 * normalized;
 
-    constexpr double T_EPS = MachineEps<T>::value;
-    T const norm_abs = param_abs(normalized) + EPS_TINY;
+    double const norm_abs = abs_to_double(normalized) + EPS_TINY;
+    double const cancel_P =
+        (abs_to_double(sums.P_plus) + abs_to_double(sums.P_minus)) /
+        (abs_to_double(diff) + EPS_TINY);
+    double const cancel_Psi =
+        (abs_to_double(Psi) + abs_to_double(diff)) / norm_abs;
 
-    T const cancel_P = (param_abs(sums.P_plus) + param_abs(sums.P_minus)) /
-                       (param_abs(diff) + T(EPS_TINY));
-    T const cancel_Psi = (param_abs(Psi) + param_abs(diff)) /
-                         (param_abs(normalized) + T(EPS_TINY));
-
-    T const trunc_rel = sums.P_term_mag / norm_abs;
-    T const round_rel = T(sums.terms_used) * T_EPS * cancel_P * cancel_Psi;
-    T const rel_error = std::max(trunc_rel, round_rel);
-    T const abs_error = rel_error * param_abs(value);
+    double const trunc_rel = sums.P_term_mag / norm_abs;
+    double const round_rel =
+        sums.terms_used * MachineEps<T>::value * cancel_P * cancel_Psi;
+    double const rel_error = std::max(trunc_rel, round_rel);
 
     return ComptonResult{
         to_double(value),
-        to_double(abs_error),
-        to_double(rel_error),
+        rel_error * abs_to_double(value),
+        rel_error,
         sums.terms_used};
 }
 
@@ -90,37 +93,37 @@ ComptonResult dsigma_dtau_result(
     T const deriv_normalized = dPsi_const + ddiff + sigma_term;
     T const value = sigma0 * deriv_normalized;
 
-    constexpr double T_EPS = MachineEps<T>::value;
-    T const norm_abs = param_abs(deriv_normalized) + EPS_TINY;
+    double const norm_abs = abs_to_double(deriv_normalized) + EPS_TINY;
+    double const dPsi_plus_ddiff = abs_to_double(dPsi_const + ddiff);
 
-    T const dPsi_plus_ddiff = dPsi_const + ddiff;
+    double const cancel_dP =
+        (abs_to_double(sums.dP_plus) + abs_to_double(sums.dP_minus)) /
+        (abs_to_double(ddiff) + EPS_TINY);
+    double const cancel_dPsi =
+        (abs_to_double(dPsi_const) + abs_to_double(ddiff)) /
+        (dPsi_plus_ddiff + EPS_TINY);
 
-    T const cancel_dP = (param_abs(sums.dP_plus) + param_abs(sums.dP_minus)) /
-                        (param_abs(ddiff) + T(EPS_TINY));
-    T const cancel_dPsi = (param_abs(dPsi_const) + param_abs(ddiff)) /
-                          (param_abs(dPsi_plus_ddiff) + T(EPS_TINY));
+    double const cancel_P =
+        (abs_to_double(sums.P_plus) + abs_to_double(sums.P_minus)) /
+        (abs_to_double(diff) + EPS_TINY);
+    double const cancel_Psi = (abs_to_double(Psi) + abs_to_double(diff)) /
+                              (abs_to_double(Psi + diff) + EPS_TINY);
 
-    T const cancel_P = (param_abs(sums.P_plus) + param_abs(sums.P_minus)) /
-                       (param_abs(diff) + T(EPS_TINY));
-    T const cancel_Psi = (param_abs(Psi) + param_abs(diff)) /
-                         (param_abs(Psi + diff) + T(EPS_TINY));
+    double const abs_err_dP_path = dPsi_plus_ddiff * cancel_dP * cancel_dPsi;
+    double const abs_err_P_path =
+        abs_to_double(sigma_term) * cancel_P * cancel_Psi;
 
-    T const abs_err_dP_path =
-        param_abs(dPsi_plus_ddiff) * cancel_dP * cancel_dPsi;
-    T const abs_err_P_path = param_abs(sigma_term) * cancel_P * cancel_Psi;
-
-    T const trunc_rel =
-        (sums.dP_term_mag + param_abs(dlnSig0) * sums.P_term_mag) / norm_abs;
-    T const round_rel = T(sums.terms_used) * T_EPS *
-                        (abs_err_dP_path + abs_err_P_path) /
-                        (param_abs(deriv_normalized) + T(EPS_TINY));
-    T const rel_error = std::max(trunc_rel, round_rel);
-    T const abs_error = rel_error * param_abs(value);
+    double const trunc_rel =
+        (sums.dP_term_mag + abs_to_double(dlnSig0) * sums.P_term_mag) /
+        norm_abs;
+    double const round_rel = sums.terms_used * MachineEps<T>::value *
+                             (abs_err_dP_path + abs_err_P_path) / norm_abs;
+    double const rel_error = std::max(trunc_rel, round_rel);
 
     return ComptonResult{
         to_double(value),
-        to_double(abs_error),
-        to_double(rel_error),
+        rel_error * abs_to_double(value),
+        rel_error,
         sums.terms_used};
 }
 
@@ -164,8 +167,8 @@ ComptonPowerSeries::power_series(KernelParams<T> const& params) const
     // Ê₀(x) = 1/x
     T ehat_prev_plus = T(1.0) / x_plus;
     T ehat_prev_minus = T(1.0) / x_minus;
-    T amp_plus(1.0);
-    T amp_minus(1.0);
+    double amp_plus = 1.0;
+    double amp_minus = 1.0;
 
     T const two_over_a = T(2.0) / p.a;
     T const s_over_tau_a2 = p.s / (tau_t * (p.a * p.a));
@@ -182,7 +185,7 @@ ComptonPowerSeries::power_series(KernelParams<T> const& params) const
     T const x_minus_over_tau = x_minus * inv_tau;
     T const dPsi_const = T(2.0 * params.gamma * params.gamma_p) / p.q;
     T const dlnSig0 = lk / tau2 - T(3.0) * inv_tau;
-    T const abs_dlnSig0 = param_abs(dlnSig0);
+    double const abs_dlnSig0 = abs_to_double(dlnSig0);
     T const Psi = Psi_Kershaw(p, params.gamma, params.gamma_p, params.tau);
 
     SeriesSums<T> sums;
@@ -194,8 +197,7 @@ ComptonPowerSeries::power_series(KernelParams<T> const& params) const
 
         sums.P_plus = sums.P_plus + t_plus;
         sums.P_minus = sums.P_minus + t_minus;
-        sums.P_diff_change = param_abs(t_plus - t_minus);
-        sums.P_term_mag = param_abs(t_plus) + param_abs(t_minus);
+        sums.P_term_mag = abs_to_double(t_plus) + abs_to_double(t_minus);
         sums.terms_used = n + 1;
 
         T const normalized = Psi + (sums.P_plus - sums.P_minus);
@@ -217,16 +219,17 @@ ComptonPowerSeries::power_series(KernelParams<T> const& params) const
 
         sums.dP_plus = sums.dP_plus + dt_plus;
         sums.dP_minus = sums.dP_minus + dt_minus;
-        sums.dP_diff_change = param_abs(dt_plus - dt_minus);
-        sums.dP_term_mag = param_abs(dt_plus) + param_abs(dt_minus);
+        sums.dP_term_mag = abs_to_double(dt_plus) + abs_to_double(dt_minus);
 
         T const deriv_normalized =
             dPsi_const + (sums.dP_plus - sums.dP_minus) + dlnSig0 * normalized;
-        T const sigma_change =
-            sums.P_diff_change / (param_abs(normalized) + EPS_TINY);
-        T const dsigma_change =
-            (sums.dP_diff_change + abs_dlnSig0 * sums.P_diff_change) /
-            (param_abs(deriv_normalized) + EPS_TINY);
+        double const P_change = abs_to_double(t_plus - t_minus);
+        double const dP_change = abs_to_double(dt_plus - dt_minus);
+        double const sigma_change =
+            P_change / (abs_to_double(normalized) + EPS_TINY);
+        double const dsigma_change =
+            (dP_change + abs_dlnSig0 * P_change) /
+            (abs_to_double(deriv_normalized) + EPS_TINY);
         bool const small =
             n >= n_min_ && sigma_change < eps_rel_ && dsigma_change < eps_rel_;
         streak = small ? streak + 1 : 0;
@@ -249,20 +252,20 @@ ComptonPowerSeries::power_series(KernelParams<T> const& params) const
         ehat_prev_plus = ehat_plus;
         ehat_prev_minus = ehat_minus;
 
-        amp_plus = amp_plus * x_plus * inv_np1;
+        amp_plus *= to_double(x_plus) * to_double(inv_np1);
         if (amp_plus < EhatAmpBudget<T>::value) {
             ehat_plus = (T(1.0) - x_plus * ehat_plus) * inv_np1;
         } else {
             ehat_plus = ehat(n + 2, x_plus);
-            amp_plus = T(1.0);
+            amp_plus = 1.0;
         }
 
-        amp_minus = amp_minus * x_minus * inv_np1;
+        amp_minus *= to_double(x_minus) * to_double(inv_np1);
         if (amp_minus < EhatAmpBudget<T>::value) {
             ehat_minus = (T(1.0) - x_minus * ehat_minus) * inv_np1;
         } else {
             ehat_minus = ehat(n + 2, x_minus);
-            amp_minus = T(1.0);
+            amp_minus = 1.0;
         }
 
         coeff_inc_plus = coeff_inc_plus + two_over_a;
