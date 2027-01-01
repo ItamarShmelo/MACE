@@ -114,8 +114,7 @@ uv pip install -e . -C cmake.define.COMPTON_NATIVE=OFF
 ```
 
 The native build is up to 15% faster. Results differ between the two by
-rounding, at most about 1e-7 in a matrix element. See Step 12 of the
-[performance report](https://github.com/ItamarShmelo/MACE/blob/performance-analysis/benchmarks/PERFORMANCE_REPORT_STEPS.md).
+rounding, at most about 1e-7 in a matrix element.
 
 If a native build stops with `no such instruction: vmovw`, the assembler is
 older than the CPU. Use a newer one (binutils 2.38 or later), or add
@@ -234,9 +233,7 @@ default solver and settings, on 16 threads of an Intel Xeon Gold 6534:
 | 16 | 0.25 s | 0.42 s | 1.1 s |
 | 32 | 0.62 s | 1.3 s | 4.0 s |
 
-Measured at commit `fe7b5c1`. See the
-[performance report](https://github.com/ItamarShmelo/MACE/blob/performance-analysis/benchmarks/PERFORMANCE_REPORT_STEPS.md),
-which uses the old name of the solver.
+Measured at commit `fe7b5c1`.
 
 ## Documentation
 

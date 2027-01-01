@@ -2,8 +2,7 @@
 Accuracy of every pointwise kernel against high-precision integrals.
 
 The references in kernel_references.json are 90-digit integrals of the exact
-kernel and its temperature derivative, written by
-benchmarks/generate_rational_references.py on the performance-analysis branch.
+kernel and its temperature derivative.
 
 A result must be within ten times its own error estimate, and the estimate must
 be small. Each backend is tested where it is meant to be used.

@@ -110,12 +110,10 @@ about 32 significant digits, implemented in
   RICH and Application to Tidal Disruption Events", manuscript. It uses the
   matrices of MACE and derives the
   [energy-transfer multipliers](theory/multigroup.md#energy-transfer-multipliers).
-- **Performance reports** on the `performance-analysis` branch:
-  [steps](https://github.com/ItamarShmelo/MACE/blob/performance-analysis/benchmarks/PERFORMANCE_REPORT_STEPS.md),
-  [rational kernel](https://github.com/ItamarShmelo/MACE/blob/performance-analysis/benchmarks/COMPTON_KERNEL_RATIONAL_REPORT.md),
-  [approximate kernel](https://github.com/ItamarShmelo/MACE/blob/performance-analysis/benchmarks/COMPTON_KERNEL_APPROXIMATE_REPORT.md).
-  They use the [old names](algorithms/solver_dispatch.md#why-it-is-the-default) of the
-  solvers.
+- **Performance reports** (steps, rational kernel, approximate kernel): measurement
+  reports that are not part of these docs. The pages cite them by name as the source of
+  a number or a choice. They use the
+  [old names](algorithms/solver_dispatch.md#why-it-is-the-default) of the solvers.
 
 "Checked for these docs" marks a comparison that was run while writing them, with a
 build of commit bf33ecc. The points on the [kernel](theory/kernel.md) page and all

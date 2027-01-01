@@ -203,8 +203,7 @@ The regression points are `SMALL_TERM_POINTS` in `tests/test_kernel_accuracy.py`
 
 `ComptonKernelSeriesSolver` accepts its double power series when the series reports
 a relative error below 1e-7. That estimate is too small at some points where
-$P_+ - P_-$ cancels. Among 10,000 random points of the
-[performance study](https://github.com/ItamarShmelo/MACE/blob/performance-analysis/benchmarks/PERFORMANCE_REPORT_STEPS.md), compared with
+$P_+ - P_-$ cancels. Among 10,000 random points compared with
 50-digit integrals, 18 `sigma_E` and 52 `dsigma_E_dT` values were off by more
 than 1e-7 (at most 1.4e-6), and 17 and 46 of them reported less.
 `ComptonKernelSolver` had 0 and 9 such points (at most 8.2e-7). These
@@ -240,8 +239,7 @@ to $\Sigma_E/T$. Above $m_ec^2$, 13 of 2.4 million hot derivatives had one, all 
 a zero of the derivative. The largest was $3.8\times10^{-5}$, or $2\times10^{-11}$
 relative to $\Sigma_E/T$. The error there was up to 34 times the reported one.
 The cold derivative and matrix quadrature limitations above
-still apply. See the [Section 5 validation
-report](https://github.com/ItamarShmelo/MACE/blob/performance-analysis/benchmarks/COMPTON_KERNEL_RATIONAL_REPORT.md).
+still apply.
 
 ## Monte Carlo derivatives
 

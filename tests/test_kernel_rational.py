@@ -5,8 +5,7 @@ Checks the complex scaled exponential integral, the pole decomposition, the
 closed-form and Taylor-series pole terms with their analytic derivatives, the
 kernel against independent high-precision references, vectorization and
 complete multigroup matrices of the default solver, which uses the kernel.  The
-references were generated at 90 decimal digits by
-benchmarks/generate_rational_references.py on the performance-analysis branch.
+references were generated at 90 decimal digits.
 """
 
 import json

@@ -130,8 +130,7 @@ $$
 $$
 
 All orders share the nodes $t_i$. The rule matches moments at $z = 4$ and
-$z = \infty$. The nodes can be regenerated with `generate_rational_references.py --rule`
-on the `performance-analysis` branch.
+$z = \infty$.
 
 *Why.* From the rational kernel report: the radius of the first region limits
 the growth of errors in the recurrence. The rule replaces an iteration with a
