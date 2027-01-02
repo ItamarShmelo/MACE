@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: If you use MACE, please cite the paper below.
+title: MACE
+type: software
+authors:
+  - family-names: Giron
+    given-names: Itamar
+  - family-names: Krief
+    given-names: Menahem
+  - family-names: Steinberg
+    given-names: Elad
+repository-code: https://github.com/ItamarShmelo/MACE
+license: MIT
+preferred-citation:
+  type: generic
+  title: "MACE: Multigroup-Multiangle Integrated Thermal Compton Scattering Kernel"
+  authors:
+    - family-names: Giron
+      given-names: Itamar
+    - family-names: Krief
+      given-names: Menahem
+    - family-names: Steinberg
+      given-names: Elad
+  year: 2026
+  url: https://arxiv.org/abs/2610.25117
+  doi: 10.48550/arXiv.2610.25117
