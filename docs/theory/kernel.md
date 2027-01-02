@@ -210,4 +210,4 @@ Checked for these docs at seven points with $kT$ from 0.5 to 100 keV and $E$ fro
 - Both widths and both peak positions agree with finite differences of
   $\lambda_+$.
 
-<!-- documents: src/compton_common/compton_common.hpp; at: 0820449 -->
+<!-- documents: src/compton_common/compton_common.hpp; at: a575438 -->

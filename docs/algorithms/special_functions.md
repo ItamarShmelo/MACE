@@ -140,4 +140,4 @@ errors near double rounding; the largest error over 32 reference values was
 
 It throws `std::invalid_argument` outside its range.
 
-<!-- documents: src/compton_common/compton_common.hpp; at: 0820449 -->
+<!-- documents: src/compton_common/compton_common.hpp; at: a575438 -->

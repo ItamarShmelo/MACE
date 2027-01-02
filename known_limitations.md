@@ -259,6 +259,16 @@ wider grids have not been compared.
   for the regime. Check by doubling the relevant order (or halving the angle
   bin width) and comparing.
 
+## Floating-point traps
+
+With `feenableexcept(FE_OVERFLOW)` in the host code, the first kernel evaluation at a
+temperature between about 1.2e8 and 3e9 K stops with SIGFPE. The reason is a check
+inside Boost's `cyl_bessel_k(2, x)` that overflows for $x > 2$. `scaled_K2` calls it for
+$x = m_ec^2/kT < 50$. The values are correct, and without traps nothing happens. Seen
+with Boost 1.84 (issue #4).
+
+**What to do:** turn the trap off around calls to MACE.
+
 ## Cost and runtime behaviour
 
 - `compute_sigma_and_dsigma_dT` always computes both matrices. A caller who

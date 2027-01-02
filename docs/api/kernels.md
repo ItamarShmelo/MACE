@@ -59,6 +59,9 @@ The errors are [heuristic estimates](../algorithms/kernel_evaluation.md), not
 bounds. If the value could not be computed, `value` is 0 and both errors are
 exactly 1.
 
+`ComptonPowerSeries` can also return the value 0 with a very large, finite relative error.
+Its terms have then cancelled completely.
+
 ## Solvers
 
 They choose a method for every point. See
