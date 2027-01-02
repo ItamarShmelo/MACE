@@ -157,6 +157,39 @@ class TestDDPowerSeriesCancellation:
         assert _rel_diff(SOLVER.dsigma_E_dT(E, Ep, xi, T).value, dsigma_ref) < 1e-10
 
 
+# ── Error estimates under exact cancellation ──────────────────────────────
+
+# In double, sums in the estimates of the power series cancel to exactly zero at
+# some points of this band, and quotients with such a denominator overflowed
+# (SIGFPE in host codes that trap it). Where Psi + P+ - P- is zero, 0 * inf = NaN
+# also hid the roundoff of the derivative: a value 170 times too large reported a
+# relative error of 1e-303. Which points cancel depends on the compiler flags.
+CANCELLATION_POINT = (6.4014275458529546e-12, 6.4771542821325233e-12, 0.98629010979345111, 1.2e10)
+CANCELLATION_XI = [CANCELLATION_POINT[2], *(CANCELLATION_POINT[2] + np.linspace(-1e-6, 1e-6, 2001))]
+
+
+class TestErrorEstimates:
+    @pytest.mark.parametrize("op", ["sigma_E", "dsigma_E_dT"])
+    def test_exact_cancellation_in_the_power_series(self, op):
+        E, Ep, _, T = CANCELLATION_POINT
+        for xi in CANCELLATION_XI:
+            result = getattr(METHODS["power"], op)(E, Ep, xi, T)
+            reference = getattr(DD_SERIES, op)(E, Ep, xi, T)
+            assert np.isfinite([result.estimated_abs_error, result.estimated_rel_error]).all()
+            assert abs(result.value - reference.value) <= result.estimated_abs_error
+            # Nothing is left of the double result, so a solver must reject it.
+            assert result.estimated_rel_error > 1.0
+
+    @pytest.mark.parametrize("op", ["sigma_E", "dsigma_E_dT"])
+    @pytest.mark.parametrize("kernel", [METHODS["asymptotic"], QUAD_REF], ids=["asymptotic", "quadrature"])
+    def test_value_below_the_denominator_floor(self, kernel, op):
+        """10 to 75 keV at kT = 1 keV: the floor of 1e-200 must not hide the relative error of 1e-243."""
+        result = getattr(kernel, op)(10.0 * kev, 75.0 * kev, 0.0, kev_kelvin)
+        assert 0.0 < abs(result.value) < 1e-240
+        ratio = result.estimated_abs_error / abs(result.value)
+        assert result.estimated_rel_error == pytest.approx(ratio, rel=1e-12, abs=0.0)
+
+
 # ── All backends fail: the zero result is flagged ─────────────────────────
 
 # A 1 meV photon scattered forward at 100 keV: both asymptotic series report

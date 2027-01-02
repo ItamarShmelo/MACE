@@ -81,7 +81,7 @@ class ComptonKernelAsymptoticSeries {
      * @brief Run both double and DD asymptotic series, return the relative
      * error.
      *
-     * Computes |dd_value - dbl_value| / (|dd_value| + 1e-300).
+     * Computes |dd_value - dbl_value| / (|dd_value| + 1e-200).
      * Independent of the high_precision flag.  Useful for checking
      * whether double precision is sufficient for a given set of parameters.
      */
@@ -93,7 +93,7 @@ class ComptonKernelAsymptoticSeries {
      * @brief Run both double and DD asymptotic series derivatives, return the
      *        relative error.
      *
-     * Computes |dd_value - dbl_value| / (|dd_value| + 1e-300) on the
+     * Computes |dd_value - dbl_value| / (|dd_value| + 1e-200) on the
      * derivative.  Useful for checking whether double precision is
      * sufficient for the temperature derivative at a given parameter point.
      */

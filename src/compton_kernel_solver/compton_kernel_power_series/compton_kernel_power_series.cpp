@@ -27,8 +27,6 @@ ComptonPowerSeries::ComptonPowerSeries(
 
 namespace {
 
-constexpr double EPS_TINY = 1e-300;
-
 /// |x| in double, for error estimates and convergence tests.
 template <typename T> double abs_to_double(T const& x)
 {
@@ -59,22 +57,19 @@ sigma_result(SeriesSums<T> const& sums, T const& Psi, double const sigma0)
     T const normalized = Psi + diff;
     T const value = sigma0 * normalized;
 
-    double const norm_abs = abs_to_double(normalized) + EPS_TINY;
     double const cancel_P =
         (abs_to_double(sums.P_plus) + abs_to_double(sums.P_minus)) /
-        (abs_to_double(diff) + EPS_TINY);
-    double const cancel_Psi =
-        (abs_to_double(Psi) + abs_to_double(diff)) / norm_abs;
+        (abs_to_double(diff) + constants::REL_ERROR_TINY_SCALE);
 
-    double const trunc_rel = sums.P_term_mag / norm_abs;
-    double const round_rel =
-        sums.terms_used * MachineEps<T>::value * cancel_P * cancel_Psi;
-    double const rel_error = std::max(trunc_rel, round_rel);
+    // Absolute errors of `normalized`, which stay meaningful if it is zero.
+    double const roundoff = sums.terms_used * MachineEps<T>::value * cancel_P *
+                            (abs_to_double(Psi) + abs_to_double(diff));
+    double const error = std::max(sums.P_term_mag, roundoff);
 
     return ComptonResult{
         to_double(value),
-        rel_error * abs_to_double(value),
-        rel_error,
+        std::abs(sigma0) * error,
+        error / (abs_to_double(normalized) + constants::REL_ERROR_TINY_SCALE),
         sums.terms_used};
 }
 
@@ -96,37 +91,32 @@ ComptonResult dsigma_dtau_result(
     T const deriv_normalized = dPsi_const + ddiff + sigma_term;
     T const value = sigma0 * deriv_normalized;
 
-    double const norm_abs = abs_to_double(deriv_normalized) + EPS_TINY;
-    double const dPsi_plus_ddiff = abs_to_double(dPsi_const + ddiff);
-
     double const cancel_dP =
         (abs_to_double(sums.dP_plus) + abs_to_double(sums.dP_minus)) /
-        (abs_to_double(ddiff) + EPS_TINY);
-    double const cancel_dPsi =
-        (abs_to_double(dPsi_const) + abs_to_double(ddiff)) /
-        (dPsi_plus_ddiff + EPS_TINY);
-
+        (abs_to_double(ddiff) + constants::REL_ERROR_TINY_SCALE);
     double const cancel_P =
         (abs_to_double(sums.P_plus) + abs_to_double(sums.P_minus)) /
-        (abs_to_double(diff) + EPS_TINY);
-    double const cancel_Psi = (abs_to_double(Psi) + abs_to_double(diff)) /
-                              (abs_to_double(Psi + diff) + EPS_TINY);
+        (abs_to_double(diff) + constants::REL_ERROR_TINY_SCALE);
 
-    double const abs_err_dP_path = dPsi_plus_ddiff * cancel_dP * cancel_dPsi;
+    // Absolute errors of `deriv_normalized`.  Neither is divided by its own
+    // sum: where Psi + diff is zero that would give 0 * inf = NaN, and the
+    // roundoff would be lost.
+    double const abs_dlnSig0 = abs_to_double(dlnSig0);
+    double const abs_err_dP_path =
+        cancel_dP * (abs_to_double(dPsi_const) + abs_to_double(ddiff));
     double const abs_err_P_path =
-        abs_to_double(sigma_term) * cancel_P * cancel_Psi;
+        abs_dlnSig0 * cancel_P * (abs_to_double(Psi) + abs_to_double(diff));
 
-    double const trunc_rel =
-        (sums.dP_term_mag + abs_to_double(dlnSig0) * sums.P_term_mag) /
-        norm_abs;
-    double const round_rel = sums.terms_used * MachineEps<T>::value *
-                             (abs_err_dP_path + abs_err_P_path) / norm_abs;
-    double const rel_error = std::max(trunc_rel, round_rel);
+    double const truncation = sums.dP_term_mag + abs_dlnSig0 * sums.P_term_mag;
+    double const roundoff = sums.terms_used * MachineEps<T>::value *
+                            (abs_err_dP_path + abs_err_P_path);
+    double const error = std::max(truncation, roundoff);
 
     return ComptonResult{
         to_double(value),
-        rel_error * abs_to_double(value),
-        rel_error,
+        std::abs(sigma0) * error,
+        error /
+            (abs_to_double(deriv_normalized) + constants::REL_ERROR_TINY_SCALE),
         sums.terms_used};
 }
 
@@ -230,10 +220,10 @@ ComptonPowerSeries::power_series(KernelParams<T> const& params) const
         double const P_change = abs_to_double(t_plus - t_minus);
         double const dP_change = abs_to_double(dt_plus - dt_minus);
         double const sigma_change =
-            P_change / (abs_to_double(normalized) + EPS_TINY);
+            P_change / (abs_to_double(normalized) + REL_ERROR_TINY_SCALE);
         double const dsigma_change =
             (dP_change + abs_dlnSig0 * P_change) /
-            (abs_to_double(deriv_normalized) + EPS_TINY);
+            (abs_to_double(deriv_normalized) + REL_ERROR_TINY_SCALE);
         bool const small =
             n >= n_min_ && sigma_change < eps_rel_ && dsigma_change < eps_rel_;
         streak = small ? streak + 1 : 0;
