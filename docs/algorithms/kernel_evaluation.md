@@ -24,6 +24,10 @@ one of the two integral forms of the [kernel](../theory/kernel.md):
 - $N$ is 32, 64, 128 or 256. Other values throw `std::invalid_argument`.
 - The reported absolute error is the difference between the results with $N$ and
   $N/2$ points. `terms_used` is 0.
+- The reported relative error is the absolute error of the factor that multiplies
+  $\sigma_0$, divided by that factor. $\sigma_0$ is left out because at low temperature it
+  can be below the [floor of the denominator](#power-series), and the relative error of
+  such a value would be reported too small.
 - For `PreIBP` the derivative multiplies the integrand by
   $(\lambda_+ + \tau x - 3\tau - \kappa)/\tau^2$. For `PostIBP` it differentiates
   $\Psi$ and $H$ analytically.
@@ -79,23 +83,22 @@ quotients say how much the subtractions cancel. The estimate for the derivative 
 the same products for $\partial_\tau P_\pm$ and for
 $\partial_\tau\ln\sigma_0 (\Psi + P_+ - P_-)$.
 
+Both estimates are relative to the sum. The reported absolute error is $\sigma_0$ times
+the same expressions without the last division, by $|\Psi + P_+ - P_-|$ or, for the
+derivative, by $|B|$. It therefore also holds where the value is 0.
+
 *Exact cancellation.* At high temperature and low photon energy, the sums in these
-denominators can be exactly zero in double. Three choices keep the estimates usable
+denominators can be exactly zero in double. Two choices keep the estimates usable
 there:
 
 - The code computes the absolute error of the sum first and divides by the sum once, at
   the end. Before, each quotient was evaluated as written above. In the derivative,
   $\Psi + P_+ - P_-$ also multiplies the quotient that it divides. Where it is zero this
-  gave $0\cdot\infty$, a NaN that the maximum ignored. Only the truncation estimate was left: at $E = 4.00$ eV,
-  $E' = 4.04$ eV, $\xi = 0.98629$, $T = 1.2\times10^{10}$ K a derivative 170 times too
-  large reported a relative error of 1e-303.
+  gave $0\cdot\infty$, a NaN that the maximum ignored.
 - Every denominator has the floor $10^{-200}$ added (`REL_ERROR_TINY_SCALE`, used by all
   kernels). It was $10^{-300}$, and the quotient overflowed for numerators above
   1.8e8, which occur here. The result was rejected as intended, but a host code that
   traps `FE_OVERFLOW` stopped with SIGFPE. Now the limit is 1e108.
-- The asymptotic series and the quadrature compute the relative error without the
-  prefactor $\sigma_0$. At low temperature $\sigma_0$ itself can be below the floor, and
-  the relative error of such a value would be reported too small.
 
 The estimate can be too small where $P_+ - P_-$ cancels: among 10,000 random points,
 18 values of $\Sigma_E$ and 52 of the derivative were off by more than 1e-7, and most
@@ -160,6 +163,11 @@ $$
 \sum_n \varepsilon\left\{\left|G - \frac{n+1}{a}\right|\left(|L_n^+| + |L_n^-|\right)
 + |c_+L_{n+1}^+| + |c_-L_{n+1}^-|\right\}
 $$
+
+These are absolute errors of the factor that multiplies $\sigma_0$, and the reported
+relative error is their maximum divided by that factor. As in the
+[quadrature](#gausslaguerre-quadrature), $\sigma_0$ is left out because it can be below
+the floor of the denominator.
 
 *Why the roundoff part.* At very low photon energy the terms cancel, and the
 smallest term says nothing about it: at $\gamma \approx$ 2e-5 it was too small by a
@@ -241,4 +249,4 @@ $N(\tau)$ or of the truncation after $\tau^5$. `terms_used` is 6.
 It never throws. Invalid input, a singular system or an amplitude that is not
 positive gives `FAILED_RESULT`. If the exponential underflows it returns zero.
 
-<!-- documents: src/compton_kernel_alternatives/compton_kernel_quadrature/compton_kernel_quadrature.cpp, src/compton_kernel_solver/compton_kernel_power_series/compton_kernel_power_series.cpp, src/compton_kernel_solver/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.cpp, src/compton_kernel_solver/compton_kernel_rational/compton_kernel_rational.cpp, src/compton_kernel_alternatives/compton_kernel_approximate/compton_kernel_approximate.cpp; at: f61d8d6 -->
+<!-- documents: src/compton_kernel_alternatives/compton_kernel_quadrature/compton_kernel_quadrature.cpp, src/compton_kernel_solver/compton_kernel_power_series/compton_kernel_power_series.cpp, src/compton_kernel_solver/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.cpp, src/compton_kernel_solver/compton_kernel_rational/compton_kernel_rational.cpp, src/compton_kernel_alternatives/compton_kernel_approximate/compton_kernel_approximate.cpp; at: a575438 -->

@@ -134,4 +134,4 @@ comparing with the integral of the kernel page:
 The derivative of the power series was compared only through the output of
 `ComptonKernelSeriesSolver`, which agrees with the integral to 2.4e-10.
 
-<!-- documents: src/compton_kernel_solver/compton_kernel_power_series/compton_kernel_power_series.cpp, src/compton_kernel_solver/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.cpp; at: f61d8d6 -->
+<!-- documents: src/compton_kernel_solver/compton_kernel_power_series/compton_kernel_power_series.cpp, src/compton_kernel_solver/compton_kernel_asymptotic_series/compton_kernel_asymptotic_series.cpp; at: a575438 -->
