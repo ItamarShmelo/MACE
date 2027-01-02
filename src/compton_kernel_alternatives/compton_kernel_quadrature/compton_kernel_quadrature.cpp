@@ -226,6 +226,18 @@ ComptonKernelQuadrature::ComptonKernelQuadrature(int NL, QuadratureForm form)
     }
 }
 
+namespace {
+
+/// Relative error of a kernel value, from its factor without the prefactor,
+/// which at low temperature can be below the floor of the denominator.
+double relative_error(double const difference, double const normalized)
+{
+    return std::abs(difference) /
+           (std::abs(normalized) + constants::REL_ERROR_TINY_SCALE);
+}
+
+} // namespace
+
 ComptonResult ComptonKernelQuadrature::sigma_E(
     double const E,
     double const E_prime,
@@ -245,11 +257,11 @@ ComptonResult ComptonKernelQuadrature::sigma_E(
         double const IQ_hi = compute_IQ_post_ibp(p, tau, NL_);
         double const IQ_lo = compute_IQ_post_ibp(p, tau, NL_ / 2);
         double const Psi = Psi_Kershaw(p, gamma, gamma_p, tau);
-        double const value = sigma0 * (Psi + IQ_hi);
+        double const normalized = Psi + IQ_hi;
+        double const value = sigma0 * normalized;
 
         double const abs_err = std::abs(sigma0) * std::abs(IQ_hi - IQ_lo);
-        double const rel_err =
-            abs_err / (std::abs(value) + constants::REL_ERROR_TINY_SCALE);
+        double const rel_err = relative_error(IQ_hi - IQ_lo, normalized);
 
         return ComptonResult{
             .value = value,
@@ -261,8 +273,7 @@ ComptonResult ComptonKernelQuadrature::sigma_E(
     double const value = sigma0 * IQ_hi;
 
     double const abs_err = std::abs(sigma0) * std::abs(IQ_hi - IQ_lo);
-    double const rel_err =
-        abs_err / (std::abs(value) + constants::REL_ERROR_TINY_SCALE);
+    double const rel_err = relative_error(IQ_hi - IQ_lo, IQ_hi);
 
     return ComptonResult{
         .value = value,
@@ -296,12 +307,12 @@ ComptonResult ComptonKernelQuadrature::dsigma_E_dT(
 
         double const dIQ_hi = compute_dIQ_post_ibp(p, tau, NL_, kappa_val);
         double const dIQ_lo = compute_dIQ_post_ibp(p, tau, NL_ / 2, kappa_val);
-        double const value = sigma0 * (non_integral + dIQ_hi) * dtau_dT;
+        double const normalized = non_integral + dIQ_hi;
+        double const value = sigma0 * normalized * dtau_dT;
 
         double const abs_err =
             std::abs(sigma0) * std::abs(dIQ_hi - dIQ_lo) * dtau_dT;
-        double const rel_err =
-            abs_err / (std::abs(value) + constants::REL_ERROR_TINY_SCALE);
+        double const rel_err = relative_error(dIQ_hi - dIQ_lo, normalized);
         return ComptonResult{
             .value = value,
             .estimated_abs_error = abs_err,
@@ -313,8 +324,7 @@ ComptonResult ComptonKernelQuadrature::dsigma_E_dT(
 
     double const abs_err =
         std::abs(sigma0) * std::abs(dIQ_hi - dIQ_lo) * dtau_dT;
-    double const rel_err =
-        abs_err / (std::abs(value) + constants::REL_ERROR_TINY_SCALE);
+    double const rel_err = relative_error(dIQ_hi - dIQ_lo, dIQ_hi);
     return ComptonResult{
         .value = value,
         .estimated_abs_error = abs_err,

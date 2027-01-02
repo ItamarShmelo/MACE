@@ -554,8 +554,11 @@ inline double kappa_ratio(double const tau)
 
 namespace constants {
 
-/// Floor added to relative-error denominators to avoid division by zero.
-constexpr double REL_ERROR_TINY_SCALE = 1e-300;
+/// Floor added to relative-error denominators to avoid division by zero.  A
+/// denominator can cancel to exactly zero while the numerator is large, and the
+/// quotient must not overflow: that raises SIGFPE in host codes that trap
+/// FE_OVERFLOW.  With 1e-200 it stays finite for numerators up to 1e108.
+constexpr double REL_ERROR_TINY_SCALE = 1e-200;
 
 /// Number of consecutive below-tolerance terms required before a series is
 /// accepted as converged.  The convergence tests compare the change of a

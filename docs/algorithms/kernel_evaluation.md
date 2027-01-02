@@ -79,6 +79,24 @@ quotients say how much the subtractions cancel. The estimate for the derivative 
 the same products for $\partial_\tau P_\pm$ and for
 $\partial_\tau\ln\sigma_0 (\Psi + P_+ - P_-)$.
 
+*Exact cancellation.* At high temperature and low photon energy, the sums in these
+denominators can be exactly zero in double. Three choices keep the estimates usable
+there:
+
+- The code computes the absolute error of the sum first and divides by the sum once, at
+  the end. Before, each quotient was evaluated as written above. In the derivative,
+  $\Psi + P_+ - P_-$ also multiplies the quotient that it divides. Where it is zero this
+  gave $0\cdot\infty$, a NaN that the maximum ignored. Only the truncation estimate was left: at $E = 4.00$ eV,
+  $E' = 4.04$ eV, $\xi = 0.98629$, $T = 1.2\times10^{10}$ K a derivative 170 times too
+  large reported a relative error of 1e-303.
+- Every denominator has the floor $10^{-200}$ added (`REL_ERROR_TINY_SCALE`, used by all
+  kernels). It was $10^{-300}$, and the quotient overflowed for numerators above
+  1.8e8, which occur here. The result was rejected as intended, but a host code that
+  traps `FE_OVERFLOW` stopped with SIGFPE. Now the limit is 1e108.
+- The asymptotic series and the quadrature compute the relative error without the
+  prefactor $\sigma_0$. At low temperature $\sigma_0$ itself can be below the floor, and
+  the relative error of such a value would be reported too small.
+
 The estimate can be too small where $P_+ - P_-$ cancels: among 10,000 random points,
 18 values of $\Sigma_E$ and 52 of the derivative were off by more than 1e-7, and most
 of them reported less ([known_limitations.md](../../known_limitations.md)).

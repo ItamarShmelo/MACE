@@ -92,13 +92,14 @@ template <typename T> class SmallestTermSum {
         if (!finished_) {
             return FAILED_RESULT;
         }
-        double const value = prefactor * value_;
-        double const abs_error = std::abs(prefactor) * abs_error_;
+        // The prefactor is left out of the relative error: at low temperature
+        // it can be below the floor of the denominator.
         return ComptonResult{
-            .value = value,
-            .estimated_abs_error = abs_error,
+            .value = prefactor * value_,
+            .estimated_abs_error = std::abs(prefactor) * abs_error_,
             .estimated_rel_error =
-                abs_error / (std::abs(value) + constants::REL_ERROR_TINY_SCALE),
+                abs_error_ /
+                (std::abs(value_) + constants::REL_ERROR_TINY_SCALE),
             .terms_used = terms_used_};
     }
 
